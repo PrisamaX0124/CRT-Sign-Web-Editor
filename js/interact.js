@@ -20,12 +20,13 @@
   var App = global.App;
   var h = UI.h;
 
-  var overlay, svg, elIndicator, rowIndicator, canvasScroll, elementToolbar, palettePreview;
+  var overlay, svg, elIndicator, rowIndicator, canvasScroll, elementToolbar, palettePreview, canvasWrap;
   var positionMode, positionMovement, resetPositionButton;
   var toolbarAlignments = [];
   var toolbarPaddingControls = [];
   var toolbarTurnControls;
   var suppressClick = false;
+  var suppressPaletteClick = false;
   var pagePointer = null;
   var selectionControls = 'button, input, select, textarea, label, a, summary, [contenteditable], [role="button"], [role="tab"], .palette-card, .preset-card, .row-handle, .field, .panel-section, .padding-editor, .panel-header, #element-toolbar, .modal-mask, .toast';
 
@@ -53,14 +54,24 @@
     document.addEventListener('pointermove', onPagePointerMove, true);
     document.addEventListener('pointerup', onPagePointerUp, true);
     document.addEventListener('pointercancel', onPagePointerCancel, true);
-    window.addEventListener('blur', function () { pagePointer = null; finishRowDrag(false, false); });
+    document.addEventListener('click', function (ev) {
+      if (!suppressPaletteClick) return;
+      suppressPaletteClick = false;
+      ev.preventDefault();
+      ev.stopPropagation();
+    }, true);
+    window.addEventListener('blur', function () {
+      pagePointer = null;
+      finishRowDrag(false, false);
+      cancelPalettePointerDrag();
+    });
     document.addEventListener('click', onPageClick);
     document.addEventListener('keydown', onKeyDown);
     document.getElementById('add-row-btn').addEventListener('click', function () {
       App.update(State.addRow);
     });
 
-    var wrap = document.getElementById('canvas-wrap');
+    var wrap = canvasWrap = document.getElementById('canvas-wrap');
     palettePreview = document.createElementNS(Core.SVG_NS, 'svg');
     palettePreview.classList.add('palette-drop-preview');
     palettePreview.setAttribute('aria-hidden', 'true');
@@ -89,6 +100,7 @@
     });
     positionMode.addEventListener('click', function () {
       cancelElementDrag();
+      cancelPalettePointerDrag();
       positionMovement.cancel();
       positionMode.setAttribute('aria-pressed', String(!freeMovementEnabled()));
       syncElementToolbar();
@@ -97,9 +109,10 @@
     wrap.addEventListener('drop', onPaletteDrop);
     wrap.addEventListener('dragleave', onPaletteDragLeave);
     document.addEventListener('dragstart', function (event) {
-      paletteDragActive = Boolean(readDragKind(event));
+      var kind = readDragKind(event);
+      paletteDragActive = Boolean(kind);
       paletteDragCancelled = false;
-      palettePayload = readDragKind(event) === 'new' ? readDragPayload(event, 'new') : null;
+      palettePayload = kind ? readDragPayload(event, kind) : null;
     });
     document.addEventListener('dragend', function () {
       resetPaletteDrop();
@@ -113,6 +126,7 @@
   function renderOverlay(layout, state) {
     positionMovement?.cancelActive();
     finishRowDrag(false, false);
+    if (palettePointerDrag?.active) cancelPalettePointerDrag();
     resetPaletteDrop();
     // 保留两个指示器（挂在 overlay 底部），清掉其余
     Array.prototype.slice.call(overlay.children).forEach(function (child) {
@@ -186,11 +200,15 @@
       identifier: identifier,
       identifiers: identifiers,
       moving: moving,
-      others: elements.filter(function (element) { return !selected.has(element.id); }).map(function (element) { return element.box; }),
+      others: App.layout.rows.flatMap(function (row, rowIndex) {
+        return row.elements.filter(function (element) { return !selected.has(element.id); })
+          .map(function (element) { return Object.assign({ rowIndex: rowIndex }, element.box); });
+      }),
       canvasWidth: canvasWidth,
       limits: global.ElementAlignment.limitsWithinCanvas(boxes, canvasWidth),
       rowHeight: App.state.rowHeight,
       sourceRow: State.findElement(App.state, identifier).rowIndex,
+      selectedRows: selectedRows,
       firstRowDistance: -selectedRows[0],
       lastRowDistance: App.layout.rows.length - 1 - selectedRows[selectedRows.length - 1],
     };
@@ -200,33 +218,248 @@
     return positionMode.getAttribute('aria-pressed') === 'true';
   }
 
-  function previewFreeMovement(preview, selection, distance, rowDistance) {
-    var style = getComputedStyle(elementToolbar);
-    var duration = parseFloat(style.getPropertyValue('--motion-control-duration'));
-    var previousPositions = new Map();
-    var readElements = preview.firstElementChild ? preview : svg;
-    var selected = new Set(selection.identifiers);
-    if (duration > 0) {
-      readElements.querySelectorAll('g.element').forEach(function (node) {
-        var identifier = node.getAttribute('data-element-id');
-        if (!selected.has(identifier)) previousPositions.set(identifier, node.getCTM()?.e);
-      });
+  var previewCaches = new WeakMap();
+
+  function samePadding(first, second) {
+    if (first === second) return true;
+    if (!first || !second) return false;
+    return first.top === second.top && first.right === second.right &&
+      first.bottom === second.bottom && first.left === second.left;
+  }
+
+  function readAnimatedTranslate(node) {
+    var raw = getComputedStyle(node).translate;
+    if (!raw || raw === 'none') return { x: 0, y: 0 };
+    var parts = raw.trim().split(/\s+/);
+    return { x: parseFloat(parts[0]) || 0, y: parseFloat(parts[1]) || 0 };
+  }
+
+  function elementTransform(box, scale) {
+    var value = 'translate(' + box.x + ',' + box.y + ')';
+    if (scale !== 1) value += ' scale(' + scale + ')';
+    return value;
+  }
+
+  function canReusePreviewCache(preview, cache, state, layout) {
+    if (!cache || !preview.firstElementChild) return false;
+    if (cache.width !== layout.width || cache.height !== layout.height ||
+        cache.rowCount !== state.rows.length || cache.rowHeight !== state.rowHeight ||
+        cache.backgroundColor !== state.backgroundColor || cache.frameWidth !== state.frameWidth ||
+        cache.frameColor !== state.frameColor) return false;
+    var count = 0;
+    for (var ri = 0; ri < state.rows.length; ri++) {
+      var row = state.rows[ri];
+      var cachedRow = cache.rows[ri];
+      if (!cachedRow || cachedRow.id !== row.id || cachedRow.bg !== (row.backgroundColor || null)) return false;
+      for (var ei = 0; ei < row.elements.length; ei++) {
+        if (!cache.elements.has(row.elements[ei].id)) return false;
+        count++;
+      }
     }
+    return count === cache.elements.size;
+  }
+
+  function animatePreviewSlide(entry, dx, dy, duration, easing) {
+    if (typeof entry.node.animate !== 'function') return;
+    var animation = entry.node.animate([
+      { translate: dx + 'px ' + dy + 'px' },
+      { translate: '0px 0px' },
+    ], { duration: duration, easing: easing });
+    entry.animation = animation;
+    animation.finished.then(function () {
+      if (entry.animation === animation) entry.animation = null;
+    }, function () {});
+  }
+
+  function syncRowDomOrder(rowNode, firstFrame, elements, cacheElements, excluded) {
+    var currentNodes = [];
+    for (var child = rowNode.firstElementChild; child; child = child.nextElementSibling) {
+      if (child.classList.contains('element')) currentNodes.push(child);
+    }
+    var matches = currentNodes.length === elements.length && elements.every(function (el, index) {
+      return currentNodes[index] === cacheElements.get(el.id).node;
+    });
+    if (matches) return;
+    // 优先只移动正在拖动的元素节点，避免让位动画中的静止节点因重排 DOM 而中断过渡。
+    for (var i = elements.length - 1; i >= 0; i--) {
+      if (!excluded.has(elements[i].id)) continue;
+      var node = cacheElements.get(elements[i].id).node;
+      var nextEl = elements[i + 1];
+      var reference = nextEl ? cacheElements.get(nextEl.id).node : firstFrame;
+      if (node.nextElementSibling !== reference) rowNode.insertBefore(node, reference);
+    }
+    var stillMismatch = false;
+    var cursor = 0;
+    for (var check = rowNode.firstElementChild; check; check = check.nextElementSibling) {
+      if (!check.classList.contains('element')) continue;
+      if (check !== cacheElements.get(elements[cursor++]?.id)?.node) { stillMismatch = true; break; }
+    }
+    if (!stillMismatch && cursor === elements.length) return;
+    for (var j = 0; j < elements.length; j++) {
+      rowNode.insertBefore(cacheElements.get(elements[j].id).node, firstFrame);
+    }
+  }
+
+  function syncPreviewSign(preview, nextState, options) {
+    var selected = new Set(options.selectedIds || []);
+    var excluded = new Set(options.animateExcludeIds || options.selectedIds || []);
+    var timing = global.EditorMotion.timing(svg);
+    var duration = timing.duration;
+    var easing = timing.easing || 'cubic-bezier(0.22, 1, 0.36, 1)';
+    var cache = previewCaches.get(preview);
+    var layout = Render.layoutSign(nextState, App.measure);
+
+    if (canReusePreviewCache(preview, cache, nextState, layout)) {
+      for (var ri = 0; ri < nextState.rows.length; ri++) {
+        var row = nextState.rows[ri];
+        var cachedRow = cache.rows[ri];
+        var rowSlots = layout.rows[ri].elements;
+        for (var ei = 0; ei < row.elements.length; ei++) {
+          var el = row.elements[ei];
+          var slot = rowSlots[ei], box = slot.box;
+          var entry = cache.elements.get(el.id);
+          var isSelected = selected.has(el.id);
+          var prevX = entry.x, prevY = entry.y;
+          var running = Boolean(entry.animation && entry.animation.playState === 'running');
+          var visualX = prevX, visualY = prevY;
+          var positionChanged = Math.abs(box.x - prevX) > 0.01 || Math.abs(box.y - prevY) > 0.01;
+          var scaleChanged = Math.abs(slot.scale - entry.scale) > 0.0001;
+          var paddingChanged = !samePadding(entry.padding, el.props.padding);
+
+          if ((positionChanged || paddingChanged) && running && duration > 0 && !excluded.has(el.id)) {
+            var live = readAnimatedTranslate(entry.node);
+            visualX = prevX + live.x;
+            visualY = prevY + live.y;
+          }
+          if (paddingChanged) {
+            var remainingOnRebuild = running ? Math.max(45, duration - (Number(entry.animation.currentTime) || 0)) : duration;
+            if (entry.animation) { entry.animation.cancel(); entry.animation = null; }
+            var fresh = Render.renderElement(el, nextState.rowHeight, App.measure, {}).node;
+            fresh.setAttribute('data-row-id', row.id);
+            fresh.setAttribute('class', isSelected ? 'element selected' : 'element');
+            fresh.setAttribute('transform', elementTransform(box, slot.scale));
+            entry.node.replaceWith(fresh);
+            entry.node = fresh;
+            entry.padding = Object.assign({}, el.props.padding);
+            entry.rowId = row.id;
+            entry.x = box.x;
+            entry.y = box.y;
+            entry.scale = slot.scale;
+            if (duration > 0 && !excluded.has(el.id)) {
+              var rebuildDx = visualX - box.x, rebuildDy = visualY - box.y;
+              if (running && Math.hypot(rebuildDx, rebuildDy) > 1) {
+                animatePreviewSlide(entry, rebuildDx, rebuildDy, remainingOnRebuild, 'cubic-bezier(0, 0, 0.2, 1)');
+              } else if (Math.hypot(box.x - prevX, box.y - prevY) > 24 || Math.abs(box.y - prevY) > 0.5) {
+                animatePreviewSlide(entry, rebuildDx, rebuildDy, duration, easing);
+              }
+            }
+            continue;
+          }
+          if (entry.rowId !== row.id) {
+            cachedRow.node.insertBefore(entry.node, cachedRow.firstFrame);
+            entry.rowId = row.id;
+            entry.node.setAttribute('data-row-id', row.id);
+          }
+          var nextClass = isSelected ? 'element selected' : 'element';
+          if (entry.node.getAttribute('class') !== nextClass) entry.node.setAttribute('class', nextClass);
+          if (!positionChanged && !scaleChanged) continue;
+
+          var remaining = running ? Math.max(45, duration - (Number(entry.animation.currentTime) || 0)) : duration;
+          if (entry.animation && (positionChanged || excluded.has(el.id))) {
+            entry.animation.cancel();
+            entry.animation = null;
+          }
+          entry.node.setAttribute('transform', elementTransform(box, slot.scale));
+          entry.x = box.x;
+          entry.y = box.y;
+          entry.scale = slot.scale;
+
+          if (positionChanged && duration > 0 && !excluded.has(el.id)) {
+            var dx = visualX - box.x, dy = visualY - box.y;
+            var step = Math.hypot(box.x - prevX, box.y - prevY);
+            if (running && Math.hypot(dx, dy) > 1) {
+              animatePreviewSlide(entry, dx, dy, remaining, 'cubic-bezier(0, 0, 0.2, 1)');
+            } else if (step > 24 || Math.abs(box.y - prevY) > 0.5) {
+              animatePreviewSlide(entry, dx, dy, duration, easing);
+            }
+          }
+        }
+        syncRowDomOrder(cachedRow.node, cachedRow.firstFrame, row.elements, cache.elements, excluded);
+      }
+      return layout;
+    }
+
+    var previousPositions = new Map();
+    if (duration > 0) {
+      if (cache && preview.firstElementChild) {
+        cache.elements.forEach(function (entry, id) {
+          if (excluded.has(id)) return;
+          var running = entry.animation && entry.animation.playState === 'running';
+          var live = running ? readAnimatedTranslate(entry.node) : { x: 0, y: 0 };
+          previousPositions.set(id, { x: entry.x + live.x, y: entry.y + live.y });
+        });
+      } else if (App.layout) {
+        App.layout.rows.forEach(function (row) {
+          row.elements.forEach(function (slot) {
+            if (!excluded.has(slot.id)) previousPositions.set(slot.id, { x: slot.box.x, y: slot.box.y });
+          });
+        });
+      }
+    }
+
+    layout = Render.renderSignInto(preview, nextState, App.measure, { selectedElementIds: options.selectedIds });
+    var nextCache = {
+      width: layout.width,
+      height: layout.height,
+      rowCount: nextState.rows.length,
+      rowHeight: nextState.rowHeight,
+      backgroundColor: nextState.backgroundColor,
+      frameWidth: nextState.frameWidth,
+      frameColor: nextState.frameColor,
+      rows: [],
+      elements: new Map(),
+    };
+    var rowNodes = preview.querySelectorAll('g.sign-row');
+    for (var rIndex = 0; rIndex < nextState.rows.length; rIndex++) {
+      var rData = nextState.rows[rIndex];
+      var rNode = rowNodes[rIndex];
+      var firstFrame = rNode ? rNode.querySelector('.sign-frame') : null;
+      nextCache.rows.push({ id: rData.id, bg: rData.backgroundColor || null, node: rNode, firstFrame: firstFrame });
+      var elementNodes = rNode ? rNode.querySelectorAll('g.element') : [];
+      for (var eIndex = 0; eIndex < rData.elements.length; eIndex++) {
+        var item = rData.elements[eIndex];
+        var itemSlot = layout.rows[rIndex].elements[eIndex];
+        var itemNode = elementNodes[eIndex];
+        if (!itemNode) continue;
+        var itemEntry = {
+          node: itemNode,
+          rowId: rData.id,
+          padding: Object.assign({}, item.props.padding),
+          x: itemSlot.box.x,
+          y: itemSlot.box.y,
+          scale: itemSlot.scale,
+          animation: null,
+        };
+        nextCache.elements.set(item.id, itemEntry);
+        var from = previousPositions.get(item.id);
+        if (from && !excluded.has(item.id) && duration > 0) {
+          var shiftX = from.x - itemSlot.box.x, shiftY = from.y - itemSlot.box.y;
+          if (Math.hypot(shiftX, shiftY) > 0.5) animatePreviewSlide(itemEntry, shiftX, shiftY, duration, easing);
+        }
+      }
+    }
+    previewCaches.set(preview, nextCache);
+    return layout;
+  }
+
+  function previewFreeMovement(preview, selection, distance, rowDistance) {
     var moved = Render.moveFreeElements(App.state, App.layout, selection.identifiers, distance, rowDistance);
     var next = State.applyPaddingAuto(moved);
-    var layout = Render.renderSignInto(preview, next, App.measure, { selectedElementIds: selection.identifiers });
-    var displayedScale = preview.getBoundingClientRect().width / layout.width;
-    if (previousPositions.size && displayedScale) {
-      preview.querySelectorAll('g.element').forEach(function (node) {
-        var previous = previousPositions.get(node.getAttribute('data-element-id'));
-        var offset = (previous - node.getCTM()?.e) / displayedScale;
-        if (Math.abs(offset) > 0.5 && typeof node.animate === 'function') {
-          node.animate([{ translate: offset + 'px 0px' }, { translate: '0px 0px' }], {
-            duration: duration, easing: style.getPropertyValue('--motion-enter').trim(),
-          });
-        }
-      });
-    }
+    var layout = syncPreviewSign(preview, next, {
+      selectedIds: selection.identifiers,
+      animateExcludeIds: selection.identifiers,
+    });
+    var selected = new Set(selection.identifiers);
     var boxes = layout.rows.flatMap(function (row) { return row.elements; }).filter(function (element) {
       return selected.has(element.id);
     }).map(function (element) { return element.box; });
@@ -506,7 +739,7 @@
     if (!layout) return -1;
     for (var i = 0; i < layout.rows.length; i++) {
       var r = layout.rows[i];
-      if (y >= r.y && y < r.y + r.height) return i;
+      if (y >= r.y && (y < r.y + r.height || (i === layout.rows.length - 1 && y <= r.y + r.height))) return i;
     }
     return -1;
   }
@@ -628,6 +861,7 @@
     if (ev.defaultPrevented || ev.isComposing) return;
     if (App.projects?.busy || document.querySelector('dialog:modal')) return;
     if (ev.key === 'Escape' && rowDrag) { ev.preventDefault(); finishRowDrag(false); return; }
+    if (ev.key === 'Escape' && palettePointerDrag?.active) { ev.preventDefault(); cancelPalettePointerDrag(); return; }
     // 焦点在输入控件内时不拦截（文本编辑优先）
     var t = ev.target;
     if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
@@ -915,7 +1149,10 @@
     document.removeEventListener('pointercancel', onRowDragEnd);
   }
 
-  // ─── 左栏卡片 / 预设 拖放接收（HTML5 DnD）─────────────────
+  // ─── 左栏卡片 / 预设 拖放与实时预演（指针拖拽 + HTML5 DnD）──
+
+  var paletteDropTarget = null, palettePayload = null;
+  var palettePointerDrag = null;
 
   function readDragKind(ev) {
     var types = ev.dataTransfer?.types || [];
@@ -930,67 +1167,179 @@
     try { return JSON.parse(raw); } catch (e) { return null; }
   }
 
-  function onPaletteDragOver(ev) {
-    if (paletteDragCancelled || App.projects?.busy) return;
-    var kind = readDragKind(ev);
-    if (!kind) return; // 非本应用拖拽，不拦截
-    ev.preventDefault();
-    ev.dataTransfer.dropEffect = 'copy';
-
-    var pt = toSignPoint(ev);
-    clearRowHighlights();
-    elIndicator.style.display = 'none';
-    if (!pt) { resetPaletteDrop(); return; }
-    var ri = rowIndexAt(pt.y);
-    if (ri === -1) { resetPaletteDrop(); return; }
-    var band = rowBandByIndex(ri);
-    var row = App.state.rows[ri];
-
-    if (kind === 'new') {
-      band.classList.add('drop-ok');
-      // 新元素来自左栏默认属性（elementAlign: left），按左通道计算落点
-      var t = dropTargetAt(ri, pt.x, 'left');
-      showElementIndicator(ri, t.indicatorX);
-      if (paletteDropTarget?.kind === kind && paletteDropTarget.rowId === row.id && paletteDropTarget.gap === t.gap) return;
-      var element = paletteDropTarget?.element;
-      var payload = element ? null : palettePayload || readDragPayload(ev, kind);
-      if (payload?.type) element = State.createElement(payload.type, payload.props);
-      paletteDropTarget = { kind: kind, rowId: row.id, gap: t.gap, element: element };
-      if (element) showPalettePreview(paletteDropTarget);
-    } else {
-      // 预设仅可放入空行
-      if (row.elements.length === 0) {
-        band.classList.add('drop-ok');
-        paletteDropTarget = { kind: kind, rowId: row.id };
-      } else {
-        band.classList.add('drop-invalid');
-        paletteDropTarget = null;
-      }
+  function measurePaletteElement(rowIndex, element, sortX) {
+    var row = App.state.rows[rowIndex];
+    var rowLayout = App.layout.rows[rowIndex];
+    var entries = row.elements.map(function (item, index) {
+      var box = rowLayout.elements[index].box;
+      return { element: item, sortCenter: box.x + box.width / 2 };
+    }).sort(function (first, second) { return first.sortCenter - second.sortCenter; });
+    var insertIndex = entries.findIndex(function (entry) { return sortX < entry.sortCenter; });
+    if (insertIndex < 0) insertIndex = entries.length;
+    if (!element || element.type === 'space' || !element.props.paddingAuto) {
+      return {
+        insertIndex: insertIndex,
+        width: Math.ceil(Math.max(Render.computeElementWidth(element, App.state.rowHeight, App.measure), 1)),
+      };
     }
+    var fixed = App.state.widthMode === 'fixed';
+    function isSameLaneNeighbor(entry) {
+      if (!entry || entry.element.type === 'space') return false;
+      var align = fixed ? (entry.element.props.elementAlign || 'left') : 'left';
+      return align !== 'right' && align !== 'center';
+    }
+    var pl = isSameLaneNeighbor(entries[insertIndex - 1]) ? 0.1 : 0.2;
+    var pr = isSameLaneNeighbor(entries[insertIndex]) ? 0.1 : 0.2;
+    var candidate = Object.assign({}, element, {
+      props: Object.assign({}, element.props, {
+        padding: Object.assign({}, element.props.padding, { left: pl, right: pr }),
+      }),
+    });
+    return {
+      insertIndex: insertIndex,
+      width: Math.ceil(Math.max(Render.computeElementWidth(candidate, App.state.rowHeight, App.measure), 1)),
+    };
   }
 
-  var paletteDropTarget = null, palettePayload = null;
+  function canFreePlaceInRow(rowIndex, elementWidth) {
+    if (!freeMovementEnabled()) return false;
+    if (App.state.widthMode === 'fixed') return true;
+    return App.layout.rows[rowIndex].contentWidth + elementWidth < App.layout.width;
+  }
+
+  function resolvePaletteTarget(clientX, clientY, kind, payload, existingElement) {
+    var pt = toSignPoint({ clientX: clientX, clientY: clientY });
+    if (!pt) return null;
+    var ri = rowIndexAt(pt.y);
+    if (ri === -1) return null;
+    var row = App.state.rows[ri];
+    if (kind === 'preset') {
+      return {
+        kind: 'preset',
+        rowIndex: ri,
+        rowId: row.id,
+        presetId: payload?.id || null,
+        project: payload?.project || null,
+        valid: row.elements.length === 0,
+      };
+    }
+    var element = existingElement || (payload?.type ? State.createElement(payload.type, payload.props) : null);
+    if (element) {
+      var measured = measurePaletteElement(ri, element, pt.x);
+      if (canFreePlaceInRow(ri, measured.width)) {
+        var canvasWidth = App.layout.width;
+        var scale = svg.getBoundingClientRect().width / canvasWidth || 1;
+        var moving = { x: 0, width: measured.width };
+        var limits = global.ElementAlignment.limitsWithinCanvas([moving], canvasWidth);
+        var others = App.layout.rows.flatMap(function (r, rowIndex) {
+          return r.elements.map(function (slot) { return Object.assign({ sameRow: rowIndex === ri }, slot.box); });
+        });
+        var rawX = pt.x - measured.width / 2;
+        var aligned = global.ElementAlignment.alignMovement(
+          moving, others, canvasWidth, rawX, scale, limits, positionMovement.isAlignmentEnabled()
+        );
+        return {
+          kind: 'new',
+          mode: 'free',
+          rowIndex: ri,
+          rowId: row.id,
+          element: element,
+          x: aligned.distance,
+          width: measured.width,
+          sortX: pt.x,
+          insertIndex: measured.insertIndex,
+          guide: aligned.guide,
+          valid: true,
+        };
+      }
+    }
+    var orderTarget = dropTargetAt(ri, pt.x, 'left');
+    return {
+      kind: 'new',
+      mode: 'order',
+      rowIndex: ri,
+      rowId: row.id,
+      element: element,
+      gap: orderTarget.gap,
+      indicatorX: orderTarget.indicatorX,
+      valid: true,
+    };
+  }
+
+  function samePaletteTarget(first, second) {
+    if (!first || !second || first.kind !== second.kind || first.rowId !== second.rowId ||
+        first.mode !== second.mode || first.valid !== second.valid) return false;
+    if (first.kind === 'preset') return first.presetId === second.presetId;
+    if (first.mode === 'free') {
+      return first.element === second.element && first.insertIndex === second.insertIndex &&
+        first.width === second.width && first.guide === second.guide && Math.abs(first.x - second.x) < 0.05;
+    }
+    return first.element === second.element && first.gap === second.gap;
+  }
+
+  function buildPaletteDropState(baseState, layout, target) {
+    if (!target || !target.valid) return baseState;
+    if (target.kind === 'new' && target.element) {
+      if (target.mode === 'free') {
+        return Render.placeFreeElement(baseState, layout, target.rowId, target.element, target.x, target.width, target.sortX);
+      }
+      return State.addElement(baseState, target.rowId, target.element, target.gap);
+    }
+    if (target.kind === 'preset' && target.presetId) {
+      if (target.project && target.project !== App.projects?.current?.id) return baseState;
+      return State.applyPreset(baseState, target.presetId, target.rowId);
+    }
+    return baseState;
+  }
+
+  function updatePalettePreviewAt(clientX, clientY, kind, payload, existingElement) {
+    var target = resolvePaletteTarget(clientX, clientY, kind, payload, existingElement);
+    clearRowHighlights();
+    elIndicator.style.display = 'none';
+    if (!target) { resetPaletteDrop(); return null; }
+    var band = rowBandByIndex(target.rowIndex);
+    if (!target.valid) {
+      resetPaletteDrop();
+      band.classList.add('drop-invalid');
+      return null;
+    }
+    band.classList.add('drop-ok');
+    if (target.kind === 'new' && target.mode === 'order') {
+      showElementIndicator(target.rowIndex, target.indicatorX);
+    }
+    if (samePaletteTarget(paletteDropTarget, target)) return target;
+    paletteDropTarget = target;
+    showPalettePreview(target);
+    return target;
+  }
 
   function showPalettePreview(target) {
-    var motion = global.EditorMotion;
-    var source = palettePreview.hasAttribute('hidden') ? svg : palettePreview;
-    var positions = new Map();
-    if (motion.timing(svg).duration) source.querySelectorAll('g.element').forEach(function (node) {
-      positions.set(node.getAttribute('data-element-id'), node.getCTM());
-    });
     var baseline = Render.anchorExistingPositions(App.state, App.layout);
-    var next = State.applyPaddingAuto(State.addElement(baseline, target.rowId, target.element, target.gap));
+    var built = buildPaletteDropState(baseline, App.layout, target);
+    if (built === baseline) {
+      palettePreview.setAttribute('hidden', '');
+      palettePreview.replaceChildren();
+      palettePreview.style.width = '';
+      positionMovement?.showGuide(null);
+      return;
+    }
+    var next = State.applyPaddingAuto(built);
     var scale = svg.getBoundingClientRect().width / App.layout.width;
     palettePreview.removeAttribute('hidden');
-    var layout = Render.renderSignInto(palettePreview, next, App.measure, { selectedElementIds: [target.element.id].concat(App.selectedIds()) });
-    palettePreview.style.width = layout.width * scale + 'px';
-    if (!scale || !positions.size) return;
-    palettePreview.querySelectorAll('g.element').forEach(function (node) {
-      var id = node.getAttribute('data-element-id'), from = positions.get(id), to = node.getCTM();
-      if (!from || !to || id === target.element.id) return;
-      var x = (from.e - to.e) / scale, y = (from.f - to.f) / scale;
-      if (Math.hypot(x, y) > .5) motion.play(node, [{ translate: x + 'px ' + y + 'px' }, { translate: '0px 0px' }]);
+    if (canvasWrap) canvasWrap.dataset.movingElements = 'true';
+    var selectedIds = target.kind === 'new' && target.element ? [target.element.id] : [];
+    var layout = syncPreviewSign(palettePreview, next, {
+      selectedIds: selectedIds,
+      animateExcludeIds: selectedIds,
     });
+    palettePreview.style.width = layout.width * scale + 'px';
+    if (target.kind === 'new' && target.mode === 'free') {
+      var placedSlot = layout.rows[target.rowIndex]?.elements.find(function (slot) { return slot.id === target.element.id; });
+      var guideFits = placedSlot && Math.abs(placedSlot.box.x - target.x) < 0.5 && Math.abs(placedSlot.box.width - target.width) < 1;
+      positionMovement?.showGuide(guideFits ? target.guide : null, layout.width);
+    } else {
+      positionMovement?.showGuide(null);
+    }
   }
 
   function resetPaletteDrop() {
@@ -999,6 +1348,44 @@
     paletteDropTarget = null;
     palettePreview.setAttribute('hidden', '');
     palettePreview.replaceChildren();
+    palettePreview.style.width = '';
+    if (canvasWrap && !rowDrag) delete canvasWrap.dataset.movingElements;
+    positionMovement?.showGuide(null);
+  }
+
+  function commitPaletteDrop(target, payload) {
+    if (!target || !target.valid) return;
+    if (target.kind === 'new') {
+      var element = target.element || (payload?.type ? State.createElement(payload.type, payload.props) : null);
+      if (!element) return;
+      var committedTarget = Object.assign({}, target, { element: element });
+      var layoutSnapshot = App.layout;
+      App.update(function (st) {
+        return buildPaletteDropState(st, layoutSnapshot, committedTarget);
+      });
+    } else if (target.kind === 'preset') {
+      var presetId = target.presetId || payload?.id;
+      var projectId = target.project || payload?.project;
+      if (!presetId || (projectId && projectId !== App.projects?.current?.id)) return;
+      var row = App.state.rows.find(function (item) { return item.id === target.rowId; });
+      if (!row || row.elements.length !== 0) {
+        SignUI.toast('预设只能放入空行', 'warning');
+        return;
+      }
+      if (SignPresets.apply(presetId, target.rowId)) SignUI.toast('已应用预设', 'success');
+    }
+  }
+
+  function onPaletteDragOver(ev) {
+    if (paletteDragCancelled || App.projects?.busy) return;
+    var kind = readDragKind(ev);
+    if (!kind) return; // 非本应用拖拽，不拦截
+    ev.preventDefault();
+    ev.dataTransfer.dropEffect = 'copy';
+
+    var existing = paletteDropTarget?.kind === 'new' ? paletteDropTarget.element : null;
+    var payload = existing ? null : palettePayload || readDragPayload(ev, kind);
+    updatePalettePreviewAt(ev.clientX, ev.clientY, kind, payload, existing);
   }
 
   function onPaletteDragLeave(ev) {
@@ -1009,24 +1396,125 @@
     ev.preventDefault();
     var kind = readDragKind(ev);
     var target = paletteDropTarget;
-    resetPaletteDrop();
-    if (paletteDragCancelled || !kind || kind !== target?.kind) return;
-    var payload = readDragPayload(ev, kind);
-    if (!payload) return;
-
-    if (target.kind === 'new' && payload.type) {
-      App.update(function (st) {
-        return State.addElement(st, target.rowId, target.element || State.createElement(payload.type, payload.props), target.gap);
-      });
-    } else if (target.kind === 'preset' && payload.id) {
-      if (payload.project && payload.project !== App.projects?.current?.id) return;
-      var row = App.state.rows.find(function (item) { return item.id === target.rowId; });
-      if (!row || row.elements.length !== 0) {
-        SignUI.toast('预设只能放入空行', 'warning');
-        return;
-      }
-      if (SignPresets.apply(payload.id, target.rowId)) SignUI.toast('已应用预设', 'success');
+    var payload = readDragPayload(ev, kind) || palettePayload;
+    if (!paletteDragCancelled && kind && payload && (!target || target.kind !== kind)) {
+      target = resolvePaletteTarget(ev.clientX, ev.clientY, kind, payload, null);
     }
+    resetPaletteDrop();
+    if (paletteDragCancelled || !kind || !payload || kind !== target?.kind) return;
+    commitPaletteDrop(target, payload);
+  }
+
+  function pointerOverCanvas(clientX, clientY) {
+    if (!canvasWrap || !canvasScroll) return false;
+    var wrapRect = canvasWrap.getBoundingClientRect();
+    var scrollRect = canvasScroll.getBoundingClientRect();
+    var left = Math.max(wrapRect.left, scrollRect.left);
+    var right = Math.min(wrapRect.right, scrollRect.right);
+    var top = Math.max(wrapRect.top, scrollRect.top);
+    var bottom = Math.min(wrapRect.bottom, scrollRect.bottom);
+    return clientX >= left && clientX <= right && clientY >= top && clientY <= bottom;
+  }
+
+  function createPaletteGhost(card, payload, element) {
+    var content = null;
+    if (payload.kind === 'new' && element && element.type !== 'space') {
+      content = Render.renderElementStandalone(element, 42, App.measure, 160).node;
+    } else {
+      var preview = card.querySelector('.card-icon svg, .preset-thumb svg');
+      if (preview) content = preview.cloneNode(true);
+    }
+    var ghost = h('div', { class: 'palette-drag-ghost', 'aria-hidden': 'true' }, content ? [content] : []);
+    document.body.appendChild(ghost);
+    return ghost;
+  }
+
+  function suppressNextPaletteClick() {
+    suppressPaletteClick = true;
+    setTimeout(function () { suppressPaletteClick = false; }, 0);
+  }
+
+  function bindPaletteCard(card, payload) {
+    card.addEventListener('pointerdown', function (ev) {
+      if (ev.button !== 0 || ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.altKey) return;
+      // 触摸保持左栏滚动手势，仅鼠标与手写笔接管为实时指针拖拽。
+      if (ev.pointerType === 'touch') return;
+      if (ev.target && ev.target.closest && ev.target.closest('.preset-delete')) return;
+      if (palettePointerDrag || App.projects?.busy) return;
+      ev.preventDefault();
+      palettePointerDrag = {
+        card: card,
+        payload: payload,
+        pointerId: ev.pointerId,
+        startX: ev.clientX,
+        startY: ev.clientY,
+        active: false,
+        ghost: null,
+        element: null,
+      };
+      document.addEventListener('pointermove', onPalettePointerMove);
+      document.addEventListener('pointerup', onPalettePointerEnd);
+      document.addEventListener('pointercancel', onPalettePointerEnd);
+    });
+  }
+
+  function onPalettePointerMove(ev) {
+    var drag = palettePointerDrag;
+    if (!drag || ev.pointerId !== drag.pointerId) return;
+    if (!drag.active) {
+      if (Math.hypot(ev.clientX - drag.startX, ev.clientY - drag.startY) <= 5) return;
+      drag.active = true;
+      drag.card.classList.add('dragging');
+      document.body.classList.add('drag-in-progress');
+      if (drag.payload.kind === 'new' && drag.payload.type) {
+        drag.element = State.createElement(drag.payload.type, drag.payload.props);
+      }
+      drag.ghost = createPaletteGhost(drag.card, drag.payload, drag.element);
+    }
+    drag.ghost.style.left = ev.clientX + 'px';
+    drag.ghost.style.top = ev.clientY + 'px';
+    if (pointerOverCanvas(ev.clientX, ev.clientY)) {
+      var target = updatePalettePreviewAt(ev.clientX, ev.clientY, drag.payload.kind, drag.payload, drag.element);
+      drag.ghost.hidden = Boolean(target) || Boolean(overlay.querySelector('.row-band.drop-invalid'));
+    } else {
+      resetPaletteDrop();
+      drag.ghost.hidden = false;
+    }
+  }
+
+  function onPalettePointerEnd(ev) {
+    var drag = palettePointerDrag;
+    if (!drag || ev.pointerId !== drag.pointerId) return;
+    detachPalettePointerListeners();
+    palettePointerDrag = null;
+    drag.card.classList.remove('dragging');
+    document.body.classList.remove('drag-in-progress');
+    if (drag.ghost) drag.ghost.remove();
+    if (!drag.active) return;
+    suppressNextPaletteClick();
+    var target = null;
+    if (ev.type === 'pointerup' && pointerOverCanvas(ev.clientX, ev.clientY)) {
+      target = updatePalettePreviewAt(ev.clientX, ev.clientY, drag.payload.kind, drag.payload, drag.element);
+    }
+    resetPaletteDrop();
+    if (target && target.valid) commitPaletteDrop(target, drag.payload);
+  }
+
+  function detachPalettePointerListeners() {
+    document.removeEventListener('pointermove', onPalettePointerMove);
+    document.removeEventListener('pointerup', onPalettePointerEnd);
+    document.removeEventListener('pointercancel', onPalettePointerEnd);
+  }
+
+  function cancelPalettePointerDrag() {
+    if (!palettePointerDrag) return;
+    var drag = palettePointerDrag;
+    detachPalettePointerListeners();
+    palettePointerDrag = null;
+    drag.card.classList.remove('dragging');
+    document.body.classList.remove('drag-in-progress');
+    if (drag.ghost) drag.ghost.remove();
+    resetPaletteDrop();
   }
 
   // ─── 行管理动作 ────────────────────────────────────────────
@@ -1051,16 +1539,19 @@
   function resetProject() {
     cancelElementDrag();
     finishRowDrag(false, false);
+    cancelPalettePointerDrag();
     positionMovement?.cancel();
     resetPaletteDrop();
     palettePayload = null;
     paletteDragCancelled = paletteDragActive;
     pagePointer = null;
     suppressClick = false;
+    suppressPaletteClick = false;
   }
 
   global.SignInteract = {
     init: init,
+    bindPaletteCard: bindPaletteCard,
     resetProject: resetProject,
     renderOverlay: renderOverlay,
     toSignPoint: toSignPoint,

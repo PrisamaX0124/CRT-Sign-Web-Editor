@@ -104,6 +104,7 @@
       card.classList.add('dragging');
     });
     card.addEventListener('dragend', function () { card.classList.remove('dragging'); });
+    global.SignInteract?.bindPaletteCard?.(card, payload);
   }
 
   var activePaletteTab = 'elements';

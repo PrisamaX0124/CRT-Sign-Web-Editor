@@ -46,9 +46,12 @@
     consider(end, canvasWidth);
     for (const other of others) {
       const otherStart = other.x, otherEnd = otherStart + other.width;
-      consider(center, otherStart + other.width / 2);
-      consider(start, otherStart);
-      consider(end, otherEnd);
+      // 同行元素无法重叠，屏蔽中心和同侧对齐可消除拖过邻居时的无形顿挫。
+      if (!other.sameRow) {
+        consider(center, otherStart + other.width / 2);
+        consider(start, otherStart);
+        consider(end, otherEnd);
+      }
       consider(start, otherEnd);
       consider(end, otherStart);
     }
@@ -127,14 +130,19 @@
     }
 
     function movementAt(point) {
-      const { canvasWidth, moving, others, limits } = session.selection;
+      const { canvasWidth, moving, others, limits, selectedRows } = session.selection;
       const bounds = graphic.getBoundingClientRect();
       if (!bounds.width || !bounds.height) return null;
       const scale = bounds.width / canvasWidth;
       const initial = session.startBounds;
       const anchorX = bounds.left + (session.startX - initial.left) * (bounds.width / initial.width);
       const rowDistance = options.rowDistance(session.selection, (point.clientY - bounds.top) / scale);
-      return { ...alignMovement(moving, others, canvasWidth, (point.clientX - anchorX) / scale, scale, limits, enabled), rowDistance };
+      const targetRows = selectedRows ? new Set(selectedRows.map(index => index + rowDistance)) : null;
+      const references = targetRows
+        ? others.map(other => Number.isInteger(other.rowIndex)
+          ? { ...other, sameRow: targetRows.has(other.rowIndex) } : other)
+        : others;
+      return { ...alignMovement(moving, references, canvasWidth, (point.clientX - anchorX) / scale, scale, limits, enabled), rowDistance };
     }
 
     function draw() {
@@ -204,6 +212,8 @@
     return {
       cancel,
       cancelActive() { if (session?.selection) cancel(); },
+      showGuide,
+      isAlignmentEnabled() { return enabled; },
     };
   }
 

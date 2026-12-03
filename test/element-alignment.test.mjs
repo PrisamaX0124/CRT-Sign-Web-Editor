@@ -373,3 +373,102 @@ test('导向标识旧项目照常打开，导入时忽略无效位置并保留�
   assert.equal(positions[1], undefined);
   assert.deepEqual({ ...positions[2] }, { x: -1.25 });
 });
+
+test('自由拖入新元素按指针横坐标落位，支持边缘和居中锚定且不改原状态', () => {
+  let sign = SignState.updateSignSettings(SignState.createSign(), { width: 1000, rowHeight: 100 });
+  const left = SignState.createElement('space', { widthRatio: 1, positionOffset: { anchor: 'left', x: 0 } });
+  const right = SignState.createElement('space', { widthRatio: 1, positionOffset: { anchor: 'right', x: 0 } });
+  sign = SignState.addElement(sign, sign.rows[0].id, left);
+  sign = SignState.addElement(sign, sign.rows[0].id, right);
+  const measure = () => 0;
+  const layout = SignRender.layoutSign(sign, measure);
+
+  const centered = SignState.createElement('space', { widthRatio: 1 });
+  const atCenter = SignRender.placeFreeElement(sign, layout, sign.rows[0].id, centered, 450, 100);
+  assert.equal(sign.rows[0].elements.length, 2);
+  const centerLayout = SignRender.layoutSign(atCenter, measure).rows[0].elements;
+  assert.deepEqual(Array.from(centerLayout, slot => slot.id), [left.id, centered.id, right.id]);
+  assert.equal(centerLayout[1].box.x, 450);
+  assert.equal(atCenter.rows[0].elements[1].props.positionOffset.anchor, 'center');
+
+  const nearRight = SignState.createElement('space', { widthRatio: 1 });
+  const beforeRight = SignRender.placeFreeElement(sign, layout, sign.rows[0].id, nearRight, 800, 100);
+  const nearRightLayout = SignRender.layoutSign(beforeRight, measure).rows[0].elements;
+  assert.deepEqual(Array.from(nearRightLayout, slot => slot.id), [left.id, nearRight.id, right.id]);
+  assert.equal(nearRightLayout[1].box.x, 800);
+  assert.equal(nearRightLayout[2].box.x, 900);
+
+  const pastRight = SignState.createElement('space', { widthRatio: 1 });
+  const atRightEdge = SignRender.placeFreeElement(sign, layout, sign.rows[0].id, pastRight, 900, 100);
+  const rightEdgeLayout = SignRender.layoutSign(atRightEdge, measure).rows[0].elements;
+  assert.deepEqual(Array.from(rightEdgeLayout, slot => slot.id), [left.id, right.id, pastRight.id]);
+  assert.equal(rightEdgeLayout[1].box.x, 800);
+  assert.equal(rightEdgeLayout[2].box.x, 900);
+  assert.equal(atRightEdge.rows[0].elements[2].props.positionOffset.anchor, 'right');
+
+  const farLeft = SignState.createElement('space', { widthRatio: 1 });
+  const beforeLeft = SignRender.placeFreeElement(sign, layout, sign.rows[0].id, farLeft, 0, 100, 5);
+  const farLeftLayout = SignRender.layoutSign(beforeLeft, measure).rows[0].elements;
+  assert.deepEqual(Array.from(farLeftLayout, slot => slot.id), [farLeft.id, left.id, right.id]);
+  assert.equal(farLeftLayout[0].box.x, 0);
+  assert.equal(farLeftLayout[1].box.x, 100);
+
+  assert.equal(SignRender.placeFreeElement(sign, layout, '不存在的行', centered, 200, 100), sign);
+  assert.equal(SignRender.placeFreeElement(sign, layout, sign.rows[0].id, centered, NaN, 100), sign);
+});
+
+test('对齐控制器公开参考线显示和吸附开关状态供左栏拖入复用', () => {
+  const movement = createMovement();
+  assert.equal(movement.controller.isAlignmentEnabled(), true);
+  movement.controller.showGuide(200, 400);
+  assert.equal(movement.guide.hidden, false);
+  assert.equal(movement.guide.style.left, '50%');
+  movement.controller.showGuide(null, 400);
+  assert.equal(movement.guide.hidden, true);
+  movement.toggle.dispatchEvent(new Event('click'));
+  assert.equal(movement.controller.isAlignmentEnabled(), false);
+});
+
+test('自由拖动向左贴近或向右跨过同行元素时，同行元素对称避让，被拖元素不卡住也不跳走', () => {
+  let sign = SignState.updateSignSettings(SignState.createSign(), { width: 1000, rowHeight: 100 });
+  const obstacle = SignState.createElement('space', { widthRatio: 2, positionOffset: { anchor: 'left', x: 300 } });
+  const dragged = SignState.createElement('space', { widthRatio: 1, positionOffset: { anchor: 'left', x: 700 } });
+  sign = SignState.addElement(sign, sign.rows[0].id, obstacle);
+  sign = SignState.addElement(sign, sign.rows[0].id, dragged);
+  const measure = () => 0;
+  const initialLayout = SignRender.layoutSign(sign, measure);
+
+  // 向左拖入 obstacle（300..500）的右侧区域，dragged 期望停在 450（中心 500 > obstacle 中心 400）
+  const pushedLeft = SignRender.moveFreeElements(sign, initialLayout, [dragged.id], -250, 0);
+  const leftBoxes = SignRender.layoutSign(pushedLeft, measure).rows[0].elements;
+  assert.deepEqual(Array.from(leftBoxes, slot => slot.id), [obstacle.id, dragged.id]);
+  assert.equal(leftBoxes[1].box.x, 450);
+  assert.equal(leftBoxes[0].box.x, 250);
+
+  // 从左侧向右刚跨过 obstacle 中心：dragged 从 0 拖到 360（中心 410 > 400），不应被弹到 500
+  let sign2 = SignState.updateSignSettings(SignState.createSign(), { width: 1000, rowHeight: 100 });
+  const mover = SignState.createElement('space', { widthRatio: 1, positionOffset: { anchor: 'left', x: 0 } });
+  const middle = SignState.createElement('space', { widthRatio: 2, positionOffset: { anchor: 'left', x: 300 } });
+  sign2 = SignState.addElement(sign2, sign2.rows[0].id, mover);
+  sign2 = SignState.addElement(sign2, sign2.rows[0].id, middle);
+  const layout2 = SignRender.layoutSign(sign2, measure);
+  const crossed = SignRender.moveFreeElements(sign2, layout2, [mover.id], 360, 0);
+  const crossedBoxes = SignRender.layoutSign(crossed, measure).rows[0].elements;
+  assert.deepEqual(Array.from(crossedBoxes, slot => slot.id), [middle.id, mover.id]);
+  assert.equal(crossedBoxes[1].box.x, 360);
+  assert.equal(crossedBoxes[0].box.x, 160);
+});
+
+test('同行元素只吸附贴边避免穿过时卡顿，跨行元素继续支持同侧和中心对齐', () => {
+  const sameRowBox = { x: 100, width: 30, sameRow: true };
+  // 同行中心（115）和左沿（100）不吸附，避免拖过邻居时在半途顿挫
+  checkMovement(moving, [sameRowBox], 94, { distance: 94, guide: null });
+  checkMovement(moving, [sameRowBox], 103, { distance: 103, guide: null });
+  // 同行贴边（右沿贴左沿 100、左沿贴右沿 130）仍然吸附
+  checkMovement(moving, [sameRowBox], 62, { distance: 60, guide: 100 });
+  checkMovement(moving, [sameRowBox], 128, { distance: 130, guide: 130 });
+  // 跨行元素仍保留中心与同侧对齐
+  const otherRowBox = { x: 100, width: 30, sameRow: false };
+  checkMovement(moving, [otherRowBox], 94, { distance: 95, guide: 115 });
+  checkMovement(moving, [otherRowBox], 103, { distance: 100, guide: 100 });
+});

@@ -212,6 +212,112 @@
       card.dispatchEvent(new view.DragEvent('dragend', { dataTransfer, bubbles: true }));
       assert(expected === positions(graphic) && app.state.rows[0].elements.length === 2, '实际落位应与预演一致');
     });
+    await test('自由移动下从左栏拖入元素时实时跟随指针、吸附对齐、隐藏工具栏并精确落位', () => {
+      const state = view.SignState;
+      const left = state.createElement('text-line', { text: '环' });
+      const right = state.createElement('number-line', {
+        lines: [{ number: '7', color: '#EE6748' }],
+        positionOffset: { anchor: 'right', x: 0 },
+      });
+      app.update(() => {
+        let sign = state.updateSignSettings(state.createSign(), { width: 2048, rowHeight: 256 });
+        const rowId = sign.rows[0].id;
+        return state.addElement(state.addElement(sign, rowId, left), rowId, right);
+      });
+      app.select(left.id);
+      const before = app.state;
+      const graphic = query('#sign-svg');
+      const bounds = graphic.getBoundingClientRect();
+      const scale = bounds.width / app.layout.width;
+      const rightBox = app.layout.rows[0].elements[1].box;
+      const card = query('.palette-card[aria-label="添加向右"]');
+      const cardBounds = card.getBoundingClientRect();
+      const startX = cardBounds.left + cardBounds.width / 2;
+      const startY = cardBounds.top + cardBounds.height / 2;
+      const midY = bounds.top + bounds.height / 2;
+
+      pointer('down', card, startX, startY);
+      pointer('move', page, startX + 20, startY);
+      const ghost = query('.palette-drag-ghost');
+      assert(ghost && !ghost.hidden, '拖出左栏但未进入牌面时应显示随行幽灵');
+
+      const centerClientX = bounds.left + (app.layout.width / 2) * scale;
+      pointer('move', page, centerClientX, midY);
+      const preview = query('.palette-drop-preview:not([hidden])');
+      assert(preview && ghost.hidden, '进入牌面后应立即在牌面上实时预演并收起卡片幽灵');
+      assert(query('#canvas-wrap').dataset.movingElements === 'true', '拖入预演期间应隐藏浮动工具栏');
+      const guide = query('.alignment-guide-vertical:not([hidden])');
+      assert(guide && Math.abs(parseFloat(guide.style.left) - 50) < 0.2, '移到牌面中央附近应实时显示中线吸附参考线');
+      const previewNodes = [...preview.querySelectorAll('g.element')];
+      const previewCenterNode = previewNodes.find(node => node.classList.contains('selected'));
+      assert(previewNodes.filter(node => node.classList.contains('selected')).length === 1 &&
+        previewCenterNode.getAttribute('data-element-id') !== left.id, '预演时应仅高亮正在拖入的新元素');
+      const centerX = parseFloat(previewCenterNode.getAttribute('transform').match(/translate\(([-\d.]+)/)[1]);
+      assert(centerX > app.layout.rows[0].elements[0].box.x + app.layout.rows[0].elements[0].box.width + 100,
+        '新元素应跟随指针移到空白区，而不是滞留在左侧元素旁');
+
+      // 移到右侧元素左边缘附近，验证实时跟随并吸附到右侧元素边缘
+      const nearRightX = bounds.left + (rightBox.x - 102) * scale;
+      pointer('move', page, nearRightX, midY);
+      const nearRightNode = [...preview.querySelectorAll('g.element')].find(node => node.classList.contains('selected'));
+      const movedX = parseFloat(nearRightNode.getAttribute('transform').match(/translate\(([-\d.]+)/)[1]);
+      assert(movedX > centerX + 50, '在空白区继续拖动时，新元素应持续跟随指针实时移动');
+
+      // 拖回牌面外后应清除预演并恢复幽灵；按 Esc 取消不改状态
+      pointer('move', page, startX + 20, startY);
+      assert(!query('.palette-drop-preview:not([hidden])') && !ghost.hidden, '离开牌面后应清除预演并恢复幽灵');
+      page.dispatchEvent(new view.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      assert(!query('.palette-drag-ghost') && app.state === before, '按 Esc 取消不应修改项目');
+
+      // 再次拖到牌面中央松手提交，验证落位与预演一致且可一步撤销
+      pointer('down', card, startX, startY);
+      pointer('move', page, centerClientX, midY);
+      const expected = [...query('.palette-drop-preview').querySelectorAll('g.element')]
+        .map(node => node.getAttribute('transform')).join('|');
+      pointer('up', page, centerClientX, midY);
+      const actual = [...graphic.querySelectorAll('g.element')].map(node => node.getAttribute('transform')).join('|');
+      assert(expected === actual && app.state.rows[0].elements.length === 3 && !query('.palette-drag-ghost'),
+        '松手后的真实位置应与实时预演完全一致');
+      app.undo();
+      assert(app.state === before, '一次撤销应恢复拖入前的状态');
+
+      // 拖出卡片再拖回卡片松手，不应触发卡片点击添加；原地点击卡片仍正常添加
+      pointer('down', card, startX, startY);
+      pointer('move', page, startX + 24, startY);
+      pointer('move', page, startX, startY);
+      pointer('up', page, startX, startY);
+      card.dispatchEvent(new view.MouseEvent('click', { bubbles: true, cancelable: true }));
+      assert(app.state === before, '拖回卡片松手不应误触发点击添加');
+      pointer('down', card, startX, startY);
+      pointer('up', page, startX, startY);
+      card.dispatchEvent(new view.MouseEvent('click', { bubbles: true, cancelable: true }));
+      assert(app.state.rows[0].elements.length === 3, '原地点击卡片仍应正常添加元素');
+      app.undo();
+      assert(app.state === before, '撤销应恢复点击添加前的状态');
+    });
+    await test('左栏拖入单行预设悬停空行时实时预演，离开后清除', () => {
+      const state = view.SignState;
+      const sample = state.createElement('arrow', { direction: 'up' });
+      app.update(() => {
+        let sign = state.createSign();
+        sign = state.addElement(sign, sign.rows[0].id, sample);
+        sign = state.savePreset(sign, '预演单行', sign.rows[0].id);
+        return state.addRow(sign);
+      });
+      const presetId = app.state.presets[0].id;
+      const wrap = query('#canvas-wrap');
+      const band = query('.row-band[data-row-index="1"]');
+      const rect = band.getBoundingClientRect();
+      const dataTransfer = new view.DataTransfer();
+      dataTransfer.setData(view.SignInteract.MIME_PRESET, JSON.stringify({ kind: 'preset', id: presetId }));
+      const init = { dataTransfer, bubbles: true, cancelable: true, clientX: rect.left + 80, clientY: rect.top + rect.height / 2 };
+      wrap.dispatchEvent(new view.DragEvent('dragover', init));
+      const preview = query('.palette-drop-preview:not([hidden])');
+      assert(preview && preview.querySelectorAll('.sign-row')[1]?.querySelectorAll('g.element').length === 1,
+        '拖入单行预设悬停空行时应实时预演预设内容');
+      wrap.dispatchEvent(new view.DragEvent('dragleave', init));
+      assert(!query('.palette-drop-preview:not([hidden])'), '离开后应清除预设预演');
+    });
 
     await open('index.html?editor=transfer');
     await test('换乘组内换边时箭头、文字和选框一起移动，另一组静止', () => {

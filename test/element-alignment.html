@@ -184,6 +184,53 @@
       assert(application.state === original, '一次撤销应恢复原行和位置');
     });
 
+    await test('连续自由拖动复用预演节点，不打断让位动画且向左避让不卡顿', async () => {
+      const b = state.createElement('bilingual-text', { textZh: '测试', textEn: 'Test', paddingAuto: false });
+      const a = state.createElement('arrow', { direction: 'left', paddingAuto: false });
+      let sign = state.updateSignSettings(state.createSign(), { width: 1024, rowHeight: 200 });
+      sign = state.addElement(sign, sign.rows[0].id, b);
+      sign = state.addElement(sign, sign.rows[0].id, a);
+      application.update(() => sign);
+      application.update(project => {
+        let next = state.updateElementProps(project, b.id, { positionOffset: { anchor: 'left', x: 350 } });
+        return state.updateElementProps(next, a.id, { positionOffset: { anchor: 'left', x: 750 } });
+      });
+      const aBox = boxFor(a.id), bBox = boxFor(b.id);
+      const scale = graphic.getBoundingClientRect().width / application.layout.width;
+      const movement = drag(editor, graphic, query('#sign-svg [data-element-id="' + a.id + '"] .hitbox'),
+        { x: aBox.x + aBox.width / 2, y: aBox.y + aBox.height / 2 }, { x: 0, y: 0 }, scale);
+
+      // 1. 向左推入 b 的右缘：b 应平滑向左让位，a 紧跟指针不卡在 b 右缘
+      const pushTarget = bBox.x + bBox.width - 40;
+      movement.move(pushTarget - aBox.x, 0);
+      await nextFrame(editor);
+      const aNode = query('.position-preview g.element[data-element-id="' + a.id + '"]');
+      const bNode = query('.position-preview g.element[data-element-id="' + b.id + '"]');
+      assert(aNode && bNode, '缺少预演元素');
+      const aX1 = parseFloat(aNode.getAttribute('transform').match(/translate\(([-\d.]+)/)[1]);
+      near(aX1, pushTarget, '向左推入邻居时被拖元素应紧跟指针');
+
+      // 2. 继续跨过 b 中心触发换位，再微移鼠标：节点应复用且 b 的换位动画不应被反复重启
+      const crossTarget = bBox.x + bBox.width / 2 - aBox.width / 2 - 20;
+      movement.move(crossTarget - aBox.x, 0);
+      await nextFrame(editor);
+      assert(query('.position-preview g.element[data-element-id="' + b.id + '"]') === bNode, '连续拖动时不应销毁重建预演节点');
+      const swapAnimation = bNode.getAnimations()[0];
+      if (!editor.matchMedia('(prefers-reduced-motion: reduce)').matches) assert(swapAnimation, '跨过邻居时应播放让位动画');
+
+      // 3. 在空白处连续拖动，b 的目标位置不变时，节点与进行中的动画都应保持不被打断
+      movement.move(10 - aBox.x, 0);
+      await nextFrame(editor);
+      const settleAnimation = bNode.getAnimations()[0];
+      movement.move(25 - aBox.x, 0);
+      await nextFrame(editor);
+      assert(query('.position-preview g.element[data-element-id="' + b.id + '"]') === bNode, '拖动期间节点被意外重建');
+      if (!editor.matchMedia('(prefers-reduced-motion: reduce)').matches && settleAnimation) {
+        assert(bNode.getAnimations()[0] === settleAnimation, '邻居目标未变时不应重启让位动画');
+      }
+      movement.cancel();
+    });
+
     await test('旧项目的纵向偏移被忽略，横向位置保留', () => {
       setup();
       const original = application.state;

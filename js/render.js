@@ -624,6 +624,39 @@
     return changed ? { ...sign, rows } : sign;
   }
 
+  function resolveRowPositions(entries, canvasWidth) {
+    const total = entries.reduce((sum, entry) => sum + entry.box.width, 0);
+    const usableWidth = Math.max(canvasWidth, total);
+    const resolved = entries.map(entry => ({ ...entry, box: { ...entry.box }, originalX: entry.box.x }));
+    const minX = [];
+    const maxX = new Array(resolved.length);
+    let left = 0;
+    for (let i = 0; i < resolved.length; i++) {
+      minX.push(left);
+      left += resolved[i].box.width;
+    }
+    let right = usableWidth;
+    for (let i = resolved.length - 1; i >= 0; i--) {
+      right -= resolved[i].box.width;
+      maxX[i] = right;
+    }
+    for (let i = 0; i < resolved.length; i++) {
+      resolved[i].box.x = Core.clamp(resolved[i].box.x, minX[i], maxX[i]);
+    }
+    // 同行避让保持对称：被拖元素从右侧压入时先让左侧静止元素向左让位，避免单向卡顿。
+    for (let i = resolved.length - 1; i > 0; i--) {
+      if (!resolved[i - 1].moved && resolved[i - 1].box.x + resolved[i - 1].box.width > resolved[i].box.x) {
+        resolved[i - 1].box.x = Math.max(minX[i - 1], resolved[i].box.x - resolved[i - 1].box.width);
+      }
+    }
+    for (let i = 0; i < resolved.length - 1; i++) {
+      if (resolved[i + 1].box.x < resolved[i].box.x + resolved[i].box.width) {
+        resolved[i + 1].box.x = Math.min(maxX[i + 1], resolved[i].box.x + resolved[i].box.width);
+      }
+    }
+    return resolved;
+  }
+
   function moveFreeElements(sign, layout, identifiers, distance, rowDistance) {
     if ((!distance && !rowDistance) || !Number.isFinite(distance) || !Number.isInteger(rowDistance)) return sign;
     const selected = new Set(identifiers);
@@ -641,10 +674,35 @@
       if (!moving[index].length && stationary[index].length === row.elements.length) return row;
       const entries = moving[index].concat(stationary[index]).sort((first, second) =>
         first.box.x + first.box.width / 2 - second.box.x - second.box.width / 2);
-      return { ...row, elements: entries.map(({ element, box, moved }) =>
-        !moved && element.props.positionOffset?.anchor ? element : recordPosition(element, box, layout.width)) };
+      const resolved = resolveRowPositions(entries, layout.width);
+      return { ...row, elements: resolved.map(({ element, box, moved, originalX }) =>
+        !moved && element.props.positionOffset?.anchor && Math.abs(box.x - originalX) < 0.01
+          ? element : recordPosition(element, box, layout.width)) };
     });
     return rows.some((row, index) => row !== sign.rows[index]) ? { ...sign, rows } : sign;
+  }
+
+  function placeFreeElement(sign, layout, rowId, element, x, elementWidth, sortX) {
+    if (!element || !Number.isFinite(x) || !Number.isFinite(elementWidth)) return sign;
+    const rowIndex = sign.rows.findIndex(row => row.id === rowId);
+    if (rowIndex < 0 || !layout?.rows?.[rowIndex]) return sign;
+    const row = sign.rows[rowIndex];
+    const boxWidth = Math.ceil(Math.max(elementWidth, 1));
+    const sortCenter = Number.isFinite(sortX) ? sortX : x + boxWidth / 2;
+    const stationary = rowEntries(row, layout.rows[rowIndex]).map(entry => ({
+      ...entry, sortCenter: entry.box.x + entry.box.width / 2, moved: false,
+    }));
+    const entries = stationary.concat([{
+      element: element, box: { x: x, width: boxWidth }, sortCenter: sortCenter, moved: true,
+    }]).sort((first, second) => first.sortCenter - second.sortCenter);
+    const resolved = resolveRowPositions(entries, layout.width);
+    const nextRow = {
+      ...row,
+      elements: resolved.map(({ element: item, box, moved, originalX }) =>
+        !moved && item.props.positionOffset?.anchor && Math.abs(box.x - originalX) < 0.01
+          ? item : recordPosition(item, box, layout.width)),
+    };
+    return { ...sign, rows: sign.rows.map((item, index) => index === rowIndex ? nextRow : item) };
   }
 
   function moveVisualElementsBy(sign, layout, identifiers, direction) {
@@ -1055,6 +1113,7 @@
     computeRowWidth: computeRowWidth,
     anchorExistingPositions: anchorExistingPositions,
     moveFreeElements: moveFreeElements,
+    placeFreeElement: placeFreeElement,
     moveVisualElementsBy: moveVisualElementsBy,
     computeSignWidth: computeSignWidth,
     layoutSign: layoutSign,
