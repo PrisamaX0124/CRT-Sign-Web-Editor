@@ -5,8 +5,10 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=1100">
   <title>CRT标识编辑器 - 导向标识</title>
-  <script src="js/editor-preferences.js?v=1"></script>
-  <link rel="stylesheet" href="style.css?v=2991c7713e28">
+  <script src="js/editor-preferences.js?v=23639ea9daa7"></script>
+  <link rel="preload" href="fonts-subsets/MiSans-Regular/00.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="fonts.css?v=fdf72247cc96">
+  <link rel="stylesheet" href="style.css?v=2c046b38103f">
   <link rel="stylesheet" href="platform.css?v=490fb0504076">
   <link rel="stylesheet" href="transfer.css?v=37e29ade4a0d">
   <link rel="stylesheet" href="project-dialog.css?v=685cbb38be8f">
@@ -176,7 +178,10 @@
           <button type="button" class="btn btn-primary" id="guidance-export-png">导出 PNG</button>
           <select id="guidance-png-scale" aria-label="PNG 倍率" title="PNG 倍率"><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option></select>
         </div>
-        <div class="image-export-secondary"><button type="button" class="btn" id="guidance-export-svg">导出 SVG</button></div>
+        <div class="image-export-secondary">
+          <button type="button" class="btn" id="guidance-copy-png" title="将当前倍率 PNG 复制到剪贴板">复制 PNG</button>
+          <button type="button" class="btn" id="guidance-export-svg">导出 SVG</button>
+        </div>
       </div>
       <input type="file" id="guidance-project-file" accept=".json,application/json" hidden>
     </aside>
@@ -349,7 +354,10 @@
           <button type="button" class="btn btn-primary" id="transfer-export-image">导出 PNG</button>
           <select id="transfer-png-scale" aria-label="PNG 倍率" title="PNG 倍率"><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option></select>
         </div>
-        <div class="image-export-secondary"><button type="button" class="btn" id="transfer-export-vector">导出 SVG</button></div>
+        <div class="image-export-secondary">
+          <button type="button" class="btn" id="transfer-copy-png" title="将当前倍率 PNG 复制到剪贴板">复制 PNG</button>
+          <button type="button" class="btn" id="transfer-export-vector">导出 SVG</button>
+        </div>
       </div>
       <input type="file" id="transfer-project-file" accept=".json,application/json" hidden>
     </aside>
@@ -358,32 +366,32 @@
   <!-- 通知与对话框 -->
   <div id="modal-root"></div>
 
-  <script src="js/core.js?v=public-181a8c8b1a69"></script>
+  <script src="js/core.js?v=04cb2f8c587d"></script>
   <script src="fonts-subsets/manifest.js?v=3c910ad57ca3"></script>
   <script src="js/font-manager.js?v=35c145161a91"></script>
-  <script src="js/palettes.js?v=public-617b4fb22e1e"></script>
-  <script src="js/palette-manager.js?v=800486182d2f"></script>
-  <script src="js/icons.js?v=96331fe9cb65"></script>
-  <script src="js/directions.js?v=ef2c097f48e6"></script>
-  <script src="js/state.js?v=ee19120432ee"></script>
-  <script src="js/render.js?v=4394768332ff"></script>
+  <script src="js/palettes.js?v=6b78e06411fb"></script>
+  <script src="js/palette-manager.js?v=e9c43bef4b6d"></script>
+  <script src="js/icons.js?v=56f8223a7f88"></script>
+  <script src="js/directions.js?v=ee4de99a856a"></script>
+  <script src="js/state.js?v=93427b89ece5"></script>
+  <script src="js/render.js?v=32e2f972fafe"></script>
   <script src="js/editor-motion.js?v=4f0a9a2097e5"></script>
   <script src="js/editor-loader.js?v=5a05ea5478cf"></script>
   <script src="js/editor-controls.js?v=bdf2008dfa43"></script>
-  <script src="js/notifications.js?v=dcfdadac9cd7"></script>
-  <script src="js/editor-panels.js?v=514d00f899e7"></script>
-  <script src="js/property-tabs.js?v=558ddbc0ccc4"></script>
-  <script src="js/preview-zoom.js?v=double-click-fit"></script>
+  <script src="js/notifications.js?v=b1c6888661ad"></script>
+  <script src="js/editor-panels.js?v=a35fd8eddf49"></script>
+  <script src="js/property-tabs.js?v=3bf1ec5addf4"></script>
+  <script src="js/preview-zoom.js?v=f0405b4e3d94"></script>
   <script src="js/element-alignment.js?v=f3dd8e9cef60"></script>
-  <script src="js/ui.js?v=d9e35f4bb675"></script>
-  <script src="js/clipboard.js?v=editor-refresh"></script>
-  <script src="js/presets.js?v=ec5e4cb55f16"></script>
-  <script src="js/storage.js?v=a49e4195dcc9"></script>
-  <script src="js/exporters.js?v=b74003e258a3"></script>
-  <script src="js/image-upload.js?v=cf47dc54578d"></script>
+  <script src="js/ui.js?v=aae6e1e9e450"></script>
+  <script src="js/clipboard.js?v=20bc52d4a1b3"></script>
+  <script src="js/presets.js?v=c27f1656b2a2"></script>
+  <script src="js/storage.js?v=b763d0e4a1b0"></script>
+  <script src="js/exporters.js?v=8a30a5777be4"></script>
+  <script src="js/image-upload.js?v=8d411cabd618"></script>
   <script src="js/image-upload-dialog.js?v=c2c10b20959b"></script>
-  <script src="js/color-picker.js?v=3dbf8c7bc912"></script>
-  <script src="js/panel.js?v=97734fd3c91b"></script>
+  <script src="js/color-picker.js?v=aeaf7ca85121"></script>
+  <script src="js/panel.js?v=a5d4676ba990"></script>
   <script src="js/interact.js?v=7bc67e657ec8"></script>
   <script>
     if (new URLSearchParams(location.search).get('editor') === 'transfer') {
@@ -398,18 +406,18 @@
       document.querySelector('.editor-navigation a[href="index.html?editor=transfer"]').setAttribute('aria-current', 'page');
     }
   </script>
-  <script src="js/editor-navigation.js?v=1d320fdd7a32"></script>
-  <script src="js/projects/manager.js?v=1323bd712719"></script>
-  <script src="js/projects/store.js?v=d18b9caa3970"></script>
+  <script src="js/editor-navigation.js?v=24aef96e2410"></script>
+  <script src="js/projects/manager.js?v=7644031e9e31"></script>
+  <script src="js/projects/store.js?v=8bc6b7a5edc7"></script>
   <script src="js/projects/thumbnails.js?v=13161802f345"></script>
-  <script src="js/projects/dialog.js?v=f8d4bc726807"></script>
+  <script src="js/projects/dialog.js?v=eb4f2e7ddbed"></script>
   <script src="js/main.js?v=1997b327f679"></script>
-  <script src="assets/platform-patterns.js?v=03d881cc86be"></script>
-  <script src="js/platform/patterns.js?v=e91af76b6258"></script>
-  <script src="js/transfer/state.js?v=f008ffd0d04d"></script>
-  <script src="js/transfer/render.js?v=a19331062c53"></script>
-  <script src="js/transfer/main.js?v=f3bad31df758"></script>
+  <script src="assets/platform-patterns.js?v=0939027aeb7c"></script>
+  <script src="js/platform/patterns.js?v=69d5f1917d7b"></script>
+  <script src="js/transfer/state.js?v=5cb8ba75907e"></script>
+  <script src="js/transfer/render.js?v=16d4a7deb8c6"></script>
+  <script src="js/transfer/main.js?v=e9c8cfa766c1"></script>
   <script src="js/editor-settings.js?v=aecced5c8cd7"></script>
-  <script src="js/editor-tutorial.js?v=409f736526e0"></script>
+  <script src="js/editor-tutorial.js?v=19f7100dd101"></script>
 </body>
 </html>

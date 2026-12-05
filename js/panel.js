@@ -30,6 +30,7 @@
     'entrance': '出入口',
     'exit': '出口',
     'space': '空白占位',
+    'divider': '分隔线',
     'icon': '图标',
   };
 
@@ -40,7 +41,7 @@
   var CATEGORIES = [
     { name: '方向指示', items: DIRECTION_ICONS },
     { name: '标识与文字', items: ['number-line', 'text-line', 'big-number', 'entrance', 'exit', 'bilingual-text', 'small-bilingual-text'] },
-    { name: '图标与间隔', items: [{ type: 'icon', icon: 'elevator', name: '图标' }, 'space'] },
+    { name: '图标与间隔', items: [{ type: 'icon', icon: 'elevator', name: '图标' }, 'divider', 'space'] },
   ];
 
   function itemTypeOf(item) {
@@ -545,14 +546,44 @@
     heading.classList.add('sign-size-heading');
     heading.appendChild(h('span', { text: s.rows.length + ' 行' }));
 
-    var rowHeightInput = numberInput({ min: '32', max: '2048', step: '4' }, function (v) {
+    var rowHeightId = 'panel-field-' + (++fieldId);
+    var rowHeightInput = numberInput({ id: rowHeightId, min: '32', max: '2048', step: '4', 'aria-label': '行高（像素）' }, function (v) {
       App.update(function (st) {
         return State.updateSignSettings(st, { rowHeight: Math.round(Core.clamp(v, 32, 2048)) });
       });
     });
     rowHeightInput.value = s.rowHeight;
     bindSync(rowHeightInput, function () { return App.state.rowHeight; });
-    dimensions.appendChild(field('行高（px）', rowHeightInput));
+    var heightPresets = h('div', { class: 'grid-presets-inline', role: 'group', 'aria-label': '常用行高格数预设' });
+    var heightPresetButtons = [
+      { label: '0.5格', height: 128 },
+      { label: '0.75格', height: 192 },
+      { label: '1格', height: 256 },
+      { label: '1.5格', height: 384 },
+    ].map(function (item) {
+      var btn = h('button', { type: 'button', class: 'grid-preset-chip', title: item.label + '（' + item.height + ' px）', text: item.label });
+      btn.addEventListener('click', function () {
+        App.update(function (st) { return State.updateSignSettings(st, { rowHeight: item.height }); });
+      });
+      heightPresets.appendChild(btn);
+      return { btn: btn, height: item.height };
+    });
+    function syncHeightPresets() {
+      heightPresetButtons.forEach(function (entry) {
+        var active = App.state.rowHeight === entry.height;
+        entry.btn.classList.toggle('active', active);
+        entry.btn.setAttribute('aria-pressed', String(active));
+      });
+    }
+    syncHeightPresets();
+    syncFns.push(syncHeightPresets);
+    dimensions.appendChild(h('div', { class: 'field' }, [
+      h('div', { class: 'row-height-heading' }, [
+        h('label', { for: rowHeightId, text: '行高（px）' }),
+        heightPresets,
+      ]),
+      rowHeightInput,
+    ]));
 
     dimensions.appendChild(field('宽度模式', segGroup([
       { value: 'fixed', label: '固定' },
@@ -711,15 +742,21 @@
 
   function bindImageExport() {
     var png = document.getElementById('guidance-export-png');
+    var copyPng = document.getElementById('guidance-copy-png');
     var svg = document.getElementById('guidance-export-svg');
     var scale = document.getElementById('guidance-png-scale');
-    [[png, () => SignExporters.exportPNGFile(App.state, App.measure, Number(scale.value))],
-      [svg, () => SignExporters.exportSVGFile(App.state, App.measure)]].forEach(function ([button, run]) {
+    function exportName() { return App.projects && App.projects.current && App.projects.current.name || '导向标识'; }
+    var actions = [
+      [png, () => SignExporters.exportPNGFile(App.state, App.measure, Number(scale.value), exportName()), '正在导出…'],
+      [svg, () => SignExporters.exportSVGFile(App.state, App.measure, exportName()), '正在导出…'],
+    ];
+    if (copyPng) actions.push([copyPng, () => SignExporters.copyPNGFile(App.state, App.measure, Number(scale.value)), '复制中…']);
+    actions.forEach(function ([button, run, busyText]) {
       button.addEventListener('click', async function () {
         if (!App.measure || button.disabled) return;
         var label = button.textContent;
         button.disabled = true;
-        button.textContent = '正在导出…';
+        button.textContent = busyText;
         try { await run(); }
         finally { button.disabled = false; button.textContent = label; }
       });
@@ -863,6 +900,7 @@
       case 'entrance':
       case 'exit': buildCodeFields(fields, el, live); break;
       case 'space': buildSpaceFields(fields, el, live); break;
+      case 'divider': buildDividerFields(fields, el, live); break;
       case 'icon': buildIconFields(fields, el, live); break;
     }
     Array.prototype.slice.call(fields.children).forEach(function (node) {
@@ -1120,9 +1158,79 @@
     // 背景色由通用分发器统一追加（buildElementPanel 末尾）
   }
 
+  function buildDividerFields(root, el, live) {
+    var thick = h('input', { type: 'range', min: '0.01', max: '0.2', step: '0.01' });
+    var thickVal = h('span', { class: 'hint-text' });
+    thick.value = el.props.thicknessRatio;
+    thickVal.textContent = Math.round(el.props.thicknessRatio * 100) + '%';
+    thick.addEventListener('input', function () {
+      thickVal.textContent = Math.round(thick.value * 100) + '%';
+      patchProps(el.id, { thicknessRatio: parseFloat(thick.value) });
+    });
+    root.appendChild(field('线条粗细', h('div', {}, [thick, thickVal])));
+
+    var heightRange = h('input', { type: 'range', min: '0.2', max: '1', step: '0.04' });
+    var heightVal = h('span', { class: 'hint-text' });
+    heightRange.value = el.props.heightRatio;
+    heightVal.textContent = Math.round(el.props.heightRatio * 100) + '%';
+    heightRange.addEventListener('input', function () {
+      heightVal.textContent = Math.round(heightRange.value * 100) + '%';
+      patchProps(el.id, { heightRatio: parseFloat(heightRange.value) });
+    });
+    root.appendChild(field('线条高度', h('div', {}, [heightRange, heightVal])));
+
+    root.appendChild(field('线条颜色', buildColorPicker({
+      value: el.props.color,
+      scope: '线条颜色',
+      getValue: function () { return live().props.color; },
+      onChange: function (v) { patchProps(el.id, { color: v }); },
+    })));
+  }
+
+  function sanitizeUploadedSvg(svgText) {
+    return String(svgText || '')
+      .replace(/<script[\s\S]*?<\/script>/gi, '')
+      .replace(/<foreignObject[\s\S]*?<\/foreignObject>/gi, '')
+      .replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+      .replace(/javascript:/gi, '');
+  }
+
+  function readCustomIconFile(file) {
+    return new Promise(function (resolve, reject) {
+      if (!file) { reject(new Error('未选择文件')); return; }
+      if (file.size > 260 * 1024) { reject(new Error('图标文件不能超过 260 KB')); return; }
+      var isSvg = /\.svg$/i.test(file.name) || file.type === 'image/svg+xml';
+      var isRaster = /^image\/(png|webp|jpeg)$/.test(file.type) || /\.(png|webp|jpe?g)$/i.test(file.name);
+      if (!isSvg && !isRaster) { reject(new Error('仅支持 PNG、WebP、JPEG 或 SVG 图标')); return; }
+      var reader = new FileReader();
+      reader.onerror = function () { reject(new Error('无法读取图标文件')); };
+      if (isSvg) {
+        reader.onload = function () {
+          try {
+            var cleaned = sanitizeUploadedSvg(reader.result);
+            var bytes = new TextEncoder().encode(cleaned);
+            var bin = '';
+            for (var i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+            var dataUrl = 'data:image/svg+xml;base64,' + btoa(bin);
+            if (dataUrl.length > 360000) { reject(new Error('SVG 编码后过大，请精简后再上传')); return; }
+            resolve(dataUrl);
+          } catch (_) { reject(new Error('SVG 图标解析失败')); }
+        };
+        reader.readAsText(file);
+      } else {
+        reader.onload = function () {
+          var result = String(reader.result || '');
+          if (result.length > 360000) { reject(new Error('图标编码后超过体积限制')); return; }
+          resolve(result);
+        };
+        reader.readAsDataURL(file);
+      }
+    });
+  }
+
   /**
    * 图标选择器：按当前元素图标的分类展示缩略图网格
-   * （方向图标元素显示 12 向箭头，服务图标元素显示服务设施）+ 颜色。
+   * （方向图标元素显示 12 向箭头，服务图标元素显示服务设施）+ 颜色 + 自定义上传。
    */
   function buildIconFields(root, el, live) {
     var lib = global.SignIcons;
@@ -1138,21 +1246,64 @@
       var b = h('button', { type: 'button', class: 'icon-pick', title: icon.name, 'aria-label': icon.name }, [
         h('div', { class: 'icon-thumb' }, [svg]),
       ]);
-      b.addEventListener('click', function () { patchProps(el.id, { icon: id }); });
+      b.addEventListener('click', function () { patchProps(el.id, { icon: id, customImage: null, customName: '' }); });
       btns.push({ b: b, id: id });
       grid.appendChild(b);
     });
-    function paint() {
-      var cur = live().props.icon;
-      btns.forEach(function (x) {
-        x.b.classList.toggle('active', x.id === cur);
-        x.b.setAttribute('aria-pressed', String(x.id === cur));
+    var fileInput = h('input', { type: 'file', accept: '.png,.webp,.jpg,.jpeg,.svg,image/png,image/webp,image/jpeg,image/svg+xml', hidden: true });
+    var uploadBtn = h('button', { type: 'button', class: 'btn', text: '上传自定义图标 / 徽标' });
+    var clearCustomBtn = h('button', { type: 'button', class: 'btn', text: '恢复内置图标' });
+    var customStatus = h('div', { class: 'hint-text' });
+    uploadBtn.addEventListener('click', function () { fileInput.click(); });
+    clearCustomBtn.addEventListener('click', function () {
+      patchProps(el.id, { customImage: null, customName: '' });
+      SignUI.toast('已恢复使用内置图标', 'information');
+    });
+    fileInput.addEventListener('change', function () {
+      var file = fileInput.files && fileInput.files[0];
+      fileInput.value = '';
+      if (!file) return;
+      readCustomIconFile(file).then(function (dataUrl) {
+        patchProps(el.id, { customImage: dataUrl, customName: file.name.slice(0, 80) });
+        SignUI.toast('已应用自定义图标「' + file.name + '」', 'success');
+      }).catch(function (err) {
+        SignUI.toast(err.message || '图标上传失败', 'error');
       });
+    });
+    var scaleRange = h('input', { type: 'range', min: '0.4', max: '1', step: '0.05' });
+    var scaleVal = h('span', { class: 'hint-text' });
+    scaleRange.addEventListener('input', function () {
+      scaleVal.textContent = Math.round(scaleRange.value * 100) + '%';
+      patchProps(el.id, { scaleRatio: parseFloat(scaleRange.value) });
+    });
+    var scaleWrap = field('自定义图标比例', h('div', {}, [scaleRange, scaleVal]));
+    function paint() {
+      var curProps = live().props;
+      var cur = curProps.icon;
+      var hasCustom = !!curProps.customImage;
+      btns.forEach(function (x) {
+        var active = !hasCustom && x.id === cur;
+        x.b.classList.toggle('active', active);
+        x.b.setAttribute('aria-pressed', String(active));
+      });
+      clearCustomBtn.hidden = !hasCustom;
+      scaleWrap.hidden = !hasCustom;
+      customStatus.hidden = !hasCustom;
+      customStatus.textContent = hasCustom ? ('当前自定义图标：' + (curProps.customName || '已上传图片')) : '';
+      var ratio = curProps.scaleRatio || 1;
+      scaleRange.value = ratio;
+      scaleVal.textContent = Math.round(ratio * 100) + '%';
     }
     syncFns.push(paint);
     paint();
     root.appendChild(grid);
     if (curCat === 'service') {
+      root.appendChild(field('自定义图标 / 徽标', h('div', { class: 'custom-icon-controls' }, [
+        fileInput,
+        h('div', { class: 'btn-row' }, [uploadBtn, clearCustomBtn]),
+        customStatus,
+      ])));
+      root.appendChild(scaleWrap);
       root.appendChild(field('旋转', segGroup([
         { value: 0, label: '0°', title: '不旋转' },
         { value: -90, label: '↺ 90°', title: '逆时针 90°' },

@@ -89,19 +89,19 @@ test('无效操作不占历史或清除重做，新编辑清除重做', () => {
   assert.equal(A.redo(), false);
 });
 
-test('仅保留最近20步，历史为空时安全返回', () => {
+test('仅保留最近50步，历史为空时安全返回', () => {
   const { App: A, SignState: S } = harness();
   assert.equal(A.undo(), false);
   assert.equal(A.redo(), false);
-  for (let i = 1; i <= 25; i++) A.update(s => S.updateSignSettings(s, { rowHeight: 192 + i }));
+  for (let i = 1; i <= 55; i++) A.update(s => S.updateSignSettings(s, { rowHeight: 192 + i }));
   let count = 0;
   while (A.undo()) count++;
-  assert.equal(count, 20);
+  assert.equal(count, 50);
   assert.equal(A.state.rowHeight, 197);
   count = 0;
   while (A.redo()) count++;
-  assert.equal(count, 20);
-  assert.equal(A.state.rowHeight, 217);
+  assert.equal(count, 50);
+  assert.equal(A.state.rowHeight, 247);
 });
 
 test('同一文本的一次连续输入合并撤销，不同字段分别记录', () => {

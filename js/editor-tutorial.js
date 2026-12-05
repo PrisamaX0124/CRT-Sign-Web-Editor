@@ -8,28 +8,28 @@
     guidance: {
       name: '导向标识',
       steps: [
-        ['#left-panel .panel-header', '从元素库添加内容', '点击箭头、文字或线路编号来添加，也可以把它们拖到牌面的指定行。'],
-        ['#guidance-zoom', '在画布上调整排版', '点选并拖动牌面元素可改变位置。在右下角或滚动鼠标滚轮可调整画布大小。'],
-        ['#right-panel .property-heading-row', '在右侧修改属性', '选中元素后可修改文字、颜色和对齐方式。取消选择后可设置整块标识牌。'],
-        ['#right-panel .image-export', '导出标识牌', '请选择图片格式和尺寸。要在另一台设备继续编辑，可以从「项目」导出项目文件。'],
+        ['#left-panel .panel-header', '第 1 步：往牌面添加元素', '点左栏的箭头、数字线路、双语文本、分隔线或图标即可添加到当前行，也可以直接拖到指定位置。'],
+        ['#guidance-zoom', '第 2 步：拖动微调与缩放画布', '直接左右拖动元素可自由对齐并吸附到参考线，拖到别的行可跨行换位；滚轮以鼠标为中心缩放，按住 Shift 滚轮横向平移。'],
+        ['#right-panel .property-heading-row', '第 3 步：修改文字、配色与上传图标', '点选任意元素后，在右侧改双语文字、线路号（自动匹配城市配色）或上传自定义 PNG/SVG 徽标；点空白处返回整牌尺寸（支持按 0.5–1.5 格一键设行高）与灰框设置。'],
+        ['#right-panel .image-export', '第 4 步：复制图片、导出或上传图床', '底部支持导出 1×/2×/4× PNG、矢量 SVG、一键复制 PNG 到剪贴板或直传图床；文件名会自动带当前项目名，随时可按 Ctrl+Z 撤销。'],
       ],
     },
     transfer: {
       name: '换乘标识',
       steps: [
-        ['#transfer-modes', '选择版式', '版式 A 的线路共用一组箭头和文字。版式 B 可以分组设置。'],
-        ['#transfer-content .panel-header', '添加线路并选择元素', '在左侧添加或点选线路。也可以直接点牌面上的色带、箭头或文字。'],
-        ['#transfer-properties .property-heading-row', '调整线路和文字', '在右侧修改所选线路的名称、颜色和底纹，或调整箭头、文字的排版。'],
-        ['#transfer-properties .image-export', '导出标识牌', '可导出原尺寸或放大的图片。在「项目」导出的项目文件会同时保存两种版式。'],
+        ['#transfer-modes', '第 1 步：切换版式 A / 版式 B', '版式 A 的线路共用一组箭头和文字；版式 B 支持单线、1+1、1+2、2+1 四种上下分组，两种版式各自独立保存。'],
+        ['#transfer-content .panel-header', '第 2 步：选择分组与牌面元素', '在左侧切换线路分组，或直接点画布上的彩色线路条、箭头和双语换乘文字进行编辑。'],
+        ['#transfer-properties .property-heading-row', '第 3 步：配置线路名、底纹与对齐', '在右侧输入数字（如 6）自动配色，或填文字线路与英文名；在「外观」中可为每条线路单独开关底纹或上传自定义纹样。按 Ctrl+Z 可撤销。'],
+        ['#transfer-properties .image-export', '第 4 步：导出图片或保存预设', '底部可直接导出 PNG/SVG、复制 PNG 到剪贴板或上传图床；「项目」标签中可将两套版式一起存为预设或项目 JSON。'],
       ],
     },
     platform: {
       name: '站台标识',
       steps: [
-        ['#platform-content .panel-header', '添加和排列站点', '从左侧添加站点并拖动排序。点击站点可修改站名，点定位图标可设为本站。'],
-        ['.editor-header .mode-tabs', '在三种版式间切换', '可以用同一条线路制作全线吊板、本站吊板和纵向线路图。'],
-        ['#platform-properties .property-heading-row', '编辑线路和站点', '在右侧设置线路、行车方向或外观。选中站点后可编辑站名和换乘信息。'],
-        ['#platform-properties .image-export', '导出单张或批量生成', '可直接导出当前牌面，也可以批量预览、选择站点和版式，再打包下载。'],
+        ['#platform-content .panel-header', '第 1 步：添加和排列站点', '左侧可逐站添加、拖动排序或「批量编辑」一次性粘贴全线站点；点击站点可编辑内容，点定位图标可设为本站。'],
+        ['.editor-header .mode-tabs', '第 2 步：三种版式共用一套线路数据', '页眉中间可一键切换全线吊板、本站吊板和纵向线路图，无需重复录站。'],
+        ['#platform-properties .property-heading-row', '第 3 步：编辑线路、换乘与底纹', '点选任意站点可改编号、双语站名与换乘线路；点空白处返回整牌设置线路色、方向与底纹。'],
+        ['#platform-properties .image-export', '第 4 步：单张导出、复制或全线批量打包', '底部支持导出 PNG/SVG、一键复制 PNG、上传图床，还能点「批量生成」为整条线路的每个站点自动打包 ZIP。'],
       ],
     },
   };
@@ -45,7 +45,7 @@
     <div class="tutorial-art"><img alt=""></div>
     <div class="tutorial-intro">
       <h2 id="tutorial-title"></h2>
-      <p>从添加内容到导出标识牌，四步认识常用功能。</p>
+      <p>四步带你从零做出第一块轨道交通标识牌。</p>
       <div class="tutorial-actions">
         <button type="button" class="btn" data-tutorial-skip>暂不查看</button>
         <button type="button" class="btn btn-primary" data-tutorial-start autofocus>开始教程</button>

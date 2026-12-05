@@ -20,9 +20,6 @@
     en400: 'MiSans-Regular.ttf',
     en700: 'MiSans-Bold.ttf',
     num400: 'Frutiger-Regular.ttf',
-    num700: 'Frutiger-Bold.ttf',
-    cond400: 'FrutigerCondensed-Regular.ttf',
-    cond700: 'FrutigerCondensed-Bold.ttf',
   };
 
   // ─── 字体内嵌数据（懒加载与缓存）───────────────────────────
@@ -326,9 +323,6 @@
       en400: ["'MiSans'", 400, 'truetype'],
       en700: ["'MiSans'", 700, 'truetype'],
       num400: ["Frutiger", 400, 'truetype'],
-      num700: ["Frutiger", 700, 'truetype'],
-      cond400: ["'Frutiger Condensed'", 400, 'truetype'],
-      cond700: ["'Frutiger Condensed'", 700, 'truetype'],
     };
     var emitted = {};
     Object.keys(used || {}).forEach(function (key) {
@@ -378,11 +372,18 @@
     return '<?xml version="1.0" encoding="UTF-8"?>\n' + xml;
   }
 
-  function exportSVGFile(sign, measure) {
+  function exportPrefix(namePrefix, fallback) {
+    if (Storage && typeof Storage.safeFilename === 'function') {
+      return Storage.safeFilename(namePrefix, fallback || 'sign');
+    }
+    return fallback || 'sign';
+  }
+
+  function exportSVGFile(sign, measure, namePrefix) {
     return ensureFontData(sign).then(function (embedData) {
       var str = buildExportSVGString(sign, measure, embedData);
       var blob = new Blob([str], { type: 'image/svg+xml;charset=utf-8' });
-      Storage.download(blob, 'sign-' + Storage.timestamp() + '.svg');
+      Storage.download(blob, exportPrefix(namePrefix, 'sign') + '-' + Storage.timestamp() + '.svg');
       SignUI.toast('SVG 已导出（内嵌字体）', 'success');
     }, function (err) {
       SignUI.toast(err.message || '导出失败', 'error');
@@ -458,12 +459,46 @@
     });
   }
 
-  function exportPNGFile(sign, measure, scale) {
+  function copyPNGToClipboard(blobOrPromise) {
+    var nav = global.navigator;
+    var Item = global.ClipboardItem;
+    if (!nav || !nav.clipboard || typeof nav.clipboard.write !== 'function' || typeof Item !== 'function') {
+      return Promise.reject(new Error('当前浏览器不支持直接复制图片，请改用导出 PNG'));
+    }
+    var promise = Promise.resolve(blobOrPromise);
+    try {
+      return nav.clipboard.write([new Item({ 'image/png': promise })]).catch(function () {
+        return promise.then(function (blob) {
+          return nav.clipboard.write([new Item({ 'image/png': blob })]);
+        });
+      });
+    } catch (_) {
+      return promise.then(function (blob) {
+        return nav.clipboard.write([new Item({ 'image/png': blob })]);
+      });
+    }
+  }
+
+  function exportPNGFile(sign, measure, scale, namePrefix) {
     return createImage(sign, measure, scale).then(function (result) {
-      Storage.download(result.image, 'sign-' + Storage.timestamp() + '.png');
+      Storage.download(result.image, exportPrefix(namePrefix, 'sign') + '-' + Storage.timestamp() + '.png');
       SignUI.toast('PNG 已导出（' + result.width + '×' + result.height + ' px）', 'success');
     }).catch(function (error) {
       SignUI.toast(error.message || '导出失败', 'error');
+    });
+  }
+
+  function copyPNGFile(sign, measure, scale) {
+    var resultMeta;
+    var blobPromise = createImage(sign, measure, scale).then(function (result) {
+      resultMeta = result;
+      return result.image;
+    });
+    return copyPNGToClipboard(blobPromise).then(function () {
+      var suffix = resultMeta ? '（' + resultMeta.width + '×' + resultMeta.height + ' px）' : '';
+      SignUI.toast('PNG 已复制到剪贴板' + suffix, 'success');
+    }).catch(function (error) {
+      SignUI.toast(error.message || '复制图片失败，请检查剪贴板权限', 'error');
     });
   }
 
@@ -477,6 +512,8 @@
     buildExportSVGString: buildExportSVGString,
     rasterizePNG: rasterizePNG,
     createImage: createImage,
+    copyPNGToClipboard: copyPNGToClipboard,
+    copyPNGFile: copyPNGFile,
     exportSVGFile: exportSVGFile,
     exportPNGFile: exportPNGFile,
   };

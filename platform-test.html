@@ -89,7 +89,7 @@
         await C.paste();assert(A.state.stations.length===before+2&&A.state.stations[2].zh==='剪贴板记录21','按钮须保留最新页面内副本');
       } finally {if(clipboard){clipboard.writeText=write;clipboard.readText=read;}restore();}
     });
-    await test('键盘与固定元素：全选、Escape、输入框/输入法/弹窗隔离，整组微调和20步撤销', function () {
+    await test('键盘与固定元素：全选、Escape、输入框/输入法/弹窗隔离，整组微调和50步撤销', function () {
       restore();
       function key(value,options,target){var event=new w.KeyboardEvent('keydown',Object.assign({key:value,bubbles:true,cancelable:true},options));(target||d.body).dispatchEvent(event);return event;}
       assert(!key('Delete',{},$('station-en')).defaultPrevented&&A.state.stations.length===8);
@@ -100,8 +100,8 @@
       var before=A.state.stations.length;key('Delete');assert(A.state.stations.length===before,'固定元素不能删除站点');
       d.querySelector('[data-nudge-y="1"]').click();assert(A.state.adjustments['station:badge'].y===1&&A.state.adjustments['station:direction'].y===1);
       $('tool-reset').click();assert(!A.state.adjustments['station:badge']&&!A.state.adjustments['station:direction']);
-      restore();for(var i=0;i<25;i++)A.update(function(state){return S.settings(state,{lineName:'历史'+i});});
-      for(var j=0;j<20;j++)key('z',{ctrlKey:true});assert(A.state.lineName==='历史4'&&$('undo').disabled,'仅保留最近20步');
+      restore();for(var i=0;i<55;i++)A.update(function(state){return S.settings(state,{lineName:'历史'+i});});
+      for(var j=0;j<50;j++)key('z',{ctrlKey:true});assert(A.state.lineName==='历史4'&&$('undo').disabled,'仅保留最近50步');
       key('z',{ctrlKey:true,shiftKey:true});assert(A.state.lineName==='历史5');restore();
     });
     await test('窗口变窄时，版式选择器和剪贴板仍在桌面中栏内', async function () {

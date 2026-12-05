@@ -36,6 +36,7 @@
   const frameWidth = element('transfer-frame-width');
   const undoButton = element('transfer-undo');
   const redoButton = element('transfer-redo');
+  const copyImage = element('transfer-copy-png');
   const exportImage = element('transfer-export-image');
   const exportVector = element('transfer-export-vector');
   const pngScale = element('transfer-png-scale');
@@ -50,7 +51,7 @@
   };
   const descriptions = { guidance: '贴柱式换乘引导标识', separate: '贴柱式换乘标识' };
   const history = { undo: [], redo: [] };
-  const historyLimit = 20;
+  const historyLimit = 50;
   let previousGroup;
   let groupTime = 0;
   let paletteRevision = -1;
@@ -646,10 +647,23 @@
     return { layout, source: drawing.exportVector(layout, fonts) };
   }
 
+  function exportBaseName(project) {
+    const board = state.board(project);
+    const lineNames = (board.lines || [])
+      .slice(0, board.arrangement === 'single' ? 1 : project.mode === 'guidance' ? 2 : 3)
+      .map(line => (line.name || '').trim())
+      .filter(Boolean)
+      .join('-');
+    const raw = descriptions[project.mode] + (lineNames ? '-' + lineNames : '');
+    const storage = global.SignStorage;
+    return typeof storage.safeFilename === 'function' ? storage.safeFilename(raw, descriptions[project.mode]) : descriptions[project.mode];
+  }
+
   async function exportSign(format) {
     const project = App.state;
     const scale = Number(pngScale.value);
     exportImage.disabled = exportVector.disabled = true;
+    if (copyImage) copyImage.disabled = true;
     const dismissProgress = notice('正在导出…');
     try {
       const { layout, source } = await prepareExport(project);
@@ -657,13 +671,35 @@
         ? new Blob([source], { type: 'image/svg+xml;charset=utf-8' })
         : await global.SignExporters.rasterizePNG(source, layout, scale);
       const storage = global.SignStorage;
-      storage.download(file, descriptions[project.mode] + '-' + storage.timestamp() + '.' + format);
+      storage.download(file, exportBaseName(project) + '-' + storage.timestamp() + '.' + format);
       notice('已导出 ' + format.toUpperCase(), 'success');
     } catch (error) {
       notice('导出失败。' + error.message, 'error');
     } finally {
       dismissProgress();
       exportImage.disabled = exportVector.disabled = false;
+      if (copyImage) copyImage.disabled = false;
+    }
+  }
+
+  async function copySignPNG() {
+    const project = App.state;
+    const scale = Number(pngScale.value);
+    exportImage.disabled = exportVector.disabled = true;
+    if (copyImage) copyImage.disabled = true;
+    const dismissProgress = notice('正在复制 PNG…');
+    try {
+      const blobPromise = prepareExport(project).then(({ layout, source }) =>
+        global.SignExporters.rasterizePNG(source, layout, scale),
+      );
+      await global.SignExporters.copyPNGToClipboard(blobPromise);
+      notice('PNG 已复制到剪贴板', 'success');
+    } catch (error) {
+      notice('复制失败。' + error.message, 'error');
+    } finally {
+      dismissProgress();
+      exportImage.disabled = exportVector.disabled = false;
+      if (copyImage) copyImage.disabled = false;
     }
   }
 
@@ -700,9 +736,25 @@
     event.preventDefault();
     select(event.target.dataset.transferElement);
   });
+  function isEditableTarget(target) {
+    return Boolean(target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)));
+  }
   document.addEventListener('keydown', event => {
-    if (event.defaultPrevented || event.key !== 'Escape' || document.querySelector('dialog[open], .modal-mask')) return;
-    if (selected) select();
+    if (event.defaultPrevented || event.isComposing || document.querySelector('dialog[open], .modal-mask')) return;
+    if (event.key === 'Escape') {
+      if (selected) select();
+      return;
+    }
+    if ((event.ctrlKey || event.metaKey) && !event.altKey && !isEditableTarget(event.target)) {
+      const key = event.key.toLowerCase();
+      if (key === 'z') {
+        event.preventDefault();
+        restore(event.shiftKey ? 'redo' : 'undo', event.shiftKey ? 'undo' : 'redo');
+      } else if (key === 'y' && !event.shiftKey) {
+        event.preventDefault();
+        restore('redo', 'undo');
+      }
+    }
   });
   backButton.addEventListener('click', () => { select(); heading.focus(); });
   element('transfer-tool-edit').addEventListener('click', () => {
@@ -750,6 +802,7 @@
   undoButton.addEventListener('click', () => restore('undo', 'redo'));
   redoButton.addEventListener('click', () => restore('redo', 'undo'));
   exportImage.addEventListener('click', () => exportSign('png'));
+  if (copyImage) copyImage.addEventListener('click', copySignPNG);
   global.ImageUploadDialog.addButton(exportVector, async () => {
     const { layout, source } = await prepareExport(App.state);
     return global.SignExporters.rasterizePNG(source, layout);

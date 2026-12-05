@@ -11,7 +11,7 @@
   // 只保存本会话最近20次有效编辑。状态本身不可变，历史复用其引用。
   var undoStack = [], redoStack = [];
   var historyKey = null, historyTime = 0;
-  var HISTORY_LIMIT = 20;
+  var HISTORY_LIMIT = 50;
   var dialogCancellations = new WeakMap();
 
   function snapshot() {

@@ -2,7 +2,7 @@
   'use strict';
   var S = global.PlatformState, R = global.PlatformRender, Core = global.SignCore, P = global.PlatformPresets;
   var KEY = 'public-platform-sign-project-v1', undo = [], redo = [], groupKey = null, groupTime = 0;
-  var HISTORY_LIMIT = 20;
+  var HISTORY_LIMIT = 50;
   var PRESET_KEY = 'public-platform-sign-presets-v1', presets = [], presetSignature = '', library = 'stations';
   var listSignature = '', transferSignature = '', layoutMode = '', busy = false;
   var previousPanelSelection = '';
@@ -40,7 +40,12 @@
         ['batch-dialog', 'preset-dialog'].forEach(function (id) { if ($(id).open) $(id).close(); });
         render(); return true;
       }
-      if (JSON.stringify(next) === JSON.stringify(App.state)) return false;
+      if (next === App.state) return false;
+      var sameImage = next.linePattern && App.state.linePattern && next.linePattern.image === App.state.linePattern.image;
+      var compare = sameImage && next.linePattern.image
+        ? function (state) { return JSON.stringify(Object.assign({}, state, { linePattern: Object.assign({}, state.linePattern, { image: null }) })); }
+        : JSON.stringify;
+      if (compare(next) === compare(App.state)) return false;
       var now = Date.now();
       if (!(key && key === groupKey && ((options && options.continuous) || now - groupTime < 800))) {
         undo.push(snapshot()); if (undo.length > HISTORY_LIMIT) undo.shift();
@@ -779,7 +784,17 @@
       App.select(App.state.currentId); $('batch-dialog').close(); notice('已更新 ' + stations.length + ' 个站点', 'success');
     } catch (err) { $('batch-error').textContent = err.message; }
   });
-  function filename(ext, state) { return 'platform-' + state.mode + '-' + new Date().toISOString().replace(/[:.]/g, '-') + '.' + ext; }
+  function filename(ext, state) {
+    var projectTitle = App.projects && App.projects.current && App.projects.current.name;
+    var baseName = (projectTitle || state.lineName || state.line || 'platform') + '-' + (names[state.mode] || state.mode);
+    var safe = global.SignStorage && typeof global.SignStorage.safeFilename === 'function'
+      ? global.SignStorage.safeFilename(baseName, 'platform-' + state.mode)
+      : ('platform-' + state.mode);
+    var stamp = global.SignStorage && typeof global.SignStorage.timestamp === 'function'
+      ? global.SignStorage.timestamp()
+      : new Date().toISOString().replace(/[:.]/g, '-');
+    return safe + '-' + stamp + '.' + ext;
+  }
   function serializeProject() { return S.serialize(App.state); }
   function exportProject() {
     global.SignStorage.exportProject(serializeProject, filename('json', App.state), notice, App.download);
@@ -881,8 +896,29 @@
     } catch (err) { notice('导出失败：' + err.message, 'error'); }
     finally { dismissProgress(); busy = false; $('export-png').disabled = $('export-svg').disabled = false; }
   }
-  global.PlatformExport = { buildSVG: buildSVG, drawSVG: drawExportSVG, prepare: prepareExport, pngBlob: pngBlob, exportFile: exportFile };
+  async function copyPNG() {
+    if (busy) return;
+    var state = App.state, scale = Number($('png-scale').value);
+    var copyButton = $('copy-png');
+    busy = true; $('export-png').disabled = $('export-svg').disabled = true;
+    if (copyButton) copyButton.disabled = true;
+    var dismissProgress = notice('正在复制 PNG…');
+    try {
+      var blobPromise = prepareExport(state).then(function (prepared) {
+        return pngBlob(prepared.drawing, prepared.size, scale);
+      });
+      await SignExporters.copyPNGToClipboard(blobPromise);
+      notice('PNG 已复制到剪贴板 · ' + state.sizes[state.mode].width * scale + ' × ' + state.sizes[state.mode].height * scale + ' 像素', 'success');
+    } catch (err) { notice('复制失败：' + err.message, 'error'); }
+    finally {
+      dismissProgress(); busy = false;
+      $('export-png').disabled = $('export-svg').disabled = false;
+      if (copyButton) copyButton.disabled = false;
+    }
+  }
+  global.PlatformExport = { buildSVG: buildSVG, drawSVG: drawExportSVG, prepare: prepareExport, pngBlob: pngBlob, exportFile: exportFile, copyPNG: copyPNG };
   $('export-svg').addEventListener('click', function () { exportFile('svg'); }); $('export-png').addEventListener('click', function () { exportFile('png'); });
+  if ($('copy-png')) $('copy-png').addEventListener('click', copyPNG);
   global.ImageUploadDialog.addButton($('export-svg'), async function () {
     var prepared = await prepareExport(App.state);
     return pngBlob(prepared.drawing, prepared.size);

@@ -4,8 +4,10 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=1100">
   <title>CRT标识编辑器 - 站台标识</title>
-  <script src="js/editor-preferences.js?v=1"></script>
-  <link rel="stylesheet" href="style.css?v=2991c7713e28">
+  <script src="js/editor-preferences.js?v=23639ea9daa7"></script>
+  <link rel="preload" href="fonts-subsets/MiSans-Regular/00.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="fonts.css?v=fdf72247cc96">
+  <link rel="stylesheet" href="style.css?v=2c046b38103f">
   <link rel="stylesheet" href="platform.css?v=490fb0504076">
   <link rel="stylesheet" href="project-dialog.css?v=685cbb38be8f">
   <link rel="stylesheet" href="image-upload.css?v=df210d5b0446">
@@ -290,6 +292,7 @@
           <select id="png-scale" aria-label="PNG 倍率" title="PNG 倍率"><option value="1">1×</option><option value="2" selected>2×</option><option value="4">4×</option></select>
         </div>
         <div class="image-export-secondary">
+          <button type="button" id="copy-png" class="btn" title="将当前倍率 PNG 复制到剪贴板">复制 PNG</button>
           <button type="button" id="export-svg" class="btn">导出 SVG</button>
           <button type="button" id="open-batch-generation" class="btn" data-control-icon="batch-generate">批量生成</button>
         </div>
@@ -373,45 +376,45 @@
     <div id="batch-generation-large-preview"></div>
   </dialog>
   <dialog id="preset-dialog"><form method="dialog"><div class="batch-heading"><h2>保存标识牌预设</h2><button type="button" class="dialog-close" data-control-icon="close" aria-label="关闭预设保存"></button></div><div class="field"><label for="preset-name">预设名称</label><input id="preset-name" type="text" maxlength="80" required autofocus></div><p class="field-help">保存当前版式、线路站点、本站、行车方向、尺寸、颜色与位置微调。</p><p id="preset-error" role="alert"></p><div class="batch-buttons"><button class="btn btn-primary" id="save-preset-confirm">保存预设</button></div></form></dialog>
-  <script src="js/editor-navigation.js?v=1d320fdd7a32"></script>
-  <script src="js/core.js?v=public-181a8c8b1a69"></script>
+  <script src="js/editor-navigation.js?v=24aef96e2410"></script>
+  <script src="js/core.js?v=04cb2f8c587d"></script>
   <script src="fonts-subsets/manifest.js?v=3c910ad57ca3"></script>
   <script src="js/font-manager.js?v=35c145161a91"></script>
   <script src="js/editor-motion.js?v=4f0a9a2097e5"></script>
   <script src="js/editor-loader.js?v=5a05ea5478cf"></script>
   <script src="js/editor-controls.js?v=bdf2008dfa43"></script>
-  <script src="js/notifications.js?v=dcfdadac9cd7"></script>
-  <script src="js/editor-panels.js?v=514d00f899e7"></script>
-  <script src="js/property-tabs.js?v=558ddbc0ccc4"></script>
-  <script src="js/preview-zoom.js?v=double-click-fit"></script>
-  <script src="js/palettes.js?v=public-617b4fb22e1e"></script>
-  <script src="js/palette-manager.js?v=800486182d2f"></script>
-  <script src="js/color-picker.js?v=3dbf8c7bc912"></script>
-  <script src="js/exporters.js?v=b74003e258a3"></script>
-  <script src="js/image-upload.js?v=cf47dc54578d"></script>
+  <script src="js/notifications.js?v=b1c6888661ad"></script>
+  <script src="js/editor-panels.js?v=a35fd8eddf49"></script>
+  <script src="js/property-tabs.js?v=3bf1ec5addf4"></script>
+  <script src="js/preview-zoom.js?v=f0405b4e3d94"></script>
+  <script src="js/palettes.js?v=6b78e06411fb"></script>
+  <script src="js/palette-manager.js?v=e9c43bef4b6d"></script>
+  <script src="js/color-picker.js?v=aeaf7ca85121"></script>
+  <script src="js/exporters.js?v=8a30a5777be4"></script>
+  <script src="js/image-upload.js?v=8d411cabd618"></script>
   <script src="js/image-upload-dialog.js?v=c2c10b20959b"></script>
-  <script src="js/platform/state.js?v=0838e6342bae"></script>
-  <script src="js/platform/reference.js?v=public-80b402bac929"></script>
-  <script src="js/platform/vertical-reference.js?v=public-a036244575d0"></script>
-  <script src="js/platform/route.js?v=public-b8986b777b72"></script>
-  <script src="js/platform/hanging.js?v=public-17c54cd4b071"></script>
-  <script src="js/platform/vertical.js?v=b7e6216e0ef9"></script>
-  <script src="js/platform/render.js?v=public-1a8db166e6e2"></script>
-  <script src="js/platform/presets.js?v=public-4107bb30cd88"></script>
-  <script src="js/platform/clipboard.js?v=9d32ee5cf8ff"></script>
-  <script src="assets/platform-patterns.js?v=03d881cc86be"></script>
-  <script src="js/platform/patterns.js?v=e91af76b6258"></script>
-  <script src="js/storage.js?v=a49e4195dcc9"></script>
+  <script src="js/platform/state.js?v=057e64186f1c"></script>
+  <script src="js/platform/reference.js?v=f85baf435985"></script>
+  <script src="js/platform/vertical-reference.js?v=d33f02a8670a"></script>
+  <script src="js/platform/route.js?v=74a5ddaa0b6e"></script>
+  <script src="js/platform/hanging.js?v=02d7dee1e5ce"></script>
+  <script src="js/platform/vertical.js?v=922b671c19dd"></script>
+  <script src="js/platform/render.js?v=f2b61e456b14"></script>
+  <script src="js/platform/presets.js?v=2c17628965aa"></script>
+  <script src="js/platform/clipboard.js?v=471266c429e0"></script>
+  <script src="assets/platform-patterns.js?v=0939027aeb7c"></script>
+  <script src="js/platform/patterns.js?v=69d5f1917d7b"></script>
+  <script src="js/storage.js?v=b763d0e4a1b0"></script>
   <script src="vendor/zip.min.js?v=2.25.0"></script>
-  <script src="js/platform/batch.js?v=77ffb48c2c7c"></script>
-  <script src="js/platform/batch-dialog.js?v=3c4e9ff02b64"></script>
-  <script src="js/projects/manager.js?v=1323bd712719"></script>
-  <script src="js/projects/store.js?v=d18b9caa3970"></script>
+  <script src="js/platform/batch.js?v=4b075872fd4f"></script>
+  <script src="js/platform/batch-dialog.js?v=ad5b23eed0b5"></script>
+  <script src="js/projects/manager.js?v=7644031e9e31"></script>
+  <script src="js/projects/store.js?v=8bc6b7a5edc7"></script>
   <script src="js/projects/thumbnails.js?v=13161802f345"></script>
-  <script src="js/projects/dialog.js?v=f8d4bc726807"></script>
-  <script src="js/platform/projects.js?v=7415e8c7a872"></script>
-  <script src="js/platform/main.js?v=4dc6a1eef89c"></script>
+  <script src="js/projects/dialog.js?v=eb4f2e7ddbed"></script>
+  <script src="js/platform/projects.js?v=d5f2e25b8922"></script>
+  <script src="js/platform/main.js?v=96e780ca1b44"></script>
   <script src="js/editor-settings.js?v=aecced5c8cd7"></script>
-  <script src="js/editor-tutorial.js?v=409f736526e0"></script>
+  <script src="js/editor-tutorial.js?v=19f7100dd101"></script>
 </body>
 </html>

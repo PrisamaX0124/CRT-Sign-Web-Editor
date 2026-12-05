@@ -35,21 +35,6 @@ FRUTIGER_CSS = """@font-face {
   src: url('fonts/Frutiger-Regular.ttf') format('truetype');
   font-weight: 400; font-style: normal; font-display: swap;
 }
-@font-face {
-  font-family: 'Frutiger';
-  src: url('fonts/Frutiger-Bold.ttf') format('truetype');
-  font-weight: 700; font-style: normal; font-display: swap;
-}
-@font-face {
-  font-family: 'Frutiger Condensed';
-  src: url('fonts/FrutigerCondensed-Regular.ttf') format('truetype');
-  font-weight: 400; font-style: normal; font-display: swap;
-}
-@font-face {
-  font-family: 'Frutiger Condensed';
-  src: url('fonts/FrutigerCondensed-Bold.ttf') format('truetype');
-  font-weight: 700; font-style: normal; font-display: swap;
-}
 """
 
 # 首屏高频字：轨道交通导向、站台、换乘高频词及常见城市站名用字，确保默认牌面与常见站名一次命中。

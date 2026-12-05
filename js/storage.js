@@ -228,6 +228,16 @@
 
   // ─── 项目 JSON 导入导出 ────────────────────────────────────
 
+  function safeFilename(name, fallback) {
+    var clean = String(name || '')
+      .replace(/[\\/:*?"<>|\x00-\x1F]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .replace(/^[.\s-]+|[.\s-]+$/g, '')
+      .slice(0, 60)
+      .trim();
+    return clean || fallback || 'sign';
+  }
+
   function timestamp() {
     var d = new Date();
     function p(n) { return (n < 10 ? '0' : '') + n; }
@@ -307,6 +317,7 @@
     bindProjectImport: bindProjectImport,
     readProjectFile: readProjectFile,
     download: download,
+    safeFilename: safeFilename,
     timestamp: timestamp,
   };
 })(typeof window !== 'undefined' ? window : globalThis);

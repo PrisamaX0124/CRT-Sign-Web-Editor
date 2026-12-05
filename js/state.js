@@ -19,7 +19,7 @@
 
   var ELEMENT_TYPES = [
     'arrow', 'bilingual-text', 'small-bilingual-text', 'big-number', 'number-line',
-    'text-line', 'entrance', 'exit', 'space', 'icon',
+    'text-line', 'entrance', 'exit', 'space', 'divider', 'icon',
   ];
 
   // 支持内容对齐（align: left|right，元素内部镜像排版）的元素类型
@@ -107,10 +107,21 @@
       elementAlign: 'left',
       padding: { top: 0, right: 0, bottom: 0, left: 0 },
     },
+    'divider': {
+      color: '#000000',
+      thicknessRatio: 0.04,         // 线宽 = 行高 × 此比例
+      heightRatio: 0.72,            // 线高 = 行高 × 此比例
+      backgroundColor: null,
+      elementAlign: 'left',
+      padding: { top: 0.1, right: 0.15, bottom: 0.1, left: 0.15 },
+    },
     'icon': {
       icon: 'elevator',             // 图标 id，见 js/icons.js
       color: '#000000',
       rotation: 0,                 // -90|0|90|180，绕图标中心旋转
+      customImage: null,           // 可选自定义图标 data:image/...;base64,...
+      customName: '',
+      scaleRatio: 1,
       backgroundColor: null,
       elementAlign: 'left',
       padding: { top: 0.2, right: 0.2, bottom: 0.2, left: 0.2 },
@@ -125,8 +136,8 @@
 
   function createElement(type, props) {
     var base = Core.deepClone(DEFAULT_PROPS[type] || {});
-    // 新建元素默认开启相邻自动内边距（space 除外：其宽度即显式间距）
-    base.paddingAuto = type !== 'space';
+    // 新建元素默认开启相邻自动内边距（space 与 divider 除外：二者需保持自身显式/对称间距）
+    base.paddingAuto = type !== 'space' && type !== 'divider';
     if (props) {
       if (props.padding) {
         base.padding = Object.assign({}, base.padding, props.padding);
@@ -603,7 +614,7 @@
       var els = row.elements;
       var touched = false;
       var mapped = els.map(function (el, i) {
-        if (el.type === 'space' || !el.props.paddingAuto) return el;
+        if (el.type === 'space' || el.type === 'divider' || !el.props.paddingAuto) return el;
         var lane = elementLane(el, fixed);
         function neighborAt(delta) {
           var j = i + delta;
@@ -650,6 +661,14 @@
     });
   }
 
+  var CUSTOM_ICON_MAX_LEN = 360000;
+  var CUSTOM_ICON_RE = /^data:image\/(png|webp|jpeg|svg\+xml);base64,[A-Za-z0-9+/=]+$/;
+
+  function sanitizeCustomIcon(value) {
+    if (typeof value !== 'string' || !value || value.length > CUSTOM_ICON_MAX_LEN) return null;
+    return CUSTOM_ICON_RE.test(value) ? value : null;
+  }
+
   /** 校验并修补单个元素：未知类型返回 null。
    *  反序列化是外部数据的唯一入口，凡渲染层假定过的形状（数组/数值/枚举/字符串）
    *  都必须在此收敛，否则一份手改的项目 JSON 就能让整牌渲染崩溃。 */
@@ -666,7 +685,7 @@
     else if (position) props.positionOffset = { x: position };
     else delete props.positionOffset;
     props.padding = sanitizePadding(props.padding);
-    props.paddingAuto = el.type === 'space' ? false : savedAuto;
+    props.paddingAuto = (el.type === 'space' || el.type === 'divider') ? false : savedAuto;
     if (props.color !== undefined) props.color = sanitizeColor(props.color, '#000000');
     if (props.backgroundColor !== undefined && props.backgroundColor !== null) {
       props.backgroundColor = sanitizeColor(props.backgroundColor, null);
@@ -678,11 +697,17 @@
       if (typeof props.icon !== 'string') props.icon = 'elevator';
       var rotation = Number(props.rotation);
       props.rotation = ICON_ROTATIONS.indexOf(rotation) !== -1 ? rotation : 0;
+      props.customImage = sanitizeCustomIcon(props.customImage);
+      props.customName = props.customImage ? sanitizeText(props.customName, '').slice(0, 80) : '';
+      props.scaleRatio = sanitizeNumber(props.scaleRatio, 0.4, 1, 1);
     }
 
     if (el.type === 'arrow') {
       if (ARROW_DIRECTIONS.indexOf(props.direction) === -1) props.direction = 'left';
       props.thicknessRatio = sanitizeNumber(props.thicknessRatio, 0.05, 0.95, defaults.thicknessRatio);
+    } else if (el.type === 'divider') {
+      props.thicknessRatio = sanitizeNumber(props.thicknessRatio, 0.01, 0.25, defaults.thicknessRatio);
+      props.heightRatio = sanitizeNumber(props.heightRatio, 0.2, 1, defaults.heightRatio);
     } else if (el.type === 'bilingual-text' || el.type === 'small-bilingual-text') {
       props.textZh = sanitizeText(props.textZh, defaults.textZh);
       props.textEn = sanitizeText(props.textEn, defaults.textEn);

@@ -494,6 +494,21 @@
     return { width: el.props.widthRatio * h };
   }
 
+  /** 竖向分隔线：宽度为线宽 + 左右内边距，竖直居中 */
+  function dividerMetrics(el, h) {
+    var p = contentBox(el.props.padding, h);
+    var barWidth = Math.max(1, (el.props.thicknessRatio || 0.04) * h);
+    var barHeight = Math.max(4, Core.clamp(el.props.heightRatio || 0.72, 0.2, 1) * h);
+    return {
+      pad: p,
+      barWidth: barWidth,
+      barHeight: barHeight,
+      barX: p.l,
+      barY: (h - barHeight) / 2,
+      width: barWidth + p.l + p.r,
+    };
+  }
+
   /** 图标为正方形：宽 = 内容尺寸 + 左右内边距 */
   function iconMetrics(el, h, m) {
     var p = contentBox(el.props.padding, h);
@@ -511,6 +526,7 @@
     'entrance': entranceMetrics,
     'exit': exitMetrics,
     'space': spaceMetrics,
+    'divider': dividerMetrics,
     'icon': iconMetrics,
   };
 
@@ -955,8 +971,40 @@
 
   function drawSpace() { /* 空白占位，无可见内容 */ }
 
+  function drawDivider(g, el, mt) {
+    g.appendChild(mk('rect', {
+      x: mt.barX,
+      y: mt.barY,
+      width: mt.barWidth,
+      height: mt.barHeight,
+      rx: Math.min(mt.barWidth / 2, 2),
+      fill: el.props.color || '#000000',
+    }));
+  }
+
   function drawIcon(g, el, mt) {
-    if (!HAS_DOM || !global.SignDirections) return;
+    if (!HAS_DOM) return;
+    if (el.props.customImage) {
+      var scale = Core.clamp(Number(el.props.scaleRatio) || 1, 0.4, 1);
+      var size = mt.size * scale;
+      var offset = (mt.size - size) / 2;
+      var cx = mt.pad.l + mt.size / 2;
+      var cy = mt.pad.t + mt.size / 2;
+      var rot = Number(el.props.rotation);
+      if ([-90, 90, 180].indexOf(rot) === -1) rot = 0;
+      var img = mk('image', {
+        href: el.props.customImage,
+        x: mt.pad.l + offset,
+        y: mt.pad.t + offset,
+        width: size,
+        height: size,
+        preserveAspectRatio: 'xMidYMid meet',
+      });
+      if (rot) img.setAttribute('transform', 'rotate(' + rot + ' ' + cx + ' ' + cy + ')');
+      g.appendChild(img);
+      return;
+    }
+    if (!global.SignDirections) return;
     var icon = global.SignDirections.iconForIdentifier(el.props.icon);
     var color = el.props.color || '#000000';
     // 旋转功能只作用于服务设施；方向图标已有固定方向，不受该属性影响。
@@ -984,6 +1032,7 @@
     'entrance': drawEntrance,
     'exit': drawExit,
     'space': drawSpace,
+    'divider': drawDivider,
     'icon': drawIcon,
   };
 

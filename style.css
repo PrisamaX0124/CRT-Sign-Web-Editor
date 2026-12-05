@@ -4,7 +4,7 @@
    三栏布局：元素选择区(260) | SVG 编辑区(自适应) | 属性区(260)
    ═══════════════════════════════════════════════════════════ */
 
-@import url('fonts.css?v=ce79a2c4f627');
+/* 字体表通过 HTML <link rel="stylesheet" href="fonts.css"> 并行加载，避免 @import 串行阻塞首屏 */
 
 /* Shared palette manager; scoped so both editor panels use the same layout. */
 dialog.pm-dialog { width: min(860px, calc(100vw - 32px)); height: min(660px, calc(100dvh - 48px)); max-width: none; max-height: none; margin: auto; padding: 0; border: 1px solid var(--border); border-radius: 14px; color: var(--text); background: var(--panel-bg); box-shadow: 0 24px 80px #0004; overflow: hidden; }
@@ -397,8 +397,17 @@ input[type="range"], input[type="checkbox"] { accent-color: var(--accent); }
   border-top: 1px solid var(--border); background: var(--panel-bg);
 }
 .image-export-primary { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
-.image-export-secondary { display: flex; gap: 6px; }
-.image-export-secondary > .btn { flex: 1; gap: 3px; font-size: 11.5px; padding-inline: 4px; --control-icon-size: 14px; }
+.image-export-secondary { display: flex; gap: 5px; }
+.image-export-secondary > .btn { flex: 1; gap: 3px; font-size: 11px; padding-inline: 3px; --control-icon-size: 13px; }
+.row-height-heading { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 4px; }
+.row-height-heading label { margin-bottom: 0; }
+.grid-presets-inline { display: inline-flex; gap: 3px; }
+.grid-preset-chip {
+  padding: 1px 5px; font-size: 10.5px; line-height: 1.5; border: 1px solid var(--border);
+  border-radius: 5px; background: var(--control-bg); color: var(--text-dim); cursor: pointer;
+}
+.grid-preset-chip:hover { color: var(--text); border-color: var(--accent); }
+.grid-preset-chip.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 600; }
 .image-export .btn { min-width: 0; margin: 0; white-space: nowrap; }
 .image-export-primary .btn { min-height: 36px; padding-inline: 10px; font-weight: 600; }
 .image-export select {
@@ -2504,3 +2513,5 @@ input[type="range"].custom-range:disabled { opacity: 0.45; cursor: default; }
   .has-seg-indicator::before,
   .loading-bar { transition: none; }
 }
+
+.custom-icon-controls { display: grid; gap: 6px; }
