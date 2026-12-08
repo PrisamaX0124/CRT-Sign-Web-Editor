@@ -72,29 +72,45 @@
   try {
     storageKeys.forEach(key => localStorage.removeItem(key));
     for (const [editor, name, path, editControl] of editors) {
-      await test(name + '首次弹出各自的欢迎页，四个气泡可返回并完成', async function () {
+      await test(name + '首次弹出引导欢迎页，支持聚光灯聚焦、步进返回与完整收起', async function () {
         const tab = open(path);
         await checkInterface(tab, editor);
         const welcome = await waitFor(() => find(tab, '.tutorial-welcome:modal'), '首次打开未显示教程');
         assert(welcome.querySelector('h2').textContent === name + '入门', '欢迎页对应了其他编辑器');
         assert(welcome.querySelector('img').naturalWidth > 200, '标识牌示例未显示');
+        const roadmap = welcome.querySelectorAll('.tutorial-roadmap li');
+        assert(roadmap.length === 5, '欢迎页应预览 5 步动手路线');
         const launch = find(tab, '[data-open-tutorial]');
         const settings = find(tab, '[data-editor-settings]');
         assert(settings instanceof tab.HTMLButtonElement && settings.getAttribute('aria-haspopup') === 'dialog', '设置入口应打开当前编辑器内的弹窗');
 
         welcome.querySelector('[data-tutorial-start]').click();
         const bubble = find(tab, '.tutorial-bubble:popover-open');
+        const spotlight = find(tab, '.tutorial-spotlight');
+        const ring = find(tab, '.tutorial-target-ring');
+        assert(spotlight && tab.getComputedStyle(spotlight).display !== 'none' && spotlight.querySelector('path')?.getAttribute('d')?.includes('a '), '开始教程后应显示聚光灯镂空遮罩');
+        assert(ring && tab.getComputedStyle(ring).display !== 'none' && ring.getBoundingClientRect().width > 0, '开始教程后应显示目标高亮框');
+        if (editor === 'guidance') {
+          const bubbleBox = bubble.getBoundingClientRect();
+          const signBox = find(tab, '#canvas-wrap').getBoundingClientRect();
+          const overlapX = bubbleBox.left < signBox.right && bubbleBox.right > signBox.left;
+          const overlapY = bubbleBox.top < signBox.bottom && bubbleBox.bottom > signBox.top;
+          assert(!(overlapX && overlapY), '导向第 1 步气泡不应遮挡画布上的标识牌');
+        }
         const next = bubble.querySelector('[data-tutorial-next]');
         const back = bubble.querySelector('[data-tutorial-back]');
         const headings = [];
-        for (let step = 1; step <= 4; step++) {
+        for (let step = 1; step <= 5; step++) {
           const target = find(tab, '[data-tutorial-target]');
           const heading = bubble.querySelector('h2');
           const bounds = bubble.getBoundingClientRect();
+          const dots = bubble.querySelectorAll('.tutorial-step-dot');
           assert(target && target.getBoundingClientRect().width > 0 && tab.document.querySelectorAll('[data-tutorial-target]').length === 1, '当前步骤应标出一个可见控件');
-          assert(bubble.textContent.includes('第 ' + step + ' 步，共 4 步') && tab.document.activeElement === heading, '步骤或键盘焦点错误');
+          assert(dots.length === 5 && dots[step - 1].getAttribute('aria-current') === 'step', '步骤指示点应同步当前进度');
+          assert(bubble.textContent.includes('第 ' + step + ' 步，共 5 步') && tab.document.activeElement === heading, '步骤或键盘焦点错误');
           assert(bounds.left >= 0 && bounds.top >= 0 && bounds.right <= tab.innerWidth && bounds.bottom <= tab.innerHeight, '气泡超出窗口');
           if (step === 1) assert(back.hidden, '第一步应隐藏上一步');
+          if (step < 5) assert(bubble.querySelector('.tutorial-task')?.dataset.taskState === 'pending', '交互步骤未操作前应展示待完成任务卡');
           if (step === 2) {
             back.click();
             assert(bubble.querySelector('h2').textContent === headings[0], '上一步没有回到原说明');
@@ -103,7 +119,9 @@
           headings.push(heading.textContent);
           next.click();
         }
-        assert(new Set(headings).size === 4 && !find(tab, '.tutorial-bubble:popover-open') && !find(tab, '[data-tutorial-target]'), '完成后应收起气泡和标记');
+        assert(new Set(headings).size === 5 && !find(tab, '.tutorial-bubble:popover-open') && !find(tab, '[data-tutorial-target]') &&
+          tab.getComputedStyle(spotlight).display === 'none' && spotlight.getBoundingClientRect().width === 0 &&
+          tab.getComputedStyle(ring).display === 'none', '完成后应真正隐藏聚光灯遮罩与目标高亮');
         assert(tab.document.activeElement === launch, '结束后应把键盘焦点还给教程按钮');
 
         settings.click();
@@ -133,6 +151,111 @@
         assert(!find(tab, '.tutorial-welcome[open]'), '打开过的教程再次启动时不应自动弹出');
       });
     }
+
+    await test('三个编辑器的交互式动手任务能实时检测操作、自动推进并支持还原练习改动', async function () {
+      const scenarios = [
+        {
+          tab: opened[0],
+          name: '导向标识',
+          steps: [
+            tab => find(tab, '#palette .palette-card[aria-label="添加双语文本"]').click(),
+            tab => {
+              const id = tab.App.state.rows.flatMap(row => row.elements).at(-1).id;
+              tab.App.select(id);
+            },
+            tab => {
+              const input = find(tab, '#right-panel-body input[type="text"]:not(.cp-hex)');
+              assert(input, '导向第 3 步应展示可编辑文字字段');
+              input.focus();
+              input.value = '解放碑';
+              input.dispatchEvent(new tab.Event('input', { bubbles: true }));
+              return input;
+            },
+            tab => find(tab, '#add-row-btn').click(),
+          ],
+          continuousStepIndex: 2,
+        },
+        {
+          tab: opened[1],
+          name: '换乘标识',
+          steps: [
+            tab => {
+              const nextMode = tab.App.state.mode === 'separate' ? 'guidance' : 'separate';
+              find(tab, '[data-transfer-mode="' + nextMode + '"]').click();
+            },
+            tab => {
+              const target = [...tab.document.querySelectorAll('#transfer-arrangements button')].find(btn => btn.getAttribute('aria-pressed') !== 'true');
+              assert(target, '应存在可切换的线路分组');
+              target.click();
+            },
+            tab => find(tab, '#transfer-groups [data-select-line]').click(),
+            tab => {
+              const input = find(tab, '#transfer-line-name');
+              assert(input, '换乘第 4 步应展示线路名称输入框');
+              input.focus();
+              input.value = '6';
+              input.dispatchEvent(new tab.Event('input', { bubbles: true }));
+              return input;
+            },
+          ],
+          continuousStepIndex: 3,
+        },
+        {
+          tab: opened[2],
+          name: '站台标识',
+          steps: [
+            tab => find(tab, '#add-station').click(),
+            tab => {
+              const nextMode = tab.App.state.mode === 'station' ? 'vertical' : 'station';
+              find(tab, '.editor-header .mode-tabs [data-mode="' + nextMode + '"]').click();
+            },
+            tab => {
+              const other = [...tab.document.querySelectorAll('#station-list .station-select')].find(btn => btn.getAttribute('aria-pressed') !== 'true')
+                || find(tab, '#station-list .station-select');
+              other.click();
+            },
+            tab => {
+              const input = find(tab, '#station-zh');
+              assert(input, '站台第 4 步应展示中文站名输入框');
+              input.focus();
+              input.value = '小什字';
+              input.dispatchEvent(new tab.Event('input', { bubbles: true }));
+              return input;
+            },
+          ],
+          continuousStepIndex: 3,
+        },
+      ];
+
+      for (const scenario of scenarios) {
+        const { tab, name, steps, continuousStepIndex } = scenario;
+        const beforeJson = JSON.stringify(tab.App.state);
+        find(tab, '[data-open-tutorial]').click();
+        find(tab, '[data-tutorial-start]').click();
+        const bubble = find(tab, '.tutorial-bubble:popover-open');
+        const next = bubble.querySelector('[data-tutorial-next]');
+        for (let index = 0; index < steps.length; index++) {
+          const stepNumber = index + 1;
+          await waitFor(() => bubble.textContent.includes('第 ' + stepNumber + ' 步，共 5 步'), name + '未进入第 ' + stepNumber + ' 步');
+          const focusedInput = steps[index](tab);
+          if (index === continuousStepIndex) {
+            await waitFor(() => bubble.querySelector('.tutorial-task')?.dataset.taskState === 'done', name + '输入编辑后未标记完成');
+            assert(bubble.textContent.includes('第 ' + stepNumber + ' 步，共 5 步'), name + '输入编辑步骤不应打断输入自动跳走');
+            assert(tab.document.activeElement === focusedInput, name + '输入编辑后不应抢走输入框焦点');
+            next.click();
+          } else {
+            await waitFor(() => bubble.textContent.includes('第 ' + (stepNumber + 1) + ' 步，共 5 步'), name + '完成第 ' + stepNumber + ' 步后应自动推进到下一步');
+          }
+        }
+        await waitFor(() => bubble.textContent.includes('第 5 步，共 5 步'), name + '未到达收尾步骤');
+        const restore = bubble.querySelector('[data-tutorial-restore]');
+        assert(restore && !restore.hidden, name + '练习产生改动后应在收尾步提供还原按钮');
+        restore.click();
+        assert(JSON.stringify(tab.App.state) === beforeJson, name + '点击还原后应恢复到教程前的牌面状态');
+        next.click();
+        assert(!find(tab, '.tutorial-bubble:popover-open'), name + '点击完成应关闭教程');
+      }
+    });
 
     await test('设置弹窗的主题、背景和动态效果实时同步到已打开的三个编辑器', async function () {
       const settings = opened[1];
@@ -267,7 +390,96 @@
       find(tab, '[data-tutorial-start]').click();
       assert(!find(tab, '#left-panel').inert, '教程应展开当前步骤需要的侧栏');
       tab.document.activeElement.dispatchEvent(new tab.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
-      assert(!find(tab, '.tutorial-bubble:popover-open') && tab.App.selection.elementId === before && tab.document.activeElement === launch, '退出气泡时应保留选择并恢复焦点');
+      const escapedSpotlight = find(tab, '.tutorial-spotlight');
+      assert(!find(tab, '.tutorial-bubble:popover-open') && tab.getComputedStyle(escapedSpotlight).display === 'none' &&
+        escapedSpotlight.getBoundingClientRect().width === 0 && tab.App.selection.elementId === before &&
+        tab.document.activeElement === launch, '中途按退出键应真正收起聚光灯遮罩、保留选择并恢复焦点');
+    });
+
+    await test('属性区开关、分段控件、复选框风格统一，深色模式无浅色硬编码', async function () {
+      const guidance = opened[0];
+      const platform = opened[2];
+      const preferences = guidance.EditorPreferences;
+      const saved = preferences.read();
+      try {
+        // 1. 导向属性区开关与设置开关风格统一
+        guidance.App.select(null);
+        const guidanceSwitch = find(guidance, '#right-panel-body input.settings-switch[role="switch"]');
+        assert(guidanceSwitch, '导向属性面板的布尔项应使用统一开关控件');
+        const settingsTrigger = find(guidance, '[data-editor-settings]');
+        settingsTrigger.click();
+        try {
+          const settingsSwitch = find(guidance, '#editor-settings [name="motion"]');
+          const a = guidance.getComputedStyle(guidanceSwitch);
+          const b = guidance.getComputedStyle(settingsSwitch);
+          for (const property of ['width', 'height', 'borderRadius', 'borderWidth']) {
+            assert(a[property] === b[property], '导向属性面板开关应与设置弹窗开关尺寸一致');
+          }
+        } finally { find(guidance, '#editor-settings .dialog-close').click(); }
+
+        // 2. 导航标签页、快捷预设片、表单分段器与全局版式切换语义样式区分清晰
+        const propTabs = find(guidance, '#right-panel .property-tabs');
+        const propTabsIndicator = guidance.getComputedStyle(propTabs, '::before');
+        assert(parseFloat(propTabsIndicator.height) <= 3, '面板标签页应使用轻盈的底部滑动下划线');
+        const rowPresets = find(guidance, '#right-panel-body .row-height-presets');
+        assert(rowPresets && !rowPresets.classList.contains('has-seg-indicator'), '行高快捷预设应为离散芯片而非凹槽分段器');
+        const segGroup = find(guidance, '#right-panel-body .seg-group');
+        assert(segGroup && segGroup.classList.contains('has-seg-indicator'), '表单分段控件应接入统一滑动指示器');
+        const transfer = opened[1];
+        const arrangements = find(transfer, '#transfer-arrangements');
+        const arrangementIndicator = transfer.getComputedStyle(arrangements, '::before');
+        const segIndicator = guidance.getComputedStyle(segGroup, '::before');
+        assert(arrangementIndicator.backgroundColor === segIndicator.backgroundColor, '换乘线路分组应与表单分段选择器样式一致，不使用高反差主色块');
+        const primaryBtnBg = transfer.getComputedStyle(find(transfer, '#transfer-export-image')).backgroundColor;
+        const modeTabs = find(transfer, '#transfer-modes');
+        assert(transfer.getComputedStyle(modeTabs, '::before').backgroundColor !== primaryBtnBg, '页眉版式切换不应与主按钮使用相同的高反差实底');
+        find(guidance, '#guidance-project-open').click();
+        try {
+          const viewButtons = find(guidance, '.project-view-buttons');
+          assert(viewButtons && viewButtons.classList.contains('has-seg-indicator'), '项目视图切换应接入统一滑动指示器');
+        } finally { find(guidance, '#guidance-project-dialog .dialog-close')?.click(); }
+
+        const textEl = guidance.App.state.rows[0]?.elements.find(el => el.type === 'text')
+          || (find(guidance, '.palette-card[data-type="text"]')?.click(), guidance.App.state.rows.at(-1).elements.at(-1));
+        if (textEl) {
+          guidance.App.select(textEl.id);
+          const alignGroup = find(guidance, '#right-panel-body .alignment-buttons[data-align]');
+          assert(alignGroup && alignGroup.classList.contains('has-seg-indicator'), '对齐按钮组应接入统一滑动指示器');
+          guidance.App.select(null);
+        }
+
+        // 3. 普通多选复选框使用统一自定义外观
+        const batchCheckbox = find(platform, '#batch-generation-png');
+        assert(batchCheckbox && platform.getComputedStyle(batchCheckbox).appearance === 'none', '普通复选框应使用统一自定义外观');
+
+        // 4. 侧栏收起与展开按钮使用区分收起/展开的侧栏图标，右栏按钮正确水平镜像；左栏标签不被页眉遮挡
+        const leftCollapseIcon = guidance.getComputedStyle(find(guidance, '#left-collapse'), '::before').maskImage;
+        const leftExpandIcon = guidance.getComputedStyle(find(guidance, '#left-expander'), '::before').maskImage;
+        const rightCollapseScale = guidance.getComputedStyle(find(guidance, '#right-collapse'), '::before').scale;
+        const rightExpandScale = guidance.getComputedStyle(find(guidance, '#right-expander'), '::before').scale;
+        assert(leftCollapseIcon.includes('rect') && leftExpandIcon.includes('rect') && leftCollapseIcon !== leftExpandIcon, '侧栏收起与展开应使用对应的侧栏窗口图标');
+        assert(rightCollapseScale === '-1 1' && rightExpandScale === '-1 1', '右侧栏收起与展开图标应水平镜像');
+        const leftHeader = find(guidance, '#left-panel .panel-header').getBoundingClientRect();
+        const palette = find(guidance, '#palette');
+        const paletteTabs = find(guidance, '#palette .palette-tabs');
+        assert(paletteTabs.getBoundingClientRect().top >= leftHeader.bottom - 1, '左栏选项卡初始位置不应被页眉遮挡');
+        palette.scrollTop = 120;
+        assert(paletteTabs.getBoundingClientRect().top >= leftHeader.bottom - 1, '左栏滚动后选项卡吸顶不应被页眉遮挡');
+        palette.scrollTop = 0;
+
+        // 5. 深色模式下空态提示不再使用浅色硬编码白底
+        preferences.save({ ...saved, theme: 'dark', motion: 'reduced' });
+        const emptyHint = find(guidance, '#empty-hint span');
+        const sample = document.createElement('canvas');
+        sample.width = sample.height = 1;
+        const brush = sample.getContext('2d', { willReadFrequently: true });
+        brush.fillStyle = guidance.getComputedStyle(emptyHint).backgroundColor;
+        brush.fillRect(0, 0, 1, 1);
+        const bgChannels = brush.getImageData(0, 0, 1, 1).data;
+        assert(bgChannels[3] > 150 && bgChannels[0] < 80 && bgChannels[1] < 80 && bgChannels[2] < 80, '深色模式下空态提示应使用深色底面');
+      } finally {
+        preferences.save(saved);
+      }
     });
   } finally {
     opened.forEach(tab => tab.close());

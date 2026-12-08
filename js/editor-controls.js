@@ -489,15 +489,16 @@
 
   function scan(root = document) {
     if (!root || !root.querySelectorAll) return;
+    const segmentedSelector = '.mode-tabs, .property-tabs, .palette-tabs, .library-tabs, #transfer-arrangements, .seg-group, .alignment-buttons[data-align], .project-view-buttons';
     if (root.matches?.('select')) enhanceSelect(root);
     if (root.matches?.('input[type="range"]')) enhanceRange(root);
     if (root.matches?.('details')) enhanceDetails(root);
-    if (root.matches?.('.mode-tabs, .property-tabs, .palette-tabs, .library-tabs, #transfer-arrangements')) enhanceSegmented(root);
+    if (root.matches?.(segmentedSelector)) enhanceSegmented(root);
 
     root.querySelectorAll('select').forEach(enhanceSelect);
     root.querySelectorAll('input[type="range"]').forEach(enhanceRange);
     root.querySelectorAll('details').forEach(enhanceDetails);
-    root.querySelectorAll('.mode-tabs, .property-tabs, .palette-tabs, .library-tabs, #transfer-arrangements').forEach(enhanceSegmented);
+    root.querySelectorAll(segmentedSelector).forEach(enhanceSegmented);
   }
 
   function wireGlobalEvents() {

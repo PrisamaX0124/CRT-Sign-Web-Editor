@@ -49,10 +49,10 @@
   border-radius: 14px;
   background: var(--panel-bg);
   color: var(--text);
-  box-shadow: 0 16px 56px #0004;
+  box-shadow: var(--dialog-shadow);
 }
 .project-dialog-small { width: min(420px, calc(100vw - 36px)); }
-:is(.project-dialog, .editor-settings-dialog)::backdrop { background: #0007; backdrop-filter: blur(4px); }
+:is(.project-dialog, .editor-settings-dialog)::backdrop { background: var(--dialog-backdrop); backdrop-filter: blur(4px); }
 :is(.project-dialog, .editor-settings-dialog):not([open]),
 :is(.project-dialog, .editor-settings-dialog):not([open])::backdrop { pointer-events: none; }
 @media (prefers-reduced-motion: no-preference) {
@@ -106,9 +106,12 @@
 .project-search input::-webkit-search-cancel-button { appearance: none; }
 .project-search button { flex: none; min-width: 24px; min-height: 26px; border-radius: 4px; }
 .project-search button:hover { background: var(--accent-soft); color: var(--accent); }
-.project-view-buttons { display: flex; gap: 2px; padding: 2px; border: 1px solid var(--border); border-radius: 7px; }
-.project-view-buttons button, .project-card-menu summary { width: 32px; height: 30px; border-radius: 5px; }
-.project-view-buttons button[aria-pressed="true"], .project-card-menu summary:hover, .project-card-menu[open] summary { background: var(--accent-soft); color: var(--accent); }
+.project-view-buttons { display: flex; gap: 2px; padding: 3px; border: 1px solid var(--border); border-radius: 8px; background: var(--tab-surface); }
+.project-view-buttons button { width: 32px; height: 28px; border: 1px solid transparent; border-radius: 5.5px; color: var(--text-dim); }
+.project-view-buttons button:hover { color: var(--text); background: color-mix(in srgb, var(--tab-selected) 60%, transparent); }
+.project-view-buttons button[aria-pressed="true"] { color: var(--text); background: var(--tab-selected); border-color: var(--border-subtle); box-shadow: var(--tab-shadow); }
+.project-card-menu summary { width: 32px; height: 30px; border-radius: 6px; }
+.project-card-menu summary:hover, .project-card-menu[open] summary { background: var(--accent-soft); color: var(--accent); }
 .project-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr)); gap: 10px; margin: 14px 0; }
 .project-list[data-view="list"] { grid-template-columns: 1fr; }
 .project-card {
@@ -120,7 +123,7 @@
   border: 1px solid var(--border);
   border-radius: 10px;
   background: var(--control-bg);
-  box-shadow: 0 1px 2px rgb(0 0 0 / 3%);
+  box-shadow: var(--card-shadow);
 }
 .project-card[aria-current="true"] { border-color: var(--accent); background: var(--accent-soft); }
 .project-card:not([aria-current="true"]):hover { border-color: color-mix(in srgb, var(--accent) 40%, var(--border)); box-shadow: 0 4px 14px rgb(0 0 0 / 6%); }

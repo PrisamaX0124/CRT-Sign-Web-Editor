@@ -10,7 +10,7 @@
 
 MiSans 字体由 `gen-font-subsets.py` 从 `fonts/MiSans-*.ttf` 切分为 WOFF2 分片并生成 `fonts-subsets/manifest.js` 与 `fonts.css`，页面预览和导出均按实际字符拉取命中的分片并持久化缓存。改动源字体后需重新运行 `uv run --with fonttools --with brotli python gen-font-subsets.py` 与 `node gen-export-fonts.mjs`。
 
-首次打开每个编辑器时会显示入门教程。开始后，四个气泡依次指向对应的控件。可以返回上一步、按退出键结束，也可以从页眉的「教程」重看。
+首次打开每个编辑器时会显示互动入门教程。欢迎页预览 5 步动手路线，开始后以聚光灯遮罩与高亮框聚焦真实控件，实时检测用户的添加、选区、切换版式与编辑操作并推进进度；每步均可跳过、返回或通过步骤点跳转，按退出键结束，收尾步支持一键还原练习改动，也可从页眉的「教程」随时重看。
 
 ## 编辑、排版与保存
 

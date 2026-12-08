@@ -515,7 +515,7 @@
 
   function checkbox(labelText, getValue, onChange) {
     var id = 'panel-checkbox-' + (++fieldId);
-    var input = h('input', { type: 'checkbox', id: id });
+    var input = h('input', { type: 'checkbox', id: id, class: 'settings-switch', role: 'switch' });
     input.addEventListener('change', function () { onChange(input.checked); });
     input.checked = !!getValue(); // 构建时立即回显
     syncFns.push(function () {
@@ -547,14 +547,16 @@
     heading.appendChild(h('span', { text: s.rows.length + ' 行' }));
 
     var rowHeightId = 'panel-field-' + (++fieldId);
-    var rowHeightInput = numberInput({ id: rowHeightId, min: '32', max: '2048', step: '4', 'aria-label': '行高（像素）' }, function (v) {
+    var rowHeightInput = numberInput({ id: rowHeightId, class: 'sign-row-height-input', min: '32', max: '2048', step: '4', 'aria-label': '行高（像素）' }, function (v) {
       App.update(function (st) {
         return State.updateSignSettings(st, { rowHeight: Math.round(Core.clamp(v, 32, 2048)) });
       });
+      rowHeightInput.value = App.state.rowHeight;
     });
+    rowHeightInput.addEventListener('blur', function () { rowHeightInput.value = App.state.rowHeight; });
     rowHeightInput.value = s.rowHeight;
     bindSync(rowHeightInput, function () { return App.state.rowHeight; });
-    var heightPresets = h('div', { class: 'grid-presets-inline', role: 'group', 'aria-label': '常用行高格数预设' });
+    var heightPresets = h('div', { class: 'row-height-presets', role: 'group', 'aria-label': '常用行高格数预设' });
     var heightPresetButtons = [
       { label: '0.5格', height: 128 },
       { label: '0.75格', height: 192 },
@@ -577,12 +579,12 @@
     }
     syncHeightPresets();
     syncFns.push(syncHeightPresets);
-    dimensions.appendChild(h('div', { class: 'field' }, [
-      h('div', { class: 'row-height-heading' }, [
-        h('label', { for: rowHeightId, text: '行高（px）' }),
-        heightPresets,
+    dimensions.appendChild(h('div', { class: 'field size-field row-height-field' }, [
+      h('div', { class: 'size-heading' }, [
+        h('label', { for: rowHeightId, text: '行高' }),
+        h('div', { class: 'size-number' }, [rowHeightInput, h('span', { 'aria-hidden': 'true', text: 'px' })]),
       ]),
-      rowHeightInput,
+      heightPresets,
     ]));
 
     dimensions.appendChild(field('宽度模式', segGroup([
@@ -750,7 +752,6 @@
       [png, () => SignExporters.exportPNGFile(App.state, App.measure, Number(scale.value), exportName()), '正在导出…'],
       [svg, () => SignExporters.exportSVGFile(App.state, App.measure, exportName()), '正在导出…'],
     ];
-    if (copyPng) actions.push([copyPng, () => SignExporters.copyPNGFile(App.state, App.measure, Number(scale.value)), '复制中…']);
     actions.forEach(function ([button, run, busyText]) {
       button.addEventListener('click', async function () {
         if (!App.measure || button.disabled) return;
@@ -761,6 +762,15 @@
         finally { button.disabled = false; button.textContent = label; }
       });
     });
+    if (copyPng) {
+      copyPng.addEventListener('click', async function () {
+        if (!App.measure || copyPng.disabled) return;
+        copyPng.disabled = true;
+        copyPng.setAttribute('aria-busy', 'true');
+        try { await SignExporters.copyPNGFile(App.state, App.measure, Number(scale.value)); }
+        finally { copyPng.disabled = false; copyPng.removeAttribute('aria-busy'); }
+      });
+    }
     global.ImageUploadDialog.addButton(svg, function () {
       return SignExporters.createImage(App.state, App.measure).then(function (result) { return result.image; });
     });

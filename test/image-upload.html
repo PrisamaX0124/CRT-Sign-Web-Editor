@@ -114,6 +114,21 @@
         const vector = vectorButton.getBoundingClientRect();
         assert(vectorButton.textContent.includes('导出 SVG') && !vectorButton.classList.contains('btn-primary') &&
           vector.top >= download.bottom && Math.abs(vector.top - upload.top) < 1 && vector.right <= upload.left, 'SVG 和上传应在第二排并列');
+        const copyButton = footer.querySelector('.image-export-copy');
+        assert(copyButton && copyButton.dataset.controlIcon === 'copy', '复制 PNG 按钮应放在主操作排并使用复制图标');
+        const copy = copyButton.getBoundingClientRect();
+        assert(Math.abs(copy.top - download.top) < 1 && scale.right <= copy.left, '复制 PNG 应与导出 PNG、倍率同排');
+        const footerBox = footer.getBoundingClientRect();
+        for (const button of footer.querySelectorAll('button')) {
+          const box = button.getBoundingClientRect();
+          assert(box.left >= footerBox.left && box.right <= footerBox.right + 1, '导出区按钮不应超出容器边界');
+          assert(button.scrollWidth <= button.clientWidth + 1, '导出区按钮文字不应被裁切');
+        }
+        const batchButton = footer.querySelector('#open-batch-generation');
+        if (batchButton) {
+          const batch = batchButton.getBoundingClientRect();
+          assert(batch.top >= upload.bottom && Math.abs(batch.width - (upload.right - vector.left)) < 2, '站台批量生成应跨两列独立成行');
+        }
       });
       await test(name + '从导出区上传原尺寸图片，自动复制 ImgBB 原图地址', async () => {
         await open(address);

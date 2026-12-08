@@ -48,18 +48,19 @@
 .transfer-arrow-position:hover { border-color: var(--accent); background: var(--surface-soft); }
 .transfer-section .section-title { margin: 0 0 10px; }
 .transfer-section .field:last-child { margin-bottom: 0; }
-#transfer-arrangements { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3px; padding: 3px; border: 1px solid var(--border-subtle); border-radius: 9px; background: var(--tab-surface); }
+#transfer-arrangements { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px; padding: 3px; border: 1px solid var(--border); border-radius: 8px; background: var(--tab-surface); }
 #transfer-arrangements button {
-  min-height: 30px;
-  border-radius: 6px;
-  padding: 4px;
+  min-height: 28px;
+  border: 1px solid transparent;
+  border-radius: 5.5px;
+  padding: 4px 6px;
   color: var(--text-dim);
   font-size: 12px;
   font-weight: 500;
   white-space: nowrap;
 }
 #transfer-arrangements button:hover { background: color-mix(in srgb, var(--tab-selected) 60%, transparent); color: var(--text); }
-#transfer-arrangements button[aria-pressed="true"] { background: var(--accent); color: var(--accent-text); font-weight: 600; box-shadow: 0 1px 2px rgb(0 0 0 / 10%); }
+#transfer-arrangements button[aria-pressed="true"] { background: var(--tab-selected); border-color: var(--border-strong); color: var(--text); font-weight: 600; box-shadow: var(--tab-shadow); }
 #transfer-groups { display: grid; gap: 10px; }
 .transfer-group { padding: 7px; border: 1px solid var(--border-subtle); border-radius: 10px; background: var(--surface-soft); }
 .transfer-group-heading { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 3px 3px 7px 4px; }

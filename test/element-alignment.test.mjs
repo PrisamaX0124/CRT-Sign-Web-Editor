@@ -135,6 +135,34 @@ test('相邻元素支持贴边、同侧边缘和中心对齐，选择最近的�
   checkMovement(moving, [nearby], 103, { distance: 100, guide: 100 });
 });
 
+test('同一行或另一行相邻两元素之间空隙的中点可吸附中心，窄缝与跨行元素不误吸', () => {
+  // 同行左右元素 [0, 80] 与 [340, 400]，空隙 [80, 340] 中点为 210（不同于牌面中点 200）
+  const left = { x: 0, width: 80, rowIndex: 0, sameRow: true };
+  const right = { x: 340, width: 60, rowIndex: 0, sameRow: true };
+  checkMovement({ x: 120, width: 60 }, [left, right], 63, { distance: 60, guide: 210 });
+
+  // 同行三个元素：只取相邻空隙 [60, 180](中点 120) 与 [220, 380](中点 300)，不跨过中间元素
+  const a = { x: 0, width: 60, rowIndex: 0, sameRow: true };
+  const b = { x: 180, width: 40, rowIndex: 0, sameRow: true };
+  const c = { x: 380, width: 20, rowIndex: 0, sameRow: true };
+  checkMovement({ x: 80, width: 40 }, [a, b, c], 23, { distance: 20, guide: 120 });
+  checkMovement({ x: 80, width: 40 }, [a, b, c], 197, { distance: 200, guide: 300 });
+
+  // 同行空隙宽度 40 小于拖动元素宽度 60 时不吸附，避免挤压顿挫；紧贴无空隙也不吸附
+  const tightLeft = { x: 0, width: 100, rowIndex: 0, sameRow: true };
+  const tightRight = { x: 140, width: 60, rowIndex: 0, sameRow: true };
+  checkMovement({ x: 240, width: 60 }, [tightLeft, tightRight], -148, { distance: -148, guide: null });
+  checkMovement({ x: 240, width: 40 }, [tightLeft, { x: 100, width: 60, rowIndex: 0, sameRow: true }], -157, { distance: -157, guide: null });
+
+  // 另一行相邻元素空隙中点可跨行居中对齐，但不同行各自计算空隙、不互相配对
+  const upperLeft = { x: 0, width: 80, rowIndex: 0, sameRow: false };
+  const upperRight = { x: 340, width: 60, rowIndex: 0, sameRow: false };
+  checkMovement({ x: 120, width: 60 }, [upperLeft, upperRight], 57, { distance: 60, guide: 210 });
+  const row0Only = { x: 0, width: 80, rowIndex: 0, sameRow: false };
+  const row1Only = { x: 340, width: 60, rowIndex: 1, sameRow: false };
+  checkMovement({ x: 120, width: 60 }, [row0Only, row1Only], 63, { distance: 63, guide: null });
+});
+
 test('多选以整组选框为准，排除选中的元素作为参照', () => {
   const bounds = selectionBounds([moving, { x: 55, width: 25 }]);
   assert.deepEqual({ ...bounds }, { x: 0, width: 80 });

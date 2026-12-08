@@ -7,11 +7,11 @@
   <script src="js/editor-preferences.js?v=23639ea9daa7"></script>
   <link rel="preload" href="fonts-subsets/MiSans-Regular/00.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="fonts.css?v=fdf72247cc96">
-  <link rel="stylesheet" href="style.css?v=2c046b38103f">
-  <link rel="stylesheet" href="platform.css?v=490fb0504076">
-  <link rel="stylesheet" href="project-dialog.css?v=685cbb38be8f">
-  <link rel="stylesheet" href="image-upload.css?v=df210d5b0446">
-  <link rel="stylesheet" href="editor-interface.css?v=3ec974a1d27f">
+  <link rel="stylesheet" href="style.css?v=783f2954c1a4">
+  <link rel="stylesheet" href="platform.css?v=b63192b66cfd">
+  <link rel="stylesheet" href="project-dialog.css?v=02e3b4a6e292">
+  <link rel="stylesheet" href="image-upload.css?v=acaca4cf84e1">
+  <link rel="stylesheet" href="editor-interface.css?v=1d45040cb07c">
 </head>
 <body class="editor-page platform-page" data-editor="platform">
   <div id="loading-overlay" hidden></div>
@@ -290,9 +290,9 @@
         <div class="image-export-primary">
           <button type="button" id="export-png" class="btn btn-primary">导出 PNG</button>
           <select id="png-scale" aria-label="PNG 倍率" title="PNG 倍率"><option value="1">1×</option><option value="2" selected>2×</option><option value="4">4×</option></select>
+          <button type="button" id="copy-png" class="btn image-export-copy" data-control-icon="copy" aria-label="复制 PNG" title="将当前倍率 PNG 复制到剪贴板"><span class="control-hint" aria-hidden="true"><span>复制 PNG</span></span></button>
         </div>
         <div class="image-export-secondary">
-          <button type="button" id="copy-png" class="btn" title="将当前倍率 PNG 复制到剪贴板">复制 PNG</button>
           <button type="button" id="export-svg" class="btn">导出 SVG</button>
           <button type="button" id="open-batch-generation" class="btn" data-control-icon="batch-generate">批量生成</button>
         </div>
@@ -382,7 +382,7 @@
   <script src="js/font-manager.js?v=35c145161a91"></script>
   <script src="js/editor-motion.js?v=4f0a9a2097e5"></script>
   <script src="js/editor-loader.js?v=5a05ea5478cf"></script>
-  <script src="js/editor-controls.js?v=bdf2008dfa43"></script>
+  <script src="js/editor-controls.js?v=f017ae794818"></script>
   <script src="js/notifications.js?v=b1c6888661ad"></script>
   <script src="js/editor-panels.js?v=a35fd8eddf49"></script>
   <script src="js/property-tabs.js?v=3bf1ec5addf4"></script>
@@ -415,6 +415,6 @@
   <script src="js/platform/projects.js?v=d5f2e25b8922"></script>
   <script src="js/platform/main.js?v=96e780ca1b44"></script>
   <script src="js/editor-settings.js?v=aecced5c8cd7"></script>
-  <script src="js/editor-tutorial.js?v=19f7100dd101"></script>
+  <script src="js/editor-tutorial.js?v=b04b6440e988"></script>
 </body>
 </html>

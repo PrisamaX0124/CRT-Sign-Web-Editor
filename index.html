@@ -8,12 +8,12 @@
   <script src="js/editor-preferences.js?v=23639ea9daa7"></script>
   <link rel="preload" href="fonts-subsets/MiSans-Regular/00.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="fonts.css?v=fdf72247cc96">
-  <link rel="stylesheet" href="style.css?v=2c046b38103f">
-  <link rel="stylesheet" href="platform.css?v=490fb0504076">
-  <link rel="stylesheet" href="transfer.css?v=37e29ade4a0d">
-  <link rel="stylesheet" href="project-dialog.css?v=685cbb38be8f">
-  <link rel="stylesheet" href="image-upload.css?v=df210d5b0446">
-  <link rel="stylesheet" href="editor-interface.css?v=3ec974a1d27f">
+  <link rel="stylesheet" href="style.css?v=783f2954c1a4">
+  <link rel="stylesheet" href="platform.css?v=b63192b66cfd">
+  <link rel="stylesheet" href="transfer.css?v=df7e77e80417">
+  <link rel="stylesheet" href="project-dialog.css?v=02e3b4a6e292">
+  <link rel="stylesheet" href="image-upload.css?v=acaca4cf84e1">
+  <link rel="stylesheet" href="editor-interface.css?v=1d45040cb07c">
 </head>
 <body class="editor-page" data-editor="guidance">
 
@@ -177,9 +177,9 @@
         <div class="image-export-primary">
           <button type="button" class="btn btn-primary" id="guidance-export-png">导出 PNG</button>
           <select id="guidance-png-scale" aria-label="PNG 倍率" title="PNG 倍率"><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option></select>
+          <button type="button" class="btn image-export-copy" id="guidance-copy-png" data-control-icon="copy" aria-label="复制 PNG" title="将当前倍率 PNG 复制到剪贴板"><span class="control-hint" aria-hidden="true"><span>复制 PNG</span></span></button>
         </div>
         <div class="image-export-secondary">
-          <button type="button" class="btn" id="guidance-copy-png" title="将当前倍率 PNG 复制到剪贴板">复制 PNG</button>
           <button type="button" class="btn" id="guidance-export-svg">导出 SVG</button>
         </div>
       </div>
@@ -353,9 +353,9 @@
         <div class="image-export-primary">
           <button type="button" class="btn btn-primary" id="transfer-export-image">导出 PNG</button>
           <select id="transfer-png-scale" aria-label="PNG 倍率" title="PNG 倍率"><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option></select>
+          <button type="button" class="btn image-export-copy" id="transfer-copy-png" data-control-icon="copy" aria-label="复制 PNG" title="将当前倍率 PNG 复制到剪贴板"><span class="control-hint" aria-hidden="true"><span>复制 PNG</span></span></button>
         </div>
         <div class="image-export-secondary">
-          <button type="button" class="btn" id="transfer-copy-png" title="将当前倍率 PNG 复制到剪贴板">复制 PNG</button>
           <button type="button" class="btn" id="transfer-export-vector">导出 SVG</button>
         </div>
       </div>
@@ -377,12 +377,12 @@
   <script src="js/render.js?v=32e2f972fafe"></script>
   <script src="js/editor-motion.js?v=4f0a9a2097e5"></script>
   <script src="js/editor-loader.js?v=5a05ea5478cf"></script>
-  <script src="js/editor-controls.js?v=bdf2008dfa43"></script>
+  <script src="js/editor-controls.js?v=f017ae794818"></script>
   <script src="js/notifications.js?v=b1c6888661ad"></script>
   <script src="js/editor-panels.js?v=a35fd8eddf49"></script>
   <script src="js/property-tabs.js?v=3bf1ec5addf4"></script>
   <script src="js/preview-zoom.js?v=f0405b4e3d94"></script>
-  <script src="js/element-alignment.js?v=f3dd8e9cef60"></script>
+  <script src="js/element-alignment.js?v=d1bd30283de2"></script>
   <script src="js/ui.js?v=aae6e1e9e450"></script>
   <script src="js/clipboard.js?v=20bc52d4a1b3"></script>
   <script src="js/presets.js?v=c27f1656b2a2"></script>
@@ -391,8 +391,8 @@
   <script src="js/image-upload.js?v=8d411cabd618"></script>
   <script src="js/image-upload-dialog.js?v=c2c10b20959b"></script>
   <script src="js/color-picker.js?v=aeaf7ca85121"></script>
-  <script src="js/panel.js?v=a5d4676ba990"></script>
-  <script src="js/interact.js?v=7bc67e657ec8"></script>
+  <script src="js/panel.js?v=097c920df48d"></script>
+  <script src="js/interact.js?v=46776cf967c1"></script>
   <script>
     if (new URLSearchParams(location.search).get('editor') === 'transfer') {
       document.title = 'CRT标识编辑器 - 换乘标识';
@@ -418,6 +418,6 @@
   <script src="js/transfer/render.js?v=16d4a7deb8c6"></script>
   <script src="js/transfer/main.js?v=e9c8cfa766c1"></script>
   <script src="js/editor-settings.js?v=aecced5c8cd7"></script>
-  <script src="js/editor-tutorial.js?v=19f7100dd101"></script>
+  <script src="js/editor-tutorial.js?v=b04b6440e988"></script>
 </body>
 </html>

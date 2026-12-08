@@ -55,6 +55,29 @@
       consider(start, otherEnd);
       consider(end, otherStart);
     }
+    const rows = new Map();
+    for (const other of others) {
+      const key = Number.isInteger(other.rowIndex) ? other.rowIndex : 'default';
+      let items = rows.get(key);
+      if (!items) {
+        items = [];
+        rows.set(key, items);
+      }
+      items.push(other);
+    }
+    for (const items of rows.values()) {
+      if (items.length < 2) continue;
+      items.sort((first, second) => first.x - second.x);
+      for (let index = 0; index < items.length - 1; index++) {
+        const left = items[index], right = items[index + 1];
+        const gapStart = left.x + left.width, gapEnd = right.x;
+        const gapWidth = gapEnd - gapStart;
+        if (gapWidth <= 1e-6) continue;
+        // 同行空隙放不下当前选区时跳过，避免吸附后触发邻居避让导致顿挫和错位。
+        if ((left.sameRow || right.sameRow) && gapWidth < moving.width - 1e-6) continue;
+        consider(center, (gapStart + gapEnd) / 2);
+      }
+    }
     return { distance: alignedMovement, guide };
   }
 

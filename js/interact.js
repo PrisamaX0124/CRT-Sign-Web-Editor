@@ -1232,7 +1232,7 @@
         var moving = { x: 0, width: measured.width };
         var limits = global.ElementAlignment.limitsWithinCanvas([moving], canvasWidth);
         var others = App.layout.rows.flatMap(function (r, rowIndex) {
-          return r.elements.map(function (slot) { return Object.assign({ sameRow: rowIndex === ri }, slot.box); });
+          return r.elements.map(function (slot) { return Object.assign({ rowIndex: rowIndex, sameRow: rowIndex === ri }, slot.box); });
         });
         var rawX = pt.x - measured.width / 2;
         var aligned = global.ElementAlignment.alignMovement(

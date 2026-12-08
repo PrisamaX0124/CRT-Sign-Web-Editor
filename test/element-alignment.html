@@ -292,6 +292,42 @@
       assert(zoom.value === '200', '移动元素改变了缩放比例');
     });
 
+    await test('拖动站名靠近左右两元素之间空隙的中点时自动居中吸附并显示参考线', async () => {
+      const zoom = query('#guidance-zoom select');
+      zoom.value = '100';
+      zoom.dispatchEvent(new editor.Event('change'));
+      while (query('#canvas-scroll').dataset.zoomTransition) await nextFrame(editor);
+      const left = state.createElement('number-line', { paddingAuto: false });
+      const station = state.createElement('bilingual-text', { textZh: '人民广场', textEn: 'People\'s Square', paddingAuto: false });
+      const right = state.createElement('arrow', { direction: 'right', paddingAuto: false });
+      let sign = state.updateSignSettings(state.createSign(), { width: 1200, rowHeight: 192 });
+      for (const element of [left, station, right]) sign = state.addElement(sign, sign.rows[0].id, element);
+      application.update(() => sign);
+      application.update(project => {
+        let next = state.updateElementProps(project, left.id, { positionOffset: { anchor: 'left', x: 0 } });
+        next = state.updateElementProps(next, station.id, { positionOffset: { anchor: 'left', x: 260 } });
+        return state.updateElementProps(next, right.id, { positionOffset: { anchor: 'right', x: 0 } });
+      });
+      const leftBox = boxFor(left.id), stationBox = boxFor(station.id), rightBox = boxFor(right.id);
+      assert(Math.abs(leftBox.width - rightBox.width) > 20, '左右元素宽度应不同以区分牌面中点与空隙中点');
+      const gapMidpoint = (leftBox.x + leftBox.width + rightBox.x) / 2;
+      const targetX = gapMidpoint - stationBox.width / 2;
+      assert(Math.abs(gapMidpoint - application.layout.width / 2) > 10, '空隙中点应明显区别于牌面中点');
+      const scale = graphic.getBoundingClientRect().width / application.layout.width;
+      const movement = drag(editor, graphic, query('#sign-svg [data-element-id="' + station.id + '"] .hitbox'),
+        { x: stationBox.x + stationBox.width / 2, y: stationBox.y + stationBox.height / 2 },
+        { x: targetX - stationBox.x + 3, y: 0 }, scale);
+      movement.move();
+      await nextFrame(editor);
+      const verticalGuide = guide(editor, 'vertical');
+      assert(verticalGuide, '靠近两元素空隙中点时应显示参考线');
+      near(parseFloat(verticalGuide.style.left), gapMidpoint / application.layout.width * 100, '参考线应位于两元素空隙中点');
+      movement.drop();
+      const placed = boxFor(station.id);
+      near(placed.x - (leftBox.x + leftBox.width), rightBox.x - (placed.x + placed.width), '松手后站名左右到相邻元素的空隙应相等');
+      near(boxFor(right.id).x, rightBox.x, '右侧元素位置不应被挤动');
+    });
+
     await test('导向标识可贴住相邻元素的边缘，排序模式可将整个元素移入另一行', async () => {
       setup();
       const neighbor = position(1);

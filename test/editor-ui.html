@@ -65,6 +65,62 @@ iframe { width: 1280px; height: 860px; border: 1px solid #bbb; }
     await test('导向标识使用统一的浏览器标签页标题', function () {
       assert(editorDocument.title === 'CRT标识编辑器 - 导向标识');
     });
+    await test('行高控件与宽度输入框右对齐，格数预设单行分段展示且不重建控件', function () {
+      var previous = application.state;
+      try {
+        application.select(null);
+        application.update(function () { return state.createSign(); });
+        var section = query('#right-panel-body [data-section="dimensions"]');
+        var field = section.querySelector('.row-height-field');
+        assert(field, '缺少行高字段容器');
+        var heading = field.querySelector('.size-heading');
+        var label = heading && heading.querySelector('label');
+        var input = field.querySelector('.sign-row-height-input');
+        var unit = field.querySelector('.size-number span');
+        var presets = field.querySelector('.row-height-presets');
+        var widthField = section.querySelector('.size-field:not(.row-height-field)');
+        var widthLabel = widthField.querySelector('.size-heading > label');
+        var widthInput = widthField.querySelector('.sign-width-input');
+        assert(heading && label && input && unit && presets, '行高控件应包含标题行、像素输入框、单位和格数预设条');
+        assert(unit.textContent.trim() === 'px', '行高输入框应内置 px 单位');
+        var labelStyle = editorWindow.getComputedStyle(label);
+        var widthLabelStyle = editorWindow.getComputedStyle(widthLabel);
+        assert(labelStyle.fontSize === widthLabelStyle.fontSize && labelStyle.color === widthLabelStyle.color && labelStyle.fontWeight === widthLabelStyle.fontWeight,
+          '行高标签字号、字重与颜色应与标识牌宽度一致');
+        var labelRect = label.getBoundingClientRect();
+        var inputRect = input.getBoundingClientRect();
+        var widthInputRect = widthInput.getBoundingClientRect();
+        var headingRect = heading.getBoundingClientRect();
+        var presetsRect = presets.getBoundingClientRect();
+        var sectionRect = section.getBoundingClientRect();
+        assert(labelRect.height <= 22, '行高标签不应换行，实际高度 ' + labelRect.height);
+        assert(Math.abs(inputRect.right - widthInputRect.right) < 1 && Math.abs(inputRect.width - widthInputRect.width) < 1,
+          '行高与标识牌宽度输入框应同宽并右对齐');
+        assert(presetsRect.top - headingRect.bottom >= 6, '格数预设条与行高标题行应有足够间距');
+        assert(presetsRect.right <= sectionRect.right + 1, '格数预设条不应溢出尺寸卡片');
+        var chips = Array.from(presets.querySelectorAll('.grid-preset-chip'));
+        assert(chips.length === 4, '应提供 4 个常用行高格数预设');
+        chips.forEach(function (chip) {
+          var rect = chip.getBoundingClientRect();
+          assert(rect.height <= 32, '格数预设按钮不应折行：' + chip.textContent + '（高度 ' + rect.height + '）');
+          assert(chip.scrollWidth <= chip.clientWidth + 1, '格数预设按钮文字不应裁切：' + chip.textContent);
+          assert(Math.abs(rect.top - chips[0].getBoundingClientRect().top) < 1, '四个格数预设按钮应在同一水平行');
+        });
+        assert(chips[1].getAttribute('aria-pressed') === 'true' && input.value === '192', '默认 192px 应高亮 0.75格');
+        chips[2].click();
+        assert(application.state.rowHeight === 256 && input.value === '256' && chips[2].getAttribute('aria-pressed') === 'true', '点击 1格 应更新行高为 256px');
+        assert(section.querySelector('.row-height-field') === field && field.querySelector('.sign-row-height-input') === input, '切换行高预设不应重建控件');
+        change(input, '160');
+        assert(application.state.rowHeight === 160 && chips.every(function (chip) { return chip.getAttribute('aria-pressed') === 'false'; }),
+          '自定义像素值时所有格数预设应取消激活');
+        application.undo();
+        assert(application.state.rowHeight === 256 && chips[2].getAttribute('aria-pressed') === 'true', '撤销应同步恢复行高预设激活态');
+        application.redo();
+        assert(application.state.rowHeight === 160 && input.value === '160', '重做应同步恢复自定义行高');
+      } finally {
+        application.update(function () { return previous; });
+      }
+    });
     await test('新建出口默认透明，可独立编辑编号和背景色，支持透明与撤销重做', function () {
       var previous = application.state;
       try {
