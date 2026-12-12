@@ -239,6 +239,11 @@
       freeimage.reply({ image: { url: freeimageAddress } });
       await waitFor(() => result('freeimage').textContent.includes('请点「复制」'), '复制失败时缺少提示');
       assert(copies.length === 1 && copies[0] === freeimageAddress, '第一条成功地址应立即尝试复制');
+      const address = result('freeimage').querySelector('input');
+      assert(editor.getComputedStyle(address).userSelect === 'none', '未点击的原图地址不应被选中');
+      address.focus();
+      assert(editor.getComputedStyle(address).userSelect === 'text' &&
+        address.selectionStart === 0 && address.selectionEnd === freeimageAddress.length, '聚焦后应能手动复制完整地址');
       assert(find('#start-image-upload').disabled, '还有请求正在上传');
       imgbb.ontimeout();
       await waitFor(() => result('imgbb').textContent.includes('超时'), '超时后缺少提示');

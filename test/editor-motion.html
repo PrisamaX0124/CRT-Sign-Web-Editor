@@ -252,6 +252,51 @@
       deselect();
       await repaint(window);
 
+      await test(editor.name + '的页眉、预览栏、牌面、侧栏和弹窗文字不能被选中', function () {
+        for (const selector of ['.editor-switch span', '.preview-heading strong', '.preview-dimensions',
+          '.preview-toolbar button', '.preview-zoom-viewport svg text', '.panel-header', '.editor-footer', 'dialog h2']) {
+          const elements = document.querySelectorAll(selector);
+          assert(elements.length, '找不到 ' + selector);
+          for (const element of elements) {
+            assert(window.getComputedStyle(element).userSelect === 'none', selector + ' 仍可选中文字');
+          }
+        }
+      });
+
+      function checkTextSelection(input) {
+        input.focus();
+        input.select();
+        assert(document.activeElement === input && window.getComputedStyle(input).userSelect === 'text' &&
+          input.selectionStart === 0 && input.selectionEnd === input.value.length, '输入框内应能全选文字');
+        input.blur();
+        assert(window.getComputedStyle(input).userSelect === 'none', '离开输入框后应恢复禁止选字');
+      }
+
+      await test(editor.name + '的属性输入框仅在获得焦点后允许选字', function () {
+        select();
+        try {
+          const input = [...panel.querySelectorAll('input[type="text"]')].find(field => field.getClientRects().length && field.value);
+          assert(input, '找不到有内容的属性输入框');
+          checkTextSelection(input);
+        } finally {
+          deselect();
+        }
+      });
+
+      if (editor.path === 'platform.html') {
+        await test('站台标识的宽度输入框和批量编辑框可以选字', function () {
+          const width = document.getElementById('output-width');
+          width.focus();
+          assert(window.getComputedStyle(width).userSelect === 'text', '编辑宽度时应能选中数字');
+          document.getElementById('batch-stations').click();
+          try {
+            checkTextSelection(document.getElementById('batch-text'));
+          } finally {
+            document.getElementById('batch-dialog').close();
+          }
+        });
+      }
+
       await test(editor.name + '：仓库按钮无底色、有浅色描边，文案和页眉入口完整显示', async function () {
         const sample = document.createElement('canvas');
         sample.width = sample.height = 1;

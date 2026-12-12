@@ -128,6 +128,18 @@ html, body {
 
 html { overflow-x: auto; }
 
+.editor-page,
+.editor-page * {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* 上传后的图片地址是只读的，自动复制失败时仍需允许手动选中地址。 */
+.editor-page :is(input:read-write, input[readonly], textarea):focus {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
 button {
   font: inherit;
   color: inherit;
