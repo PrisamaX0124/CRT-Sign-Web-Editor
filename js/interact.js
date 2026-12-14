@@ -21,14 +21,14 @@
   var h = UI.h;
 
   var overlay, svg, elIndicator, rowIndicator, canvasScroll, elementToolbar, palettePreview, canvasWrap;
-  var positionMode, positionMovement, resetPositionButton;
+  var positionMode, positionMovement, resetPositionButton, toolbarElementAlign;
   var toolbarAlignments = [];
   var toolbarPaddingControls = [];
   var toolbarTurnControls;
   var suppressClick = false;
   var suppressPaletteClick = false;
   var pagePointer = null;
-  var selectionControls = 'button, input, select, textarea, label, a, summary, [contenteditable], [role="button"], [role="tab"], .palette-card, .preset-card, .row-handle, .field, .panel-section, .padding-editor, .panel-header, #element-toolbar, .modal-mask, .toast';
+  var selectionControls = 'button, input, select, textarea, label, a, summary, [contenteditable], [role="button"], [role="tab"], .palette-card, .preset-card, .row-handle, .field, .panel-section, .padding-editor, .panel-header, #element-toolbar, .modal-mask, .toast, .ml-topbar, .ml-track, .ml-bottom-bar, .ml-rows-sheet, .ml-export-sheet, .ml-more-sheet, .ml-switcher-menu, .ml-zoom-pill, .ml-sheet-bar';
 
   var MIME_NEW = 'application/x-sign-new';
   var MIME_PRESET = 'application/x-sign-preset';
@@ -104,6 +104,7 @@
       positionMovement.cancel();
       positionMode.setAttribute('aria-pressed', String(!freeMovementEnabled()));
       syncElementToolbar();
+      if (global.SignPanel) global.SignPanel.syncRightPanel();
     });
     wrap.addEventListener('dragover', onPaletteDragOver);
     wrap.addEventListener('drop', onPaletteDrop);
@@ -215,6 +216,7 @@
   }
 
   function freeMovementEnabled() {
+    if (global.MobileLite?.isActive?.()) return false;
     return positionMode.getAttribute('aria-pressed') === 'true';
   }
 
@@ -628,6 +630,22 @@
       App.update(function (state) { return State.resetElementPositions(state, identifiers); });
     });
     actionRow.appendChild(resetPositionButton);
+    toolbarElementAlign = h('div', { class: 'toolbar-group toolbar-element-align', 'data-element-align': '', role: 'group', 'aria-label': '元素对齐', hidden: '' });
+    [
+      { value: 'left', label: '元素贴左', icon: 'align-left' },
+      { value: 'center', label: '元素居中', icon: 'align-center' },
+      { value: 'right', label: '元素贴右', icon: 'align-right' },
+    ].forEach(function (opt) {
+      var btn = h('button', { type: 'button', 'data-value': opt.value, title: opt.label, 'aria-label': opt.label, 'aria-pressed': 'false' }, [
+        UI.toolIcon(opt.icon),
+      ]);
+      btn.addEventListener('click', function () {
+        if (toolbarElementAlign.hidden) return;
+        App.setAlignment('elementAlign', opt.value);
+      });
+      toolbarElementAlign.appendChild(btn);
+    });
+    actionRow.appendChild(toolbarElementAlign);
     var alignRow = h('div', { class: 'toolbar-alignments' });
     elementToolbar.appendChild(alignRow);
     [
@@ -659,6 +677,16 @@
     resetPositionButton.hidden = !App.selectedIds().some(function (identifier) {
       return State.findElement(App.state, identifier).element.props.positionOffset;
     });
+    var showElementAlign = !freeMovementEnabled() && App.state.widthMode === 'fixed' && App.selectedIds().length > 0;
+    toolbarElementAlign.hidden = !showElementAlign;
+    if (showElementAlign) {
+      var currentElementAlign = App.alignmentValue('elementAlign');
+      toolbarElementAlign.querySelectorAll('button').forEach(function (btn) {
+        var active = btn.dataset.value === currentElementAlign;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-pressed', String(active));
+      });
+    }
     toolbarTurnControls.hidden = App.selectedIds().length !== 1 || !Directions.canTurn(arrowDirection(found.element));
     toolbarPaddingControls.forEach(function (sync) { sync(found); });
     toolbarAlignments.forEach(function (item) {
@@ -1416,10 +1444,23 @@
     return clientX >= left && clientX <= right && clientY >= top && clientY <= bottom;
   }
 
+  function adaptGhostInk(node) {
+    if (!node) return;
+    if (node.getAttribute) {
+      var fill = (node.getAttribute('fill') || '').trim().toLowerCase();
+      if (fill === '#000' || fill === '#000000' || fill === 'black') {
+        node.setAttribute('fill', 'currentColor');
+      }
+    }
+    var children = node.children || [];
+    for (var i = 0; i < children.length; i++) adaptGhostInk(children[i]);
+  }
+
   function createPaletteGhost(card, payload, element) {
     var content = null;
     if (payload.kind === 'new' && element && element.type !== 'space') {
       content = Render.renderElementStandalone(element, 42, App.measure, 160).node;
+      adaptGhostInk(content);
     } else {
       var preview = card.querySelector('.card-icon svg, .preset-thumb svg');
       if (preview) content = preview.cloneNode(true);
@@ -1558,6 +1599,7 @@
     rowIndexAt: rowIndexAt,
     gapIndexAt: gapIndexAt,
     positionElementToolbar: positionElementToolbar,
+    isFreeMovementEnabled: freeMovementEnabled,
     MIME_NEW: MIME_NEW,
     MIME_PRESET: MIME_PRESET,
   };

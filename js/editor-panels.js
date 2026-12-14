@@ -26,6 +26,12 @@
   }
 
   global.EditorPanels = {
-    expand(identifier) { openPanels.get(identifier)?.(); },
+    expand(identifier) {
+      if (global.MobileLite?.isActive?.()) {
+        global.MobileLite.openPanel?.(identifier);
+        return;
+      }
+      openPanels.get(identifier)?.();
+    },
   };
 })(window);

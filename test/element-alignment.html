@@ -441,6 +441,45 @@
       assert(left.disabled && right.disabled, '重新启用自由移动后按钮仍可用');
     });
 
+    await test('关闭自由移动后，固定宽度模式恢复元素居左、居中、居右设置，重新开启后隐藏', () => {
+      const arrow = state.createElement('arrow', { direction: 'right' });
+      const text = state.createElement('bilingual-text', { textZh: '出站', textEn: 'Exit' });
+      let sign = state.updateSignSettings(state.createSign(), { widthMode: 'fixed', width: 900, rowHeight: 160 });
+      sign = state.addElement(state.addElement(sign, sign.rows[0].id, arrow), sign.rows[0].id, text);
+      application.update(() => sign);
+      application.select(arrow.id);
+
+      const toolbarGroup = query('#element-toolbar [data-element-align]');
+      const panelGroup = query('#right-panel-body [data-align="elementAlign"]');
+      assert(toolbarGroup && panelGroup, '应渲染元素对齐控件');
+      assert(toolbarGroup.hidden && panelGroup.closest('.field').hidden, '自由移动开启时应隐藏元素对齐控件');
+
+      positionMode.click();
+      assert(!toolbarGroup.hidden && !panelGroup.closest('.field').hidden, '关闭自由移动后应显示元素对齐控件');
+
+      // 点浮动工具栏的「贴右」
+      toolbarGroup.querySelector('[data-value="right"]').click();
+      assert(state.findElement(application.state, arrow.id).element.props.elementAlign === 'right', '点击贴右应写入 elementAlign=right');
+      near(boxFor(arrow.id).x + boxFor(arrow.id).width, 900, '贴右元素右缘应贴齐标识牌右边');
+
+      // 点属性面板的「居中」
+      panelGroup.querySelector('[data-value="center"]').click();
+      assert(state.findElement(application.state, arrow.id).element.props.elementAlign === 'center', '点击居中应写入 elementAlign=center');
+      near(boxFor(arrow.id).x + boxFor(arrow.id).width / 2, 450, '居中元素应水平居中');
+
+      // 多选批量设为贴左
+      application.selectMany([arrow.id, text.id], arrow.id);
+      const batchGroup = query('#right-panel-body [data-align="elementAlign"]');
+      assert(batchGroup && !batchGroup.closest('.field').hidden, '关闭自由移动后多选也应显示批量元素对齐');
+      batchGroup.querySelector('[data-value="left"]').click();
+      assert(state.findElement(application.state, arrow.id).element.props.elementAlign === 'left' &&
+        state.findElement(application.state, text.id).element.props.elementAlign === 'left', '多选应批量设为贴左');
+
+      // 重新开启自由移动后隐藏
+      positionMode.click();
+      assert(query('#element-toolbar [data-element-align]').hidden, '重新开启自由移动后应隐藏浮动栏元素对齐');
+    });
+
     const platform = await open('../platform.html');
     const platformApplication = platform.App;
     const platformState = platform.PlatformState;

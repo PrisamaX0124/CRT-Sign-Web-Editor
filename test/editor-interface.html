@@ -481,6 +481,109 @@
         preferences.save(saved);
       }
     });
+
+    await test('深色模式下元素库、方向与服务图标选择器视觉统一且保留彩色语义', async function () {
+      const guidance = opened[0];
+      const preferences = guidance.EditorPreferences;
+      const saved = preferences.read();
+      const sample = document.createElement('canvas');
+      sample.width = sample.height = 1;
+      const brush = sample.getContext('2d', { willReadFrequently: true });
+      function rgb(color) {
+        brush.clearRect(0, 0, 1, 1);
+        brush.fillStyle = color;
+        brush.fillRect(0, 0, 1, 1);
+        return [...brush.getImageData(0, 0, 1, 1).data];
+      }
+      function isDark(color) {
+        const [r, g, b, a] = rgb(color);
+        return a > 180 && r < 90 && g < 90 && b < 90;
+      }
+      function isLight(color) {
+        const [r, g, b, a] = rgb(color);
+        return a > 180 && r > 180 && g > 180 && b > 180;
+      }
+      const previousState = guidance.App.state;
+      try {
+        preferences.save({ ...saved, theme: 'dark', motion: 'reduced' });
+
+        // 1. 元素库所有非方向卡片在深色模式下应使用深色缩略图底面 + 浅色单色墨迹，同时保留线路色条原色
+        const numberLineCard = find(guidance, '#palette .palette-card[aria-label="添加数字线路"]');
+        const bilingualCard = find(guidance, '#palette .palette-card[aria-label="添加双语文本"]');
+        const iconCard = find(guidance, '#palette .palette-card[aria-label="添加图标"]');
+        const directionCard = find(guidance, '#palette .direction-grid .direction-card');
+        assert(numberLineCard && bilingualCard && iconCard && directionCard, '应找到元素库各分类卡片');
+        await waitFor(() => isLight(guidance.getComputedStyle(numberLineCard).color), '深色模式下元素库卡片文字未切换为浅色');
+        for (const card of [numberLineCard, bilingualCard, iconCard]) {
+          const iconBox = card.querySelector('.card-icon');
+          assert(isDark(guidance.getComputedStyle(iconBox).backgroundColor),
+            card.getAttribute('aria-label') + '在深色模式下不应显示刺眼浅色底块');
+        }
+        const numberLineText = numberLineCard.querySelector('.card-icon svg text');
+        const numberLineStripe = numberLineCard.querySelector('.card-icon svg rect[fill="#E4002B" i], .card-icon svg rect[fill="#e4002b" i]');
+        assert(numberLineText && isLight(guidance.getComputedStyle(numberLineText).fill),
+          '深色模式下元素库文字示例应为浅色墨迹（实际 fill=' + guidance.getComputedStyle(numberLineText)?.fill + ', cardColor=' + guidance.getComputedStyle(numberLineCard)?.color + ', attr=' + numberLineText?.getAttribute('fill') + '）');
+        assert(numberLineStripe, '深色模式下数字线路示例应保留红色色条');
+        const stripeRgb = rgb(guidance.getComputedStyle(numberLineStripe).fill);
+        assert(stripeRgb[0] > 180 && stripeRgb[1] < 80 && stripeRgb[2] < 80, '数字线路色条不应被滤镜反色');
+        const dirSvg = directionCard.querySelector('.card-icon svg');
+        const dirPath = dirSvg.querySelector('path');
+        assert(guidance.getComputedStyle(dirSvg).filter === 'none' && isLight(guidance.getComputedStyle(dirPath).fill),
+          '深色模式下方向卡片应统一使用 currentColor 浅色箭头而非反色滤镜');
+
+        // 2. 属性面板方向图标与服务图标网格应统一深色底面 + 浅色图标，选中态高对比清晰可见，禁止通行保留红色
+        const arrowEl = guidance.SignState.createElement('icon', { icon: 'arrow_up' });
+        const serviceEl = guidance.SignState.createElement('icon', { icon: 'elevator' });
+        guidance.App.update(st => {
+          let next = guidance.SignState.addElement(st, st.rows[0].id, arrowEl);
+          return guidance.SignState.addElement(next, next.rows[0].id, serviceEl);
+        });
+        for (const target of [
+          { id: arrowEl.id, label: '方向图标选择器' },
+          { id: serviceEl.id, label: '服务图标选择器' },
+        ]) {
+          guidance.App.select(target.id);
+          const unselected = find(guidance, '#right-panel-body .icon-pick:not(.active)');
+          const selected = find(guidance, '#right-panel-body .icon-pick.active');
+          assert(unselected && selected, target.label + '应同时存在未选中与选中项');
+          const unselectedThumbBg = guidance.getComputedStyle(unselected.querySelector('.icon-thumb')).backgroundColor;
+          assert(rgb(unselectedThumbBg)[3] === 0 || isDark(unselectedThumbBg),
+            target.label + '的缩略图容器在深色模式下不应使用浅色底块');
+          assert(isDark(guidance.getComputedStyle(unselected).backgroundColor),
+            target.label + '未选中按钮应为深色底面');
+          const unselectedPath = unselected.querySelector('svg path');
+          assert(isLight(guidance.getComputedStyle(unselectedPath).fill),
+            target.label + '未选中图标在深色模式下应为浅色墨迹');
+          assert(isLight(guidance.getComputedStyle(selected).backgroundColor) &&
+            isDark(guidance.getComputedStyle(selected.querySelector('svg path')).fill),
+            target.label + '选中项应有清晰的反色高亮');
+          if (target.id === serviceEl.id) {
+            const noEntry = find(guidance, '#right-panel-body .icon-pick[title="禁止通行"] svg path');
+            const [r, g, b] = rgb(guidance.getComputedStyle(noEntry).fill);
+            assert(r > 180 && g < 100 && b < 100, '深色模式下禁止通行图标应保留醒目红色');
+          }
+        }
+
+        // 3. 切回浅色模式后，元素库与图标选择器恢复浅色底面 + 深色墨迹
+        preferences.save({ ...saved, theme: 'light', motion: 'reduced' });
+        await waitFor(() => isDark(guidance.getComputedStyle(bilingualCard).color), '浅色模式下元素库卡片文字未恢复为深色');
+        const lightCardBox = bilingualCard.querySelector('.card-icon');
+        assert(isLight(guidance.getComputedStyle(lightCardBox).backgroundColor), '浅色模式下元素库预览底面应为浅色');
+        assert(isDark(guidance.getComputedStyle(bilingualCard.querySelector('.card-icon svg text')).fill), '浅色模式下元素库文字墨迹应为深色');
+        const lightUnselected = find(guidance, '#right-panel-body .icon-pick:not(.active)');
+        const lightSelected = find(guidance, '#right-panel-body .icon-pick.active');
+        assert(isLight(guidance.getComputedStyle(lightUnselected).backgroundColor) &&
+          isDark(guidance.getComputedStyle(lightUnselected.querySelector('svg path')).fill),
+          '浅色模式下未选中图标按钮应为浅底深色图标');
+        assert(isDark(guidance.getComputedStyle(lightSelected).backgroundColor) &&
+          isLight(guidance.getComputedStyle(lightSelected.querySelector('svg path')).fill),
+          '浅色模式下选中图标按钮应为深底浅色图标');
+      } finally {
+        guidance.App.select(null);
+        guidance.App.update(() => previousState);
+        preferences.save(saved);
+      }
+    });
   } finally {
     opened.forEach(tab => tab.close());
     originalStorage.forEach(([key, value]) => value === null ? localStorage.removeItem(key) : localStorage.setItem(key, value));

@@ -188,8 +188,8 @@
         });
       }
 
-      await test(layout.name + '：窄窗口继续使用桌面三栏，横向滚动可到达右栏', async function () {
-        for (const width of [768, 390, 320]) {
+      await test(layout.name + '：桌面窄窗口继续使用桌面三栏，横向滚动可到达右栏', async function () {
+        for (const width of [960, 769]) {
           frame.style.width = width + 'px';
           await repaint(window);
           window.scrollTo(0, 0);
@@ -498,7 +498,7 @@
           position.querySelector('svg[aria-hidden="true"]')?.getBoundingClientRect().width > 0 && position.getAttribute('aria-label'),
           '拖动和锁定应由一个带可读名称的图标按钮切换');
         try {
-          for (const width of [1280, 1100, 375]) {
+          for (const width of [1280, 1100, 769]) {
             frame.style.width = width + 'px';
             await repaint(window);
             const bounds = footer.getBoundingClientRect();

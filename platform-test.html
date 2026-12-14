@@ -104,14 +104,18 @@
       for(var j=0;j<50;j++)key('z',{ctrlKey:true});assert(A.state.lineName==='历史4'&&$('undo').disabled,'仅保留最近50步');
       key('z',{ctrlKey:true,shiftKey:true});assert(A.state.lineName==='历史5');restore();
     });
-    await test('窗口变窄时，版式选择器和剪贴板仍在桌面中栏内', async function () {
+    await test('桌面窄窗口时，版式选择器和剪贴板仍在桌面中栏内', async function () {
       function centered(){var nav=d.querySelector('.mode-tabs').getBoundingClientRect(),header=d.querySelector('.editor-header').getBoundingClientRect();assert(Math.abs(nav.left+nav.right-header.left-header.right)<=1,'版式选择器没有在页眉居中');}
-      centered();var oldWidth=frame.style.width;frame.style.width='390px';w.dispatchEvent(new w.Event('resize'));await new Promise(function(resolve){w.requestAnimationFrame(function(){w.requestAnimationFrame(resolve);});});
-      centered();
-      var toolbar = $('platform-edit-actions').getBoundingClientRect();
-      var preview = d.querySelector('.platform-preview').getBoundingClientRect();
-      assert(d.documentElement.scrollWidth >= 1100 && toolbar.left >= preview.left && toolbar.right <= preview.right);
-      frame.style.width=oldWidth;w.dispatchEvent(new w.Event('resize'));restore();
+      centered();var oldWidth=frame.style.width;
+      try {
+        frame.style.width='769px';w.dispatchEvent(new w.Event('resize'));await new Promise(function(resolve){w.requestAnimationFrame(function(){w.requestAnimationFrame(resolve);});});
+        centered();
+        var toolbar = $('platform-edit-actions').getBoundingClientRect();
+        var preview = d.querySelector('.platform-preview').getBoundingClientRect();
+        assert(d.documentElement.scrollWidth >= 1100 && toolbar.left >= preview.left && toolbar.right <= preview.right);
+      } finally {
+        frame.style.width=oldWidth;w.dispatchEvent(new w.Event('resize'));restore();
+      }
     });
     function inkBox(n){
       var b=n.bounds,m=n.matrix;if(!m)return b;
@@ -624,13 +628,13 @@
       await A.projects.open(previousProjectId);
       assert(S.serialize(A.state) === initial, '导入覆盖了原项目');
     });
-    await test('窄窗口仍可纵向拖动和滚动站点，横向滚动后可使用导出按钮', async function () {
+    await test('桌面窄窗口仍可纵向拖动和滚动站点，横向滚动后可使用导出按钮', async function () {
       restore();
       var oldWidth = frame.style.width, oldHeight = frame.style.height;
-      frame.style.width = '390px';
+      frame.style.width = '769px';
       frame.style.height = '420px';
       try {
-        await waitFor(function () { return w.innerWidth === 390 && w.innerHeight === 420; });
+        await waitFor(function () { return w.innerWidth === 769 && w.innerHeight === 420; });
         w.scrollTo(0, 0);
         var list = $('station-list');
         var first = A.state.stations[0].id;
@@ -657,7 +661,7 @@
         $('export-png').scrollIntoView({ block: 'center', inline: 'nearest' });
         await new Promise(function (resolve) { w.requestAnimationFrame(resolve); });
         var button = $('export-png').getBoundingClientRect();
-        assert(w.scrollX > 0 && button.left >= 0 && button.right <= 391 && button.bottom <= w.innerHeight,
+        assert(w.scrollX > 0 && button.left >= 0 && button.right <= w.innerWidth + 1 && button.bottom <= w.innerHeight,
           '应能滚动到导出按钮，当前边界为 ' + JSON.stringify(button.toJSON()));
       } finally {
         frame.style.width = oldWidth;
@@ -913,12 +917,12 @@
       d.querySelector('[data-library="stations"]').click();
       restore();
     });
-    await test('窄窗口可从右栏选择底纹，切换版式后保留设置和上传入口', function () {
+    await test('桌面窄窗口可从右栏选择底纹，切换版式后保留设置和上传入口', function () {
       restore(); A.deselect();
       d.querySelector('[data-property-tab-button="appearance"]').click();
       var oldWidth = frame.style.width;
       try {
-        frame.style.width = '390px';
+        frame.style.width = '769px';
         w.dispatchEvent(new w.Event('resize'));
         $('line-pattern-enabled').click();
         input('line-pattern-source', 'line-0', 'change');
@@ -926,7 +930,7 @@
         assert(A.state.linePattern.source === 'line-0');
         $('line-pattern-import').scrollIntoView({ block: 'nearest', inline: 'nearest' });
         var button = $('line-pattern-import').getBoundingClientRect();
-        assert(w.scrollX > 0 && button.width > 0 && button.right <= 391);
+        assert(w.scrollX > 0 && button.width > 0 && button.right <= w.innerWidth + 1);
         assert($('platform-svg').querySelector('pattern path'));
       } finally {
         frame.style.width = oldWidth;

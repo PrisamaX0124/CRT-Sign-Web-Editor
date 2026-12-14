@@ -569,14 +569,14 @@
       var g = $('#sign-svg g.element');
       var r0 = g.getBoundingClientRect();
       mouse('click', g.querySelector('.hitbox'), r0.left + 10, r0.top + 10);
-      ok('S21 固定宽度的属性栏和浮动栏已移除旧的元素对齐控件', !$('#right-panel-body [data-align="elementAlign"]') && !$('#element-toolbar [data-align="elementAlign"]'));
+      ok('S21 固定宽度非自由模式下属性栏和浮动栏显示元素对齐控件', !$('#right-panel-body [data-align="elementAlign"]').closest('.field').hidden && !$('#element-toolbar [data-element-align]').hidden);
       w.App.select(null);
-      // 动态宽度：不显示元素对齐控件，布局整体左起
+      // 动态宽度：隐藏元素对齐控件，布局整体左起
       w.App.update(function (st2) { return S.updateSignSettings(st2, { widthMode: 'dynamic' }); });
       var g2 = $('#sign-svg g.element');
       var r1 = g2.getBoundingClientRect();
       mouse('click', g2.querySelector('.hitbox'), r1.left + 10, r1.top + 10);
-      ok('S21 动态宽度不显示元素对齐', !$('#right-panel-body [data-align="elementAlign"]'));
+      ok('S21 动态宽度不显示元素对齐', $('#right-panel-body [data-align="elementAlign"]').closest('.field').hidden && $('#element-toolbar [data-element-align]').hidden);
       ok('S21 动态宽度布局左起', w.App.layout.rows[0].elements[1].x === 20);
       w.App.select(null);
       // 还原固定模式供后续场景使用
@@ -1295,7 +1295,7 @@
       editor.App.update(state.addRow);
       $('#left-collapse').click();
       try {
-        await resizeEditor(375);
+        await resizeEditor(769);
         ok('S38 窗口变窄后，已收起的左栏仍处于收起状态', $('#left-panel').classList.contains('collapsed') && !$('#left-expander').hidden);
         $('#left-expander').click();
         ok('S38 左栏展开后保留原来的分类、元素卡片和拖放', $('.palette-card') === card && $$('.palette-category').length === 3 && card.draggable);
@@ -1315,7 +1315,7 @@
       var state = editor.SignState;
       var saved = editor.App.state;
       try {
-        await resizeEditor(375);
+        await resizeEditor(769);
         var element = state.createElement('bilingual-text');
         editor.App.update(function () {
           var sign = state.createSign();
@@ -1547,7 +1547,7 @@
       w.App.select(a.id);
       var bar = $('#element-toolbar');
       ok('S47 选中即显示7个快捷操作及2个自定义边距入口', !!bar && !bar.hidden &&
-        $$('#element-toolbar button').filter(function (button) { return button.getClientRects().length; }).length === 9);
+        $$('#element-toolbar button').filter(function (button) { return button.getClientRects().length; }).length === 12);
       if (!bar) return;
       var stable = bar;
       bar.querySelector('[data-action="move-right"]').click();
@@ -1560,7 +1560,7 @@
       var p = S.findElement(w.App.state, a.id).element.props;
       ok('S47 左右内边距独立增减并钉住自动值', Math.abs(p.padding.left - p0.left - 0.05) < 1e-9 && Math.abs(p.padding.right - p0.right + 0.05) < 1e-9 && !p.paddingAuto);
       ok('S47 浮动栏没有进入导出SVG', w.SignExporters.buildExportSVGString(w.App.state, w.App.measure, {}).indexOf('element-toolbar') === -1);
-      await resizeEditor(320);
+      await resizeEditor(769);
       var toolbarBounds = bar.getBoundingClientRect();
       var canvasBounds = $('#canvas-scroll').getBoundingClientRect();
       ok('S47 窄窗口的桌面画布仍容纳全部浮动工具栏按钮', toolbarBounds.left >= canvasBounds.left &&
@@ -1590,7 +1590,7 @@
       ok('S48 四个边距操作使用独立SVG图标及明确名称', paddingButtons.length === 4 && paddingButtons.every(function (b) {
         return !!b.querySelector('svg') && !b.textContent.trim() && !!b.getAttribute('aria-label');
       }));
-      ok('S48 浮动栏按移动、左右边距和管理操作分组', bar.querySelectorAll('.toolbar-group:not([hidden])').length === 4);
+      ok('S48 浮动栏按移动、左右边距、管理操作和元素对齐分组', bar.querySelectorAll('.toolbar-group:not([hidden])').length === 5);
       var textSelect = bar.querySelector('[data-align="align"] select');
       ok('S48 浮动栏的文字对齐保留三个选项', !!textSelect && textSelect.options.length === 3);
       if (!textSelect) return;
@@ -1640,8 +1640,8 @@
         return S.addElement(st, st.rows[0].id, b);
       });
       w.App.select(a.id);
-      ok('S49 浮动栏通过页面空白取消选择，包含7个操作与2个自定义边距入口', !$('#element-toolbar [data-action="deselect"]') &&
-        $$('#element-toolbar button').filter(function (button) { return button.getClientRects().length; }).length === 9);
+      ok('S49 浮动栏通过页面空白取消选择，包含7个操作、2个自定义边距入口与3个元素对齐按钮', !$('#element-toolbar [data-action="deselect"]') &&
+        $$('#element-toolbar button').filter(function (button) { return button.getClientRects().length; }).length === 12);
       ['#canvas-scroll', '#canvas-area', '#left-panel .panel-body', '#right-panel-body'].forEach(function (selector) {
         w.App.select(a.id);
         $(selector).click();
@@ -1746,7 +1746,7 @@
       ok('S51 空白占位禁用边距输入与入口', input.disabled && bar.querySelector('[data-padding="left"] .padding-trigger').disabled);
       w.App.select(el.id);
       ok('S51 切回元素同步最新值', !input.disabled && input.value === '8');
-      await resizeEditor(375);
+      await resizeEditor(769);
       bar.querySelector('[data-padding="right"] .padding-trigger').click();
       var right = bar.querySelector('[data-padding="right"] input');
       var r = right.getBoundingClientRect(), area = $('#canvas-scroll').getBoundingClientRect();
@@ -2019,7 +2019,7 @@
       click(4, { metaKey: true }); ok('S57 Cmd单击同样支持加选', count() === 5);
       click(0); ok('S57 普通单击恢复单选', count() === 1);
       ok('S57 Ctrl+A全选整牌所有行', key('a') && count() === 5);
-      ok('S57 批量属性和浮动栏已移除旧的元素对齐控件', !$('#right-panel-body [data-align="elementAlign"]') && !$('#element-toolbar [data-align="elementAlign"]'));
+      ok('S57 关闭自由移动时批量属性和浮动栏提供元素对齐控件', !!$('#right-panel-body [data-align="elementAlign"]') && !$('#element-toolbar [data-element-align]').hidden);
       var content = $('#element-toolbar [data-align="contentAlign"] select');
       content.value = 'right'; content.dispatchEvent(new w.Event('change', { bubbles: true }));
       ok('S57 混合类型批量内容对齐只作用于线路和出口', [2, 4].every(function (i) {

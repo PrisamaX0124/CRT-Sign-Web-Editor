@@ -25,6 +25,12 @@
       Math.min(minimumScale, scale), Math.max(maximumScale, scale));
   }
 
+  function scaleFromPinch(startScale, startDistance, currentDistance) {
+    if (!(startDistance > 0 && currentDistance > 0)) return startScale;
+    const next = startScale * (currentDistance / startDistance);
+    return clamp(next, Math.min(minimumScale, startScale), Math.max(maximumScale, startScale));
+  }
+
   function interpolate(from, to, progress) { return from + (to - from) * progress; }
 
   function positionForAnchor(pointer, fraction, displaySize, availableSize) {
@@ -52,6 +58,7 @@
     let locked = false;
     let lockedScroll = null;
     let drag = null;
+    let pinch = null;
     let zoom = null;
     let suppressClick = false;
     let clickTimer;
@@ -100,6 +107,13 @@
       shackle.setAttribute('d', shackleOutline + (locked ? '5' : '1'));
       lock.title = locked ? '已锁定位置和比例。点击解锁' : '已解锁。拖动画布空白处，或按住滚轮拖动。点击锁定';
       viewport.dataset.positionLocked = String(locked);
+      viewport.dataset.zoomPercent = String(percent);
+      viewport.dataset.zoomFitting = String(showingFit);
+      if (typeof global.CustomEvent === 'function' && typeof viewport.dispatchEvent === 'function') {
+        viewport.dispatchEvent(new global.CustomEvent('preview-zoom-change', {
+          detail: { scale, percent, fitting: showingFit, locked },
+        }));
+      }
     }
 
     function viewportSpacing() {
@@ -395,12 +409,65 @@
       const nextScale = scaleFromWheel(pendingScale, event, viewport.clientHeight);
       if (nextScale !== pendingScale) chooseZoom(nextScale * 100, event);
     }, { passive: false });
+    function touchMetrics(touches) {
+      const a = touches[0], b = touches[1];
+      return {
+        distance: Math.hypot(b.clientX - a.clientX, b.clientY - a.clientY),
+        x: (a.clientX + b.clientX) / 2,
+        y: (a.clientY + b.clientY) / 2,
+      };
+    }
+
+    viewport.addEventListener('touchstart', event => {
+      if (locked || !width || !height || event.touches.length !== 2) return;
+      const metrics = touchMetrics(event.touches);
+      if (!(metrics.distance > 0)) return;
+      stopZoom();
+      stopDrag();
+      const anchor = anchorAt({ clientX: metrics.x, clientY: metrics.y });
+      pinch = {
+        startScale: scale,
+        startDistance: metrics.distance,
+        horizontalFraction: anchor.horizontalFraction,
+        verticalFraction: anchor.verticalFraction,
+      };
+      if (event.cancelable) event.preventDefault();
+    }, { passive: false });
+
+    viewport.addEventListener('touchmove', event => {
+      if (!pinch || locked || event.touches.length !== 2) return;
+      const metrics = touchMetrics(event.touches);
+      if (!(metrics.distance > 0)) return;
+      if (event.cancelable) event.preventDefault();
+      fitting = false;
+      const nextScale = scaleFromPinch(pinch.startScale, pinch.startDistance, metrics.distance);
+      apply(nextScale, {
+        x: metrics.x,
+        y: metrics.y,
+        horizontalFraction: pinch.horizontalFraction,
+        verticalFraction: pinch.verticalFraction,
+      });
+    }, { passive: false });
+
+    function stopPinch(event) {
+      if (!pinch) return;
+      if (event && event.touches && event.touches.length >= 2) return;
+      pinch = null;
+      suppressClick = true;
+      clearTimeout(clickTimer);
+      clickTimer = setTimeout(() => { suppressClick = false; }, 120);
+    }
+
+    viewport.addEventListener('touchend', stopPinch);
+    viewport.addEventListener('touchcancel', stopPinch);
+
     if (global.ResizeObserver) new global.ResizeObserver(() => refresh()).observe(viewport);
     else global.addEventListener('resize', () => refresh());
 
     function resetInteraction() {
       stopZoom();
       stopDrag();
+      pinch = null;
       clearTimeout(clickTimer);
       suppressClick = false;
     }
@@ -415,8 +482,12 @@
       updateControls();
     }
 
-    return { refresh, resetInteraction, resetForProject };
+    function fit() {
+      if (!locked && width && height) chooseZoom('fit');
+    }
+
+    return { refresh, resetInteraction, resetForProject, fit, getScale: () => scale };
   }
 
-  global.PreviewZoom = { create, fitScale, scaleFromWheel, positionForAnchor };
+  global.PreviewZoom = { create, fitScale, scaleFromWheel, scaleFromPinch, positionForAnchor };
 })(typeof window !== 'undefined' ? window : globalThis);

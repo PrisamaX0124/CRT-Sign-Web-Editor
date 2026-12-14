@@ -388,13 +388,35 @@
     ]);
   }
 
+  function arrangementIcon(mode, value) {
+    const svg = document.createElementNS(global.SignCore.SVG_NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 28 24');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.classList.add('transfer-arrangement-icon');
+    const bar = (y, opacity = 1) => `<rect x="4" y="${y}" width="20" height="3.2" rx="1.2" fill="currentColor" opacity="${opacity}"/>`;
+    const sub = y => `<rect x="7" y="${y}" width="14" height="1.8" rx="0.9" fill="currentColor" opacity=".45"/>`;
+    const layouts = {
+      'guidance:1': bar(7, 1) + sub(13.5),
+      'guidance:2': bar(4.5, 1) + bar(9.5, 0.72) + sub(15.5),
+      'separate:1': bar(7.5, 1) + sub(13.5),
+      'separate:1+1': bar(3, 1) + sub(8) + bar(13, 0.72) + sub(18),
+      'separate:1+2': bar(2.5, 1) + sub(7) + bar(11.5, 0.72) + bar(15.8, 0.52) + sub(20.2),
+      'separate:2+1': bar(2.5, 1) + bar(6.8, 0.72) + sub(11.2) + bar(15.5, 0.52) + sub(20.2),
+    };
+    svg.innerHTML = layouts[mode + ':' + value] || bar(9, 1);
+    return svg;
+  }
+
   function syncGroupList(mode, arrangement) {
     if (mode !== shownMode) {
       const names = mode === 'separate'
         ? { '1': '单线路', '1+1': '1 + 1', '1+2': '1 + 2', '2+1': '2 + 1' }
         : { '1': '一条线路', '2': '两条线路' };
       arrangementPicker.replaceChildren(...Object.entries(names).map(([value, name]) =>
-        createElement('button', { type: 'button', 'data-transfer-arrangement': value, text: name }),
+        createElement('button', { type: 'button', 'data-transfer-arrangement': value }, [
+          arrangementIcon(mode, value),
+          createElement('span', { text: name }),
+        ]),
       ));
     }
     if (mode !== shownMode || arrangement !== shownArrangement) {
@@ -485,6 +507,7 @@
     if (!selected) {
       global.EditorMotion.setToolbarVisible(toolbar, false);
       syncLineButtons();
+      global.MobileLite?.sync?.();
       return;
     }
 
@@ -518,6 +541,7 @@
     }
     syncLineButtons();
     positionToolbar();
+    global.MobileLite?.sync?.();
   }
 
   function syncLineButtons() {

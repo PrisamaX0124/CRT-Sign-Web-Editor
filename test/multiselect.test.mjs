@@ -119,7 +119,13 @@ test('多选对齐只改适用元素，一步撤销恢复完整多选，删除�
   A.undo(); assert.equal(JSON.stringify(A.state), before); assert.equal(A.selectedIds().length, 5);
   const restored = A.state;
   A.setAlignment('elementAlign', 'right');
-  assert.equal(A.state, restored);
+  assert.ok(els.every(el => S.findElement(A.state, el.id).element.props.elementAlign === 'right'));
+  A.undo(); assert.equal(JSON.stringify(A.state), JSON.stringify(restored));
+  A.update(st => S.updateSignSettings(st, { widthMode: 'dynamic' }));
+  const dynamicState = A.state;
+  A.setAlignment('elementAlign', 'right');
+  assert.equal(A.state, dynamicState);
+  A.undo();
   A.update(st => S.deleteElements(st, [els[0].id, els[1].id]));
   assert.equal(A.selectedIds().length, 3);
   A.deleteSelection(); assert.equal(A.selectedIds().length, 0); assert.equal(A.state.rows[0].elements.length, 0);

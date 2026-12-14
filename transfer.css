@@ -50,6 +50,10 @@
 .transfer-section .field:last-child { margin-bottom: 0; }
 #transfer-arrangements { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px; padding: 3px; border: 1px solid var(--border); border-radius: 8px; background: var(--tab-surface); }
 #transfer-arrangements button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
   min-height: 28px;
   border: 1px solid transparent;
   border-radius: 5.5px;
@@ -58,6 +62,11 @@
   font-size: 12px;
   font-weight: 500;
   white-space: nowrap;
+}
+.transfer-arrangement-icon {
+  width: 18px;
+  height: 16px;
+  flex: none;
 }
 #transfer-arrangements button:hover { background: color-mix(in srgb, var(--tab-selected) 60%, transparent); color: var(--text); }
 #transfer-arrangements button[aria-pressed="true"] { background: var(--tab-selected); border-color: var(--border-strong); color: var(--text); font-weight: 600; box-shadow: var(--tab-shadow); }
@@ -88,7 +97,7 @@
   border-radius: 6px;
   text-align: left;
 }
-.transfer-group-arrow:hover, .transfer-line-button:hover { background: var(--surface-soft); }
+.transfer-group-arrow:hover, .transfer-line-button:hover { background: var(--surface-hover); }
 .transfer-group-arrow[aria-pressed="true"], .transfer-line-button[aria-pressed="true"] {
   border-color: var(--selection);
   background: var(--selection-soft);
@@ -104,7 +113,8 @@
 .transfer-width-setting input { min-width: 0; width: 100%; }
 .transfer-width-setting span { color: var(--text-dim); font-size: 11px; white-space: nowrap; }
 #transfer-directions .direction-card { cursor: pointer; }
-#transfer-directions .direction-card[aria-pressed="true"] { border-color: var(--accent); background: var(--accent); color: var(--accent-text); }
+#transfer-directions .direction-card[aria-pressed="true"],
+#transfer-directions .direction-card[aria-pressed="true"]:hover { border-color: var(--accent); background: var(--accent); color: var(--accent-text); }
 #transfer-directions .card-icon { background: transparent; }
 
 #transfer-properties { --editor-panel-width: 304px; }

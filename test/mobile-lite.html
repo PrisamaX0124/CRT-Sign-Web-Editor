@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <title>手机 Lite 版适配测试</title>
+  <style>
+    body { font: 14px/1.6 system-ui, sans-serif; padding: 16px; color: #111; background: #fafafa; }
+    #summary { font-weight: 600; margin: 0 0 12px; }
+    .pass { color: #166534; }
+    .fail { color: #b91c1c; font-weight: 600; }
+    iframe { border: 1px solid #ccc; display: block; margin-top: 12px; background: #fff; }
+  </style>
+</head>
+<body>
+  <p id="summary">运行中…</p>
+  <ul id="results"></ul>
+  <script>
+  (async function () {
+    const results = document.getElementById('results');
+    const summary = document.getElementById('summary');
+    const frame = document.createElement('iframe');
+    frame.style.width = '390px';
+    frame.style.height = '844px';
+    document.body.append(frame);
+
+    const saved = Object.entries(localStorage).filter(([key]) => key.startsWith('public-'));
+    for (const [key] of saved) localStorage.removeItem(key);
+
+    function record(name, error) {
+      const item = document.createElement('li');
+      item.className = error ? 'fail' : 'pass';
+      item.textContent = (error ? '✖ ' : '✔ ') + name + (error ? '：' + error.message : '');
+      results.append(item);
+    }
+
+    async function runTest(name, fn) {
+      try {
+        await fn();
+        record(name);
+      } catch (error) {
+        record(name, error);
+      }
+    }
+
+    function assert(condition, message) {
+      if (!condition) throw new Error(message || '断言失败');
+    }
+
+    function waitFor(check, timeout = 12000) {
+      return new Promise((resolve, reject) => {
+        const deadline = Date.now() + timeout;
+        function tick() {
+          try {
+            const value = check();
+            if (value) { resolve(value); return; }
+          } catch (error) { reject(error); return; }
+          if (Date.now() > deadline) reject(new Error('等待超时'));
+          else setTimeout(tick, 30);
+        }
+        tick();
+      });
+    }
+
+    function repaint(win) {
+      return new Promise(resolve => win.requestAnimationFrame(() => win.requestAnimationFrame(resolve)));
+    }
+
+    function isVisible(win, element) {
+      if (!element) return false;
+      const style = win.getComputedStyle(element);
+      if (style.display === 'none' || style.visibility === 'hidden' || Number(style.opacity) === 0) return false;
+      const rect = element.getBoundingClientRect();
+      return rect.width > 0 && rect.height > 0;
+    }
+
+    async function loadEditor(path, width = 390, height = 844) {
+      frame.style.width = width + 'px';
+      frame.style.height = height + 'px';
+      await new Promise(resolve => {
+        frame.onload = resolve;
+        frame.src = '../' + path;
+      });
+      const win = frame.contentWindow;
+      const doc = win.document;
+      await waitFor(() => win.App && win.App.ready);
+      await win.App.ready;
+      await waitFor(() => doc.documentElement.dataset.layout === (width <= 768 ? 'mobile-lite' : 'desktop'));
+      await repaint(win);
+      return { win, doc };
+    }
+
+    const editors = [
+      {
+        id: 'guidance',
+        name: '导向标识',
+        path: 'index.html',
+        hiddenSelectors: [
+          '#guidance-export-svg',
+          '.image-upload-open',
+          '#guidance-export-project',
+          '#guidance-import-project',
+          '#guidance-position-mode',
+          '#guidance-alignment',
+          '#edit-actions',
+          '#element-toolbar',
+        ],
+      },
+      {
+        id: 'transfer',
+        name: '换乘标识',
+        path: 'index.html?editor=transfer',
+        hiddenSelectors: [
+          '#transfer-export-vector',
+          '.image-upload-open',
+          '#transfer-export-project',
+          '#transfer-import-project',
+          '#transfer-element-toolbar',
+        ],
+      },
+      {
+        id: 'platform',
+        name: '站台标识',
+        path: 'platform.html',
+        hiddenSelectors: [
+          '#export-svg',
+          '.image-upload-open',
+          '#open-batch-generation',
+          '#save-project',
+          '#import-project',
+          '#platform-edit-actions',
+          '#platform-element-toolbar',
+        ],
+      },
+    ];
+
+    try {
+      for (const spec of editors) {
+        await runTest(spec.name + '：手机竖屏启用 Lite 布局、零横向溢出、默认导出 2× PNG 且隐藏电脑高级功能', async () => {
+          localStorage.setItem('public-editor-tutorial-mobile-' + spec.id, 'seen');
+          const { win, doc } = await loadEditor(spec.path, 390, 844);
+          assert(doc.documentElement.dataset.layout === 'mobile-lite', '应标记 mobile-lite');
+          assert(doc.documentElement.scrollWidth <= win.innerWidth + 1, '页面不应出现横向溢出：' + doc.documentElement.scrollWidth);
+
+          const topbar = doc.querySelector('.ml-topbar');
+          const bar = doc.querySelector('.ml-bottom-bar');
+          const canvas = doc.querySelector('.editor-workspace:not([hidden]) .preview-zoom-viewport');
+          assert(isVisible(win, topbar) && isVisible(win, bar) && isVisible(win, canvas), '顶栏、画布与底栏均应可见');
+
+          const topRect = topbar.getBoundingClientRect();
+          const canvasRect = canvas.getBoundingClientRect();
+          const barRect = bar.getBoundingClientRect();
+          assert(topRect.top >= 0 && topRect.bottom <= canvasRect.top + 2, '顶栏不应遮挡画布');
+          assert(canvasRect.bottom <= barRect.top + 2 && barRect.bottom <= win.innerHeight + 2, '底栏应贴底且不压住画布');
+
+          for (const selector of spec.hiddenSelectors) {
+            const el = doc.querySelector(selector);
+            if (el) assert(!isVisible(win, el), 'Lite 版应隐藏电脑高级控件：' + selector);
+          }
+
+          // 打开轻量导出面板：默认 2×，无 SVG/图床/批量生成
+          const exportBtn = doc.querySelector('[data-ml-action="export"]');
+          assert(exportBtn, '顶栏应有导出按钮');
+          exportBtn.click();
+          const exportSheet = doc.querySelector('.ml-export-sheet');
+          await waitFor(() => isVisible(win, exportSheet), 3000);
+          assert(isVisible(win, exportSheet), '应弹出轻量 PNG 导出面板');
+          const activeScale = exportSheet.querySelector('[data-ml-scale][aria-pressed="true"]');
+          assert(activeScale && activeScale.dataset.mlScale === '2', '默认导出倍率应为 2×');
+          assert(!exportSheet.textContent.includes('SVG') && !exportSheet.textContent.includes('图床') && !exportSheet.textContent.includes('批量生成'),
+            '导出面板不应包含 SVG/图床/批量生成');
+          doc.querySelector('.ml-sheet-close')?.click();
+          await repaint(win);
+
+          // 打开设置：无本机字体导入；关闭瞬间页面排版不抖动、弹窗保持 fixed
+          doc.querySelector('[data-ml-action="more"]').click();
+          const moreSheet = doc.querySelector('.ml-more-sheet');
+          await waitFor(() => isVisible(win, moreSheet), 3000);
+          assert(moreSheet.querySelectorAll('.ml-more-group').length >= 2, '更多菜单应按功能分区');
+          assert(moreSheet.querySelectorAll('.ml-more-item svg, .ml-more-card svg').length >= 4, '更多菜单选项应配有图标');
+          doc.querySelector('[data-ml-more="settings"]').click();
+          await repaint(win);
+          const settingsDialog = doc.getElementById('editor-settings');
+          assert(settingsDialog && settingsDialog.open, '应打开设置弹窗');
+          assert(!isVisible(win, settingsDialog.querySelector('.settings-fonts-section')), 'Lite 版设置不应显示本机字体导入');
+          const beforeCloseCanvas = canvas.getBoundingClientRect();
+          settingsDialog.querySelector('.dialog-close').click();
+          await new Promise(resolve => win.requestAnimationFrame(resolve));
+          const midCloseCanvas = canvas.getBoundingClientRect();
+          assert(Math.abs(midCloseCanvas.top - beforeCloseCanvas.top) < 2 && Math.abs(midCloseCanvas.width - beforeCloseCanvas.width) < 2,
+            '关闭弹窗瞬间画布排版不应错乱跳动');
+          assert(win.getComputedStyle(settingsDialog).position === 'fixed', '关闭动画期间弹窗应保持 fixed 定位');
+          await repaint(win);
+
+          // 320px 超窄屏同样无横向溢出
+          frame.style.width = '320px';
+          await repaint(win);
+          assert(doc.documentElement.scrollWidth <= win.innerWidth + 1, '320px 下页面也不应横向溢出');
+        });
+      }
+
+      await runTest('导向标识 Lite：去重添加键与变形＋/×、去重底栏外观、色板正圆可滑动可点管理', async () => {
+        localStorage.setItem('public-editor-tutorial-mobile-guidance', 'seen');
+        const { win, doc } = await loadEditor('index.html', 390, 844);
+
+        // 底栏去重：不含重复的“添加”与“外观”
+        assert(!doc.querySelector('[data-ml-tab="add"]'), '导向底栏不应与轨道右侧重复放置添加按钮');
+        assert(!doc.querySelector('[data-ml-tab="appearance"]'), '底栏不应与属性抽屉重复放置外观入口');
+
+        // 画布下方应常驻积木轨道，点右侧 ＋ 展开添加抽屉并旋转为 ×，再点关闭
+        const track = doc.querySelector('.ml-track');
+        assert(isVisible(win, track), '导向标识手机端应显示常驻积木轨道');
+        const trackAdd = track.querySelector('[data-ml-track-add]');
+        assert(isVisible(win, trackAdd) && trackAdd.getAttribute('aria-expanded') === 'false', '积木轨道应包含折叠态添加按钮');
+        trackAdd.click();
+        await waitFor(() => isVisible(win, doc.getElementById('left-panel')), 3000);
+        assert(trackAdd.getAttribute('aria-expanded') === 'true', '展开添加抽屉后 ＋ 按钮应标记为展开（旋转为 ×）');
+        assert(!isVisible(win, doc.querySelector('#left-panel [data-ml-sheet-close]')),
+          '轨道 ＋ 已变为 × 时，添加抽屉标题栏不应重复显示第二个 ×');
+
+        const addSheetRect = doc.getElementById('left-panel').getBoundingClientRect();
+        const addCanvasRect = doc.getElementById('canvas-scroll').getBoundingClientRect();
+        assert(addSheetRect.top >= addCanvasRect.bottom - 2, '添加抽屉应位于画布下方，而不是盖在画布上方');
+        assert(!isVisible(win, doc.querySelector('#left-panel > .panel-header')), '抽屉内不应重复显示桌面 panel-header');
+
+        const beforeCount = win.App.state.rows.reduce((sum, r) => sum + r.elements.length, 0);
+        const iconCard = [...doc.querySelectorAll('#palette .palette-card')].find(btn => btn.textContent.includes('图标'));
+        assert(iconCard && isVisible(win, iconCard), '应能看到图标卡片');
+        iconCard.click();
+        await repaint(win);
+        const afterCount = win.App.state.rows.reduce((sum, r) => sum + r.elements.length, 0);
+        assert(afterCount === beforeCount + 1, '点击元素卡片应添加元素');
+
+        // 再次点击轨道右侧（此时为 ×）收起添加抽屉
+        trackAdd.click();
+        await repaint(win);
+        assert(trackAdd.getAttribute('aria-expanded') === 'false', '再次点击应收起添加抽屉并复原为 ＋');
+
+        // 积木轨道立刻列出新元素胶囊，点胶囊即可选中
+        const chip = doc.querySelector('.ml-track-chip');
+        assert(chip && isVisible(win, chip), '积木轨道应显示已添加元素的胶囊');
+        chip.click();
+        await repaint(win);
+        const selectedId = win.App.selection.elementId;
+        assert(selectedId, '点击轨道胶囊应选中对应元素');
+
+        // 底部上下文条应包含图标化「编辑」以及一键「贴左/居中/贴右」对齐按钮
+        const contextEdit = doc.querySelector('[data-ml-context="edit"]');
+        assert(isVisible(win, contextEdit), '选中元素后应显示上下文编辑按钮');
+        const alignRightBtn = doc.querySelector('[data-ml-align="right"]');
+        assert(isVisible(win, alignRightBtn), '导向 Lite 选中元素应直接提供贴右对齐按钮');
+        alignRightBtn.click();
+        await repaint(win);
+        assert(win.SignState.findElement(win.App.state, selectedId).element.props.elementAlign === 'right',
+          '点击贴右按钮应立即将元素设到右侧通道');
+
+        // 点「编辑」打开属性抽屉：充分利用纵向空间、图标网格缩为 6 列紧凑方块、色板正圆且管理按钮可点
+        contextEdit.click();
+        await waitFor(() => isVisible(win, doc.getElementById('right-panel')), 3000);
+        await new Promise(resolve => setTimeout(resolve, 380));
+        const rightSheetRect = doc.getElementById('right-panel').getBoundingClientRect();
+        const canvasRect = doc.getElementById('canvas-scroll').getBoundingClientRect();
+        assert(canvasRect.height >= 120, '展开属性抽屉时上方画布仍应保持可读预览高度');
+        assert(rightSheetRect.height >= 440, '导向标识属性抽屉应充分利用纵向空间：' + rightSheetRect.height);
+        assert(!isVisible(win, doc.querySelector('#right-panel .property-heading-row')), '属性抽屉不应重复显示桌面标题行');
+        const iconPicks = [...doc.querySelectorAll('#right-panel-body .icon-grid .icon-pick')];
+        assert(iconPicks.length >= 6 && Math.abs(iconPicks[0].getBoundingClientRect().top - iconPicks[5].getBoundingClientRect().top) < 2,
+          '手机端图标与箭头网格应排为 6 列紧凑方块');
+
+        const cpCurrent = doc.querySelector('#right-panel-body .cp-current');
+        const cpCurRect = cpCurrent.getBoundingClientRect();
+        assert(Math.abs(cpCurRect.width - cpCurRect.height) < 1, '色板预览圆点应为正圆而非椭圆：' + cpCurRect.width + 'x' + cpCurRect.height);
+        const cpOptions = doc.querySelector('#right-panel-body .cp-options');
+        assert(win.getComputedStyle(cpOptions).pointerEvents !== 'none', '手机端展开色板区不能被 pointer-events: none 锁死');
+        const swatch = doc.querySelector('#right-panel-body .cp-swatch');
+        assert(isVisible(win, swatch), '手机端色板应默认直出可点色块');
+        const manageBtn = doc.querySelector('#right-panel-body .cp-manage');
+        assert(isVisible(win, manageBtn) && win.getComputedStyle(manageBtn).pointerEvents !== 'none', '管理按钮应可点击');
+        manageBtn.click();
+        await repaint(win);
+        const pmDialog = doc.querySelector('dialog.pm-dialog[open]');
+        assert(pmDialog, '色板管理器弹窗应打开');
+        assert(pmDialog.getBoundingClientRect().width <= win.innerWidth + 1, '色板管理器不应超出手机屏宽');
+        pmDialog.querySelector('.dialog-close')?.click();
+        await new Promise(resolve => win.requestAnimationFrame(resolve));
+        assert(win.getComputedStyle(pmDialog).position === 'fixed', '关闭色板管理器动画期间不应脱离 fixed 导致排版错乱');
+        await repaint(win);
+
+        // 项目弹窗隐藏 JSON 导入与备份工具
+        doc.querySelector('[data-ml-tab="projects"]')?.click() || (doc.querySelector('[data-ml-context="done"]')?.click(), doc.querySelector('[data-ml-tab="projects"]').click());
+        await repaint(win);
+        const projDialog = doc.getElementById('guidance-project-dialog');
+        assert(projDialog && projDialog.open, '我的项目弹窗应打开');
+        assert(!isVisible(win, doc.getElementById('guidance-project-import')), '项目弹窗应隐藏 JSON 导入按钮');
+        assert(!isVisible(win, doc.getElementById('guidance-project-tools')), '项目弹窗应隐藏 JSON 备份工具');
+        projDialog.querySelector('.dialog-close').click();
+      });
+
+      await runTest('站台标识 Lite：版式切换、常显设为本站、编号站名双列紧凑排版与批量编辑站点', async () => {
+        localStorage.setItem('public-editor-tutorial-mobile-platform', 'seen');
+        const { win, doc } = await loadEditor('platform.html', 390, 844);
+
+        // 顶部紧凑版式切换
+        const verticalBtn = doc.querySelector('.mode-tabs [data-mode="vertical"]');
+        assert(isVisible(win, verticalBtn), '版式切换条应可见');
+        verticalBtn.click();
+        await repaint(win);
+        assert(win.App.state.mode === 'vertical', '应能切换到纵向线路图');
+
+        // 底部“站点”抽屉：先添加一个新站，核对编号与中文站名同排紧凑显示
+        doc.querySelector('[data-ml-tab="stations"]').click();
+        await repaint(win);
+        doc.getElementById('add-station').click();
+        await repaint(win);
+        const codeRect = doc.getElementById('station-code').getBoundingClientRect();
+        const zhRect = doc.getElementById('station-zh').getBoundingClientRect();
+        assert(Math.abs(codeRect.top - zhRect.top) < 6 && zhRect.left > codeRect.right - 2,
+          '手机端站台编辑应将站点编号与中文站名并排紧凑排布');
+
+        // 返回站点抽屉：核对设为本站按钮无需 hover 即常显，且保留“批量编辑”
+        doc.querySelector('[data-ml-context="done"]')?.click();
+        await repaint(win);
+        doc.querySelector('[data-ml-tab="stations"]').click();
+        await repaint(win);
+        const locateBtn = doc.querySelector('#station-list .station-item .station-current:not(:disabled)');
+        assert(isVisible(win, locateBtn), '手机端站点列表应常显「设为本站」按钮');
+
+        const batchEditBtn = doc.getElementById('batch-stations');
+        assert(isVisible(win, batchEditBtn), 'Lite 版应保留批量编辑站点入口');
+        batchEditBtn.click();
+        await repaint(win);
+        const batchDialog = doc.getElementById('batch-dialog');
+        assert(batchDialog && batchDialog.open, '批量编辑站点弹窗应正常打开');
+        assert(batchDialog.getBoundingClientRect().width <= win.innerWidth + 1, '批量编辑弹窗不应超出手机屏宽');
+        batchDialog.querySelector('.dialog-close').click();
+      });
+
+      await runTest('换乘标识 Lite：版式 A/B 切换、可视化分组图标与一步直点色带', async () => {
+        localStorage.setItem('public-editor-tutorial-mobile-transfer', 'seen');
+        const { win, doc } = await loadEditor('index.html?editor=transfer', 390, 844);
+
+        const modeB = doc.querySelector('#transfer-modes [data-transfer-mode="separate"]');
+        assert(isVisible(win, modeB), '换乘版式切换条应可见');
+        assert(!doc.querySelector('[data-ml-tab="presets"]'), '换乘底栏不应与元素抽屉重复放置预设入口');
+        assert(isVisible(win, doc.querySelector('[data-ml-tab="palettes"]')), '换乘底栏应提供色板入口');
+        modeB.click();
+        await repaint(win);
+        assert(win.App.state.mode === 'separate', '应能切换到版式 B');
+
+        doc.querySelector('[data-ml-tab="elements"]').click();
+        await waitFor(() => isVisible(win, doc.getElementById('transfer-content')), 3000);
+        const arrangementIcons = doc.querySelectorAll('#transfer-arrangements button svg');
+        assert(arrangementIcons.length >= 4, '换乘版式 B 分组按钮应带有可视化排版图标');
+
+        const lineBtn = doc.querySelector('#transfer-groups [data-select-line]');
+        assert(isVisible(win, lineBtn), '换乘线路列表项应可见');
+        lineBtn.click();
+        await repaint(win);
+        const ctxEdit = doc.querySelector('[data-ml-context="edit"]');
+        assert(isVisible(win, ctxEdit), '选中换乘元素后底部应切到上下文条');
+        ctxEdit.click();
+        await repaint(win);
+        assert(isVisible(win, doc.querySelector('#transfer-line-color-picker .cp-swatch')), '换乘线路颜色应默认直出可点色块');
+      });
+
+      await runTest('手机首次引导：采用分步展示卡片流，支持翻页、跳过与记忆', async () => {
+        localStorage.removeItem('public-editor-tutorial-mobile-guidance');
+        const { win, doc } = await loadEditor('index.html', 390, 844);
+        assert(win.MobileLite.maybeOpenTutorial() === true, '首次进入手机 Lite 模式应弹出分步展示');
+        await repaint(win);
+        const dialog = doc.getElementById('mobile-tutorial-dialog');
+        assert(dialog && dialog.open, '手机分步引导卡片应处于打开状态');
+        assert(dialog.getBoundingClientRect().width <= win.innerWidth, '手机分步引导卡片不应超出屏幕');
+        assert(doc.querySelector('.tutorial-spotlight:not([hidden])') === null, '手机端不应显示桌面聚光灯遮罩');
+
+        const nextBtn = dialog.querySelector('[data-ml-tutorial-next]');
+        const prevBtn = dialog.querySelector('[data-ml-tutorial-prev]');
+        assert(prevBtn.hidden, '第 1 步应隐藏上一步按钮');
+        nextBtn.click();
+        await repaint(win);
+        assert(!prevBtn.hidden, '第 2 步应显示上一步按钮');
+        nextBtn.click();
+        nextBtn.click();
+        await repaint(win);
+        assert(nextBtn.textContent.includes('开始'), '最后一步主按钮应为开始使用');
+        nextBtn.click();
+        await repaint(win);
+        assert(!dialog.open, '点击开始使用应关闭分步引导');
+        assert(localStorage.getItem('public-editor-tutorial-mobile-guidance') === 'seen', '应记录手机教程已读');
+        assert(win.MobileLite.maybeOpenTutorial() === false, '已读后不应重复自动弹出');
+
+        // 通过更多菜单随时重看分步引导
+        doc.querySelector('[data-ml-action="more"]').click();
+        await repaint(win);
+        doc.querySelector('[data-ml-more="tutorial"]').click();
+        await repaint(win);
+        assert(dialog.open, '通过更多菜单应能重看分步引导');
+        dialog.querySelector('[data-ml-tutorial-skip]').click();
+        await repaint(win);
+        assert(!dialog.open, '点击跳过应关闭分步引导');
+      });
+
+      await runTest('宽窄屏切换往返（390px ↔ 1280px）能完整恢复桌面三栏与全部高级入口', async () => {
+        localStorage.setItem('public-editor-tutorial-mobile-platform', 'seen');
+        const { win, doc } = await loadEditor('platform.html', 390, 844);
+        assert(doc.documentElement.dataset.layout === 'mobile-lite');
+
+        frame.style.width = '1280px';
+        frame.style.height = '900px';
+        await waitFor(() => doc.documentElement.dataset.layout === 'desktop');
+        await repaint(win);
+        assert(isVisible(win, doc.getElementById('export-svg')), '回到桌面宽度后应恢复导出 SVG');
+        assert(isVisible(win, doc.getElementById('open-batch-generation')), '回到桌面宽度后应恢复批量生成');
+        assert(!isVisible(win, doc.querySelector('.ml-bottom-bar')), '回到桌面宽度后应隐藏手机底栏');
+
+        // 桌面端同样验证关闭弹窗瞬间排版不跳动
+        const desktopCanvasBefore = doc.getElementById('platform-preview-scroll').getBoundingClientRect();
+        doc.querySelector('[data-editor-settings]').click();
+        await repaint(win);
+        const desktopSettings = doc.getElementById('editor-settings');
+        desktopSettings.querySelector('.dialog-close').click();
+        await new Promise(resolve => win.requestAnimationFrame(resolve));
+        const desktopCanvasMid = doc.getElementById('platform-preview-scroll').getBoundingClientRect();
+        assert(Math.abs(desktopCanvasMid.left - desktopCanvasBefore.left) < 2 && Math.abs(desktopCanvasMid.width - desktopCanvasBefore.width) < 2,
+          '桌面端关闭弹窗瞬间排版不应错乱');
+        assert(win.getComputedStyle(desktopSettings).position === 'fixed', '桌面端关闭弹窗期间应保持 fixed 定位');
+      });
+    } finally {
+      frame.remove();
+      for (const key of Object.keys(localStorage).filter(k => k.startsWith('public-'))) localStorage.removeItem(key);
+      for (const [key, value] of saved) localStorage.setItem(key, value);
+      const total = results.children.length;
+      const passed = results.querySelectorAll('.pass').length;
+      summary.textContent = `${passed} / ${total} 通过`;
+      document.title = passed === total ? '✔ 手机 Lite 版适配测试全部通过' : '✖ 手机 Lite 版适配测试失败';
+    }
+  })();
+  </script>
+</body>
+</html>

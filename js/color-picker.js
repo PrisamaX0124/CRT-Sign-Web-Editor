@@ -85,13 +85,19 @@
       swatches.replaceChildren(...colorButtons, customColor);
       paint();
     }
+    function isMobileLite() {
+      return typeof document !== 'undefined' && document.documentElement && document.documentElement.dataset.layout === 'mobile-lite';
+    }
     function setPaletteOpen(open) {
-      if (!open && palette.contains(document.activeElement)) current.focus({ preventScroll: true });
-      palette.hidden = !open;
-      palette.inert = !open;
-      current.title = scope + (open ? '：收起色板' : '：展开色板');
+      var lite = isMobileLite();
+      var effectiveOpen = lite ? true : open;
+      if (!effectiveOpen && palette.contains(document.activeElement)) current.focus({ preventScroll: true });
+      palette.dataset.desktopHidden = String(!open);
+      palette.hidden = !effectiveOpen;
+      palette.inert = !effectiveOpen;
+      current.title = scope + (effectiveOpen ? '：收起色板' : '：展开色板');
       current.setAttribute('aria-label', current.title);
-      current.setAttribute('aria-expanded', String(open));
+      current.setAttribute('aria-expanded', String(effectiveOpen));
     }
     current.addEventListener('click', function () { setPaletteOpen(palette.hidden); });
     root.sync = function () {

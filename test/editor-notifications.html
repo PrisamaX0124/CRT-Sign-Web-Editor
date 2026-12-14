@@ -71,7 +71,9 @@
         await repaint(editor);
         const box = toast.getBoundingClientRect();
         assert(Math.abs((box.left + box.right) / 2 - editor.innerWidth / 2) < 2, '通知没有对准窗口中央');
-        assert(Math.abs(editor.innerHeight - box.bottom - 52) < 2, '通知应离窗口底边 52 像素');
+        const expectedBottom = width <= 768 ? 68 : 52;
+        const viewportHeight = editor.document.documentElement.clientHeight;
+        assert(Math.abs(viewportHeight - box.bottom - expectedBottom) < 2, '通知应离窗口底边 ' + expectedBottom + ' 像素');
       }
       frame.style.width = '1120px';
     });

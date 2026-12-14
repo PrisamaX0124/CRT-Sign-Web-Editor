@@ -172,7 +172,7 @@
 .project-card-menu { position: absolute; inset: 9px 8px auto auto; }
 .project-card-menu summary { cursor: pointer; list-style: none; }
 .project-card-menu summary::-webkit-details-marker { display: none; }
-.project-card-menu > div { position: absolute; z-index: 2; inset: 34px 0 auto auto; display: grid; gap: 3px; padding: 5px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel-bg); box-shadow: 0 5px 18px #0003; }
+.project-card-menu > div { position: absolute; z-index: 2; inset: 34px 0 auto auto; display: grid; gap: 3px; padding: 5px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel-bg); box-shadow: var(--elevated-shadow); }
 .project-card-menu .btn { justify-content: flex-start; min-height: 32px; padding: 4px 8px; border-color: transparent; background: transparent; }
 .project-card-menu .btn:hover { background: var(--accent-soft); }
 .project-card:has(.project-card-menu[open]) { z-index: 2; }

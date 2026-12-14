@@ -816,6 +816,10 @@
   }
 
   function openWelcome() {
+    if (window.MobileLite?.isActive?.()) {
+      window.MobileLite.openTutorial();
+      return;
+    }
     if (welcome.open || guideOpen || document.querySelector('dialog:modal, .modal-mask')) return;
     welcome.showModal();
   }
@@ -912,6 +916,7 @@
     if (window.top !== window) return;
     try { await window.App.ready; }
     catch { return; }
+    if (window.MobileLite?.isActive?.()) return;
     if (preferences.read().showTutorial && !preferences.tutorialSeen(editor)) openWelcome();
   });
 })(window);

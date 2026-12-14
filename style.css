@@ -7,8 +7,8 @@
 /* 字体表通过 HTML <link rel="stylesheet" href="fonts.css"> 并行加载，避免 @import 串行阻塞首屏 */
 
 /* Shared palette manager; scoped so both editor panels use the same layout. */
-dialog.pm-dialog { width: min(860px, calc(100vw - 32px)); height: min(660px, calc(100dvh - 48px)); max-width: none; max-height: none; margin: auto; padding: 0; border: 1px solid var(--border); border-radius: 14px; color: var(--text); background: var(--panel-bg); box-shadow: var(--dialog-shadow); overflow: hidden; }
-.pm-dialog[open] { display: flex; flex-direction: column; }
+dialog.pm-dialog { display: flex; flex-direction: column; width: min(860px, calc(100vw - 32px)); height: min(660px, calc(100dvh - 48px)); max-width: none; max-height: none; margin: auto; padding: 0; border: 1px solid var(--border); border-radius: 14px; color: var(--text); background: var(--panel-bg); box-shadow: var(--dialog-shadow); overflow: hidden; }
+dialog.pm-dialog:not([open]) { display: none; }
 .pm-dialog::backdrop { background: var(--dialog-backdrop); backdrop-filter: blur(4px); }
 .pm-dialog .btn { width: auto; margin: 0; padding: 9px 12px; white-space: nowrap; font-size: 12px; line-height: 1.4; }
 .pm-dialog .btn:not(.btn-primary) { background: var(--action-surface, var(--control-bg)); color: var(--action-text, var(--text)); }
@@ -335,10 +335,12 @@ input[type="range"], input[type="checkbox"] { accent-color: var(--accent); }
 
 .editor-page {
   position: relative;
-  min-width: 1100px;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   grid-template-rows: auto minmax(0, 1fr);
+}
+:root:not([data-layout="mobile-lite"]) .editor-page {
+  min-width: 1100px;
 }
 .editor-workspace, #modal-root { display: contents; }
 .editor-header { grid-area: 1 / 2; }
@@ -918,6 +920,7 @@ input[type="range"], input[type="checkbox"] { accent-color: var(--accent); }
   border: 1px solid var(--border);
   border-radius: 9px;
   background: var(--control-bg);
+  color: var(--text);
   padding: 7px 6px 6px;
   display: flex;
   flex-direction: column;
@@ -929,6 +932,7 @@ input[type="range"], input[type="checkbox"] { accent-color: var(--accent); }
 }
 .palette-card:hover {
   border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+  background: var(--surface-hover);
   box-shadow: 0 4px 12px rgb(0 0 0 / 8%);
   transform: translateY(-1px);
 }
@@ -961,7 +965,7 @@ input[type="range"], input[type="checkbox"] { accent-color: var(--accent); }
 /* 12 种方向压缩为三行图标，名称保留为可访问标签与悬停提示。 */
 .direction-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
 .direction-grid .direction-card { min-width: 0; min-height: 46px; padding: 4px; }
-.direction-grid .card-icon { height: 36px; border: none; box-shadow: none; }
+.direction-grid .card-icon { height: 36px; background: transparent; border: none; box-shadow: none; }
 .direction-grid .card-icon svg { max-height: 30px; }
 .direction-grid .card-name {
   position: absolute;
@@ -1195,6 +1199,7 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
   font-weight: 500;
   margin-bottom: 8px;
 }
+.btn[hidden] { display: none; }
 .btn:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); color: var(--accent); background: var(--surface-soft); }
 .btn-primary {
   background: var(--accent);
@@ -1285,11 +1290,12 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
   padding: 6px 8px;
   border: 1px solid var(--border);
   border-radius: 6px;
+  background: var(--control-bg);
   font-size: 12px;
   color: var(--text-dim);
   flex: none;
 }
-.color-picker .cp-null-btn:hover { color: var(--accent); border-color: var(--accent); }
+.color-picker .cp-null-btn:hover { color: var(--accent); border-color: var(--accent); background: var(--surface-soft); }
 .color-picker .cp-null-btn.active { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
 
 .collapsible-panel { display: grid; grid-template-rows: 1fr; opacity: 1; }
@@ -1320,9 +1326,11 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
   padding: 4px 7px;
   border: 1px solid var(--border);
   border-radius: 6px;
+  background: var(--control-bg);
   color: var(--text-dim);
   font-size: 12px;
 }
+.cp-manage:hover { background: var(--surface-soft); color: var(--text); }
 .cp-manage:hover, .cp-current:hover, .cp-city-select:hover { border-color: var(--accent); }
 .cp-swatches .cp-swatch, .custom-color {
   aspect-ratio: 1;
@@ -1400,7 +1408,9 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
 .icon-pick {
   border: 1.5px solid var(--border);
   border-radius: 8px;
-  background: #fff;
+  background: var(--control-bg);
+  color: var(--text);
+  box-shadow: var(--card-shadow);
   padding: 0;
   cursor: pointer;
   display: block;
@@ -1408,8 +1418,16 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
   height: auto;
   overflow: hidden;
 }
-.icon-pick:hover { border-color: var(--accent); }
-.icon-pick.active { border-color: var(--accent); background: var(--accent-soft); }
+.icon-pick:hover {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+  background: var(--surface-hover);
+}
+.icon-pick.active {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-text);
+  box-shadow: var(--primary-shadow);
+}
 /* padding-top 撑出正方形（不依赖 aspect-ratio），图标以 76% 内缩居中 */
 .icon-thumb {
   position: relative;
@@ -1422,6 +1440,11 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
   left: 12%;
   width: 76%;
   height: 76%;
+}
+/* 禁止通行等深红图标在深色格子中略微提亮以保持辨识度，亮底选中态保持标准深红 */
+[data-editor-theme="dark"] .icon-pick:not(.active) .icon-thumb svg [fill="#BC0000" i],
+:root:not([data-editor-theme="dark"]) .icon-pick.active .icon-thumb svg [fill="#BC0000" i] {
+  fill: #ef4444;
 }
 
 /* ─── 短通知 ─── */
@@ -1775,7 +1798,7 @@ dialog[open]::backdrop { opacity: 1; }
   border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--panel-bg);
-  box-shadow: 0 3px 10px rgb(0 0 0 / 14%);
+  box-shadow: var(--elevated-shadow);
 }
 .editor-footer-status {
   flex: 1 1 70px;
@@ -1920,6 +1943,12 @@ dialog[open]::backdrop { opacity: 1; }
 .floating-toolbar[hidden] { opacity: 0; transform: translateY(5px) scale(.98); pointer-events: none; }
 .expander { opacity: 1; }
 .expander[hidden] { opacity: 0; pointer-events: none; }
+/* 弹窗在关闭离场动画期间失去 :modal，显式固定为 fixed 可防止瞬间掉回页面的 grid/flex 流导致整体排版错乱 */
+.editor-page dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+}
 @supports (transition-behavior: allow-discrete) {
   .floating-toolbar {
     transition: opacity var(--motion-reveal-duration) var(--motion-enter), transform var(--motion-reveal-duration) var(--motion-enter),
@@ -1937,26 +1966,39 @@ dialog[open]::backdrop { opacity: 1; }
     transition: grid-template-rows var(--motion-reveal-duration) var(--motion-resize),
       opacity var(--motion-reveal-duration) var(--motion-enter), display var(--motion-reveal-duration) allow-discrete;
   }
-  dialog, dialog::backdrop {
+  dialog:not(.project-dialog):not(.editor-settings-dialog),
+  dialog:not(.project-dialog):not(.editor-settings-dialog)::backdrop {
     transition: opacity var(--motion-reveal-duration) var(--motion-enter), transform var(--motion-reveal-duration) var(--motion-enter),
       overlay var(--motion-reveal-duration) allow-discrete, display var(--motion-reveal-duration) allow-discrete;
   }
-  dialog:not([open]), dialog:not([open])::backdrop {
+  dialog:not(.project-dialog):not(.editor-settings-dialog):not([open]),
+  dialog:not(.project-dialog):not(.editor-settings-dialog):not([open])::backdrop {
+    opacity: 0;
+    pointer-events: none;
     transition-duration: var(--motion-dismiss-duration);
     transition-timing-function: var(--motion-exit);
+  }
+  dialog:not(.project-dialog):not(.editor-settings-dialog):not([open]) {
+    transform: translateY(6px) scale(.985);
   }
   @starting-style {
     .floating-toolbar:not([hidden]) { opacity: 0; transform: translateY(5px) scale(.98); }
     .expander:not([hidden]) { opacity: 0; }
     .collapsible-panel:not([hidden]) { grid-template-rows: 0fr; opacity: 0; }
-    dialog[open] { opacity: 0; transform: translateY(8px) scale(.985); }
-    dialog[open]::backdrop { opacity: 0; }
+    dialog:not(.project-dialog):not(.editor-settings-dialog)[open] { opacity: 0; transform: translateY(8px) scale(.985); }
+    dialog:not(.project-dialog):not(.editor-settings-dialog)[open]::backdrop { opacity: 0; }
   }
 }
 @starting-style {
   .modal-mask { opacity: 0; }
   .modal-mask .modal { transform: translateY(8px) scale(.985); }
 }
+.toolbar-element-align button.active {
+  background: var(--selection-soft);
+  color: var(--selection);
+}
+.editor-page .toolbar-element-align[hidden] { display: none; }
+
 @media (prefers-reduced-motion: reduce) {
   :root {
     --motion-control-duration: 0ms;
@@ -2197,7 +2239,6 @@ select option { background: var(--control-bg); color: var(--text); }
 .line-entry input.le-number { width: 100%; text-align: left; }
 .line-entry > .color-field { grid-column: 1 / -1; margin-bottom: 0; }
 .icon-grid { margin-bottom: 12px; }
-.icon-thumb { background: var(--thumb-surface); box-shadow: var(--thumb-inset-ring); color-scheme: light; }
 button:focus-visible, summary:focus-visible, select:focus-visible, input:focus-visible {
   outline: 2px solid var(--selection); outline-offset: 2px;
 }
@@ -2212,8 +2253,8 @@ button:focus-visible, summary:focus-visible, select:focus-visible, input:focus-v
   --canvas-background: #141414;
   --canvas-dot: #323232;
   --property-background: #1d1d1d;
-  --thumb-surface: #e0e0e0;
-  --thumb-inset-ring: inset 0 0 0 1px rgb(0 0 0 / 14%);
+  --thumb-surface: #1f1f1f;
+  --thumb-inset-ring: inset 0 0 0 1px rgb(255 255 255 / 7%);
   --paper-shadow: 0 0 0 1px rgb(255 255 255 / 12%), 0 16px 48px rgb(0 0 0 / 48%);
   --tab-surface: #181818;
   --tab-selected: #2d2d2d;
@@ -2244,15 +2285,11 @@ button:focus-visible, summary:focus-visible, select:focus-visible, input:focus-v
   --delete-text: #f1f1f1;
   --delete-border: var(--border);
 }
-[data-editor-theme="dark"] :is(.palette-card, .preset-card) { background: var(--control-bg); }
-[data-editor-theme="dark"] .palette-card .card-icon { background: var(--thumb-surface); }
-[data-editor-theme="dark"] #palette .direction-grid .card-icon { background: transparent; box-shadow: none; }
-[data-editor-theme="dark"] #palette .direction-grid .card-icon > svg { filter: invert(0.92); }
 [data-editor-theme="dark"] .panel-section { border-color: var(--border); }
 [data-editor-theme="dark"] .modal { background: var(--panel-bg); }
-[data-editor-theme="dark"] :is(#add-row-btn, #add-row-btn:hover, .row-band .row-handle, .icon-pick) { background: var(--control-bg); }
+[data-editor-theme="dark"] :is(#add-row-btn, .row-band .row-handle) { background: var(--control-bg); }
+[data-editor-theme="dark"] #add-row-btn:hover { background: var(--surface-hover); }
 [data-editor-theme="dark"] .le-add { border-color: var(--border); }
-[data-editor-theme="dark"] .icon-pick.active { background: var(--accent-soft); }
 [data-editor-theme="dark"] ::-webkit-scrollbar-thumb { background: rgb(255 255 255 / 18%); background-clip: content-box; }
 [data-editor-theme="dark"] ::-webkit-scrollbar-thumb:hover { background: rgb(255 255 255 / 32%); background-clip: content-box; }
 

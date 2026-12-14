@@ -81,11 +81,26 @@
     rect.setAttribute('x', '4'); rect.setAttribute('y', '4');
     rect.setAttribute('width', '32'); rect.setAttribute('height', '32');
     rect.setAttribute('fill', 'none');
-    rect.setAttribute('stroke', '#9aa3af');
+    rect.setAttribute('stroke', 'currentColor');
+    rect.setAttribute('stroke-opacity', '0.45');
     rect.setAttribute('stroke-width', '2');
     rect.setAttribute('stroke-dasharray', '5 4');
     svg.appendChild(rect);
     return svg;
+  }
+
+  /** 将预览 SVG 中的纯黑墨迹替换为 currentColor，保留线路色条、禁止通行等彩色语义。 */
+  function adaptPreviewInk(node) {
+    if (!node) return node;
+    if (node.getAttribute) {
+      var fill = (node.getAttribute('fill') || '').trim().toLowerCase();
+      if (fill === '#000' || fill === '#000000' || fill === 'black') {
+        node.setAttribute('fill', 'currentColor');
+      }
+    }
+    var children = node.children || [];
+    for (var i = 0; i < children.length; i++) adaptPreviewInk(children[i]);
+    return node;
   }
 
   /** 拖拽负载：左栏卡片 → 编辑区（HTML5 DnD），MIME 与 interact.js 约定一致 */
@@ -188,7 +203,7 @@
     // 空白占位无可见内容，用虚线框示意
     var preview = itemTypeOf(item) === 'space'
       ? spaceIcon()
-      : Render.renderElementStandalone(sample, 36, App.measure).node;
+      : adaptPreviewInk(Render.renderElementStandalone(sample, 36, App.measure).node);
     var direction = typeof item !== 'string' && item.icon.indexOf('arrow_') === 0;
     var card = h('button', {
       class: 'palette-card' + (direction ? ' direction-card' : ''), type: 'button',
@@ -837,15 +852,18 @@
     root.appendChild(h('div', { class: 'element-type-label', text: '已选择 ' + App.selectedIds().length + ' 个元素' }));
     var layout = panelSection('批量排版', 'layout', 'edit');
     [
+      { key: 'elementAlign', label: '元素对齐', values: ['left', 'center', 'right'] },
       { key: 'align', label: '文字对齐', values: ['left', 'center', 'right'] },
       { key: 'contentAlign', label: '内容对齐', values: ['left', 'right'] },
     ].forEach(function (item) {
       var control = alignmentButtons(item.values.map(function (value) {
+        if (item.key === 'elementAlign') return { value: value, label: value === 'center' ? '居中' : value === 'left' ? '贴左' : '贴右' };
         return { value: value, label: value === 'center' ? '居中' : value === 'left' ? '左对齐' : '右对齐' };
       }), function () { return App.alignmentValue(item.key); }, function (value) { App.setAlignment(item.key, value); }, item.label, item.key);
       var row = field(item.label, control);
       function sync() {
-        row.hidden = !App.alignmentTargets(item.key).length;
+        var free = global.SignInteract && global.SignInteract.isFreeMovementEnabled && global.SignInteract.isFreeMovementEnabled();
+        row.hidden = !App.alignmentTargets(item.key).length || (item.key === 'elementAlign' && free);
       }
       sync(); syncFns.push(sync); layout.appendChild(row);
     });
@@ -918,6 +936,23 @@
       else if (!node.matches('.arrow-direction') && node.querySelector('.seg-group, .format-btn, .alignment-buttons, input[type="range"]')) layout.appendChild(node);
       else content.appendChild(node);
     });
+
+    var elementAlignField = field('元素对齐', alignmentButtons([
+      { value: 'left', label: '贴左' },
+      { value: 'center', label: '居中' },
+      { value: 'right', label: '贴右' },
+    ], function () {
+      return live().props.elementAlign || 'left';
+    }, function (v) {
+      App.setAlignment('elementAlign', v);
+    }, '元素对齐', 'elementAlign'));
+    function syncElementAlignField() {
+      var free = global.SignInteract && global.SignInteract.isFreeMovementEnabled && global.SignInteract.isFreeMovementEnabled();
+      elementAlignField.hidden = App.state.widthMode !== 'fixed' || free;
+    }
+    syncElementAlignField();
+    syncFns.push(syncElementAlignField);
+    layout.insertBefore(elementAlignField, layout.children[1] || null);
 
     colors.appendChild(buildBackgroundPicker(el, live));
     if (el.type !== 'space') {
@@ -1252,7 +1287,7 @@
       if (icon.cat !== curCat) return;
       var svg = document.createElementNS(Core.SVG_NS, 'svg');
       svg.setAttribute('viewBox', icon.vb);
-      svg.innerHTML = icon.body;
+      svg.innerHTML = icon.body.replace(/fill="(?:#000(?:000)?|black)"/gi, 'fill="currentColor"');
       var b = h('button', { type: 'button', class: 'icon-pick', title: icon.name, 'aria-label': icon.name }, [
         h('div', { class: 'icon-thumb' }, [svg]),
       ]);

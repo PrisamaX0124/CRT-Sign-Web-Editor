@@ -1,0 +1,1985 @@
+/* ═══════════════════════════════════════════════════════════
+   手机竖屏 Lite 版样式（≤ 768px）— v2 竖屏原生重构
+   去重合并抽屉头部、一步直点横向色带、导向常驻积木轨道、
+   图标化上下文工具条、双列紧凑表单与换乘可视化分组图示
+   ═══════════════════════════════════════════════════════════ */
+
+/* 桌面端彻底隐藏 Lite 专属壳层 */
+:root:not([data-layout="mobile-lite"]) :is(
+  .ml-topbar,
+  .ml-track,
+  .ml-bottom-bar,
+  .ml-zoom-pill,
+  .ml-rows-sheet,
+  .ml-popover-backdrop,
+  .ml-export-sheet,
+  .ml-more-sheet,
+  .ml-switcher-menu,
+  .ml-sheet-bar
+) {
+  display: none !important;
+}
+
+/* ─── 基础框架与零横向溢出 ─── */
+
+:root[data-layout="mobile-lite"],
+:root[data-layout="mobile-lite"] body {
+  width: 100%;
+  height: 100dvh;
+  overflow: hidden;
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+:root[data-layout="mobile-lite"] .editor-page {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-width: 0;
+  height: 100dvh;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+:root[data-layout="mobile-lite"] .editor-workspace {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  position: relative;
+  overflow: hidden;
+}
+
+:root[data-layout="mobile-lite"] .editor-workspace[hidden] {
+  display: none !important;
+}
+
+/* ─── 隐藏桌面专属、重复头部与电脑高级功能 ─── */
+
+:root[data-layout="mobile-lite"] :is(
+  .editor-heading-actions,
+  .project-header-actions,
+  .preview-toolbar,
+  .editor-footer,
+  .expander,
+  .collapse-btn,
+  .floating-toolbar,
+  .control-hint,
+  .footer-shortcuts,
+  .editor-left > .panel-header,
+  .editor-right .property-heading-row,
+  .editor-right > .image-export,
+  .element-type-label,
+  #guidance-export-svg,
+  #transfer-export-vector,
+  #export-svg,
+  .image-upload-open,
+  #open-batch-generation,
+  #guidance-export-project,
+  #guidance-import-project,
+  [data-section="project-files"],
+  #transfer-export-project,
+  #transfer-import-project,
+  #transfer-properties [data-property-tab="project"] .field-pair,
+  #save-project,
+  #import-project,
+  #platform-properties [data-property-tab="project"] .field-pair,
+  #guidance-project-import,
+  #guidance-project-tools,
+  #platform-project-import,
+  #platform-project-tools,
+  .project-card-menu [data-control-icon="project-download"],
+  .settings-fonts-section,
+  #guidance-position-mode,
+  #guidance-alignment,
+  #edit-actions,
+  #platform-edit-actions,
+  #element-offsets,
+  #move-selection,
+  .row-band .row-handle,
+  .row-band .row-actions,
+  .station-list-help .shortcut-hints
+) {
+  display: none !important;
+}
+
+/* ─── 极简顶栏（46px 单行） ─── */
+
+:root[data-layout="mobile-lite"] .ml-topbar {
+  flex: none;
+  order: -2;
+  z-index: 68;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-height: calc(46px + env(safe-area-inset-top, 0px));
+  padding: env(safe-area-inset-top, 0px) 10px 0;
+  background: var(--panel-bg);
+  border-bottom: 1px solid var(--border);
+}
+
+.ml-topbar-left {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
+}
+
+.ml-brand-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 36px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  color: var(--text);
+}
+
+.ml-brand-btn:active,
+.ml-brand-btn[aria-expanded="true"] {
+  background: var(--surface-soft);
+}
+
+.ml-brand-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ml-brand-badge {
+  flex: none;
+  padding: 1px 5px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--text-dim);
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+}
+
+.ml-brand-btn svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--text-dim);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform var(--motion-control-duration) var(--motion-enter);
+}
+
+.ml-brand-btn[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+
+.ml-topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  flex: none;
+}
+
+.ml-top-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  color: var(--text);
+  --control-icon-size: 17px;
+}
+
+.ml-top-icon-btn:active:enabled {
+  background: var(--surface-soft);
+}
+
+.ml-top-icon-btn:disabled {
+  color: var(--text-dim);
+  opacity: 0.34;
+}
+
+.ml-top-icon-btn svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.ml-export-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 32px;
+  padding: 0 11px;
+  border-radius: 8px;
+  background: var(--accent);
+  color: var(--accent-text);
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  box-shadow: var(--primary-shadow);
+}
+
+.ml-export-trigger svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.ml-export-trigger:active {
+  transform: scale(0.97);
+}
+
+/* ─── 紧凑版式切换条（仅站台与换乘显示） ─── */
+
+:root[data-layout="mobile-lite"] .editor-header {
+  order: -1;
+  flex: none;
+  z-index: 64;
+  background: var(--panel-bg);
+  border-bottom: 1px solid var(--border);
+}
+
+:root[data-layout="mobile-lite"] .editor-header:not(:has(.mode-tabs:not([hidden]))) {
+  display: none;
+}
+
+:root[data-layout="mobile-lite"] .editor-header-content {
+  display: block;
+  padding: 5px 10px;
+}
+
+:root[data-layout="mobile-lite"] .editor-header .mode-tabs {
+  display: flex;
+  width: 100%;
+  justify-self: stretch;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 9px;
+  background: var(--tab-surface);
+}
+
+:root[data-layout="mobile-lite"] .editor-header .mode-tabs button {
+  flex: 1;
+  min-width: 0;
+  min-height: 28px;
+  padding: 3px 8px;
+  font-size: 12px;
+  border-radius: 6px;
+  text-align: center;
+}
+
+/* ─── 编辑器切换菜单（平滑下拉动效） ─── */
+:root[data-layout="mobile-lite"] .ml-switcher-menu {
+  position: fixed;
+  inset: calc(50px + env(safe-area-inset-top, 0px)) 10px auto 10px;
+  z-index: 95;
+  display: grid;
+  gap: 6px;
+  max-height: calc(100dvh - 80px);
+  overflow-y: auto;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--panel-bg);
+  box-shadow: var(--dialog-shadow);
+  opacity: 1;
+  transform: none;
+  transform-origin: top center;
+}
+
+:root[data-layout="mobile-lite"] .ml-switcher-menu[hidden] {
+  display: none;
+  opacity: 0;
+  transform: translateY(-8px) scale(0.975);
+  pointer-events: none;
+}
+
+.ml-switcher-menu a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: background-color var(--motion-control-duration) var(--motion-enter), transform var(--motion-control-duration) var(--motion-enter);
+}
+
+.ml-switcher-menu a:active {
+  transform: scale(0.98);
+  background: var(--surface-soft);
+}
+
+.ml-switcher-menu a[aria-current="page"] {
+  background: var(--accent-soft);
+}
+
+.ml-switcher-menu img {
+  width: 124px;
+  height: 50px;
+  object-fit: contain;
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  background: var(--surface-soft);
+  flex: none;
+}
+
+/* ─── 中间常驻画布区 ─── */
+
+:root[data-layout="mobile-lite"] .editor-center {
+  order: 0;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 132px;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  overflow: hidden;
+}
+
+:root[data-layout="mobile-lite"] #empty-hint > span {
+  font-size: 0;
+}
+
+:root[data-layout="mobile-lite"] #empty-hint > span::after {
+  content: '点击下方「＋」向标识牌添加元素';
+  font-size: 12.5px;
+}
+
+:root[data-layout="mobile-lite"] #canvas-scroll,
+:root[data-layout="mobile-lite"] .preview-zoom-viewport {
+  flex: 1;
+  min-height: 0;
+  padding: 14px 12px 44px;
+  touch-action: pan-x pan-y;
+  -webkit-overflow-scrolling: touch;
+}
+
+:root[data-layout="mobile-lite"] #add-row-btn {
+  margin-top: 8px;
+  min-height: 28px;
+  padding: 3px 12px;
+  font-size: 11.5px;
+}
+
+:root[data-layout="mobile-lite"][data-ml-editor="guidance"] body.ml-has-sheet #canvas-scroll {
+  padding: 8px 10px 30px;
+}
+
+/* 画布右下角轻量缩放胶囊 */
+:root[data-layout="mobile-lite"] .ml-zoom-pill {
+  position: absolute;
+  right: 10px;
+  bottom: 8px;
+  z-index: 25;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 4px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--panel-bg) 90%, transparent);
+  backdrop-filter: blur(8px);
+  box-shadow: var(--control-shadow);
+}
+
+.ml-zoom-pill button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 26px;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+.ml-zoom-pill button:active {
+  background: var(--surface-soft);
+}
+
+.ml-zoom-pill .ml-zoom-sep {
+  width: 1px;
+  height: 12px;
+  background: var(--border);
+}
+
+.ml-zoom-pill .ml-zoom-dims {
+  padding: 0 5px;
+  font-size: 10px;
+  color: var(--text-dim);
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* ─── 导向标识专属：画布下方常驻积木轨道 ─── */
+
+:root[data-layout="mobile-lite"] .ml-track {
+  order: 1;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 48px;
+  padding: 6px 10px;
+  background: var(--panel-bg);
+  border-top: 1px solid var(--border);
+  z-index: 35;
+}
+
+.ml-track-rows {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex: none;
+}
+
+.ml-track-row-btn {
+  min-width: 28px;
+  height: 30px;
+  padding: 0 7px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-soft);
+  color: var(--text-dim);
+  font-size: 11.5px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.ml-track-row-btn[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+
+.ml-track-items {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 1px 0;
+}
+
+.ml-track-items::-webkit-scrollbar {
+  display: none;
+}
+
+.ml-track-lane-tag {
+  flex: none;
+  padding: 2px 5px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--text-dim);
+  background: var(--surface-soft);
+}
+
+.ml-track-chip {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 140px;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-soft);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 550;
+  transition: background-color var(--motion-control-duration) var(--motion-enter),
+    border-color var(--motion-control-duration) var(--motion-enter),
+    box-shadow var(--motion-control-duration) var(--motion-enter),
+    transform var(--motion-control-duration) var(--motion-enter);
+}
+
+.ml-track-chip:active {
+  transform: scale(0.95);
+}
+
+.ml-track-chip[aria-pressed="true"] {
+  border-color: var(--selection);
+  background: var(--selection-soft);
+  box-shadow: inset 0 0 0 1px var(--selection);
+  font-weight: 650;
+}
+
+.ml-track-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+  border: 1px solid rgb(0 0 0 / 16%);
+}
+
+[data-editor-theme="dark"] .ml-track-dot {
+  border-color: rgb(255 255 255 / 26%);
+}
+
+.ml-track-chip-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ml-track-empty {
+  font-size: 12px;
+  color: var(--text-dim);
+  white-space: nowrap;
+  padding: 0 4px;
+}
+
+.ml-track-add-btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--accent);
+  border-radius: 10px;
+  background: var(--accent);
+  color: var(--accent-text);
+  box-shadow: var(--primary-shadow);
+  transition: background-color var(--motion-reveal-duration) var(--motion-enter),
+    border-color var(--motion-reveal-duration) var(--motion-enter),
+    color var(--motion-reveal-duration) var(--motion-enter),
+    box-shadow var(--motion-reveal-duration) var(--motion-enter),
+    transform var(--motion-control-duration) var(--motion-enter);
+}
+
+.ml-track-add-btn svg {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform var(--motion-reveal-duration) var(--motion-enter);
+}
+
+.ml-track-add-btn[aria-expanded="true"] {
+  background: var(--surface-soft);
+  border-color: var(--border-strong);
+  color: var(--text);
+  box-shadow: none;
+}
+
+.ml-track-add-btn[aria-expanded="true"] svg {
+  transform: rotate(45deg);
+}
+
+.ml-track-add-btn:active {
+  transform: scale(0.92);
+}
+
+/* ─── 底部抽屉（平滑展开/收起/高度切换动效 + 去重单行头部） ─── */
+
+:root[data-layout="mobile-lite"] :is(.editor-left, .editor-right, .ml-rows-sheet) {
+  order: 2;
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  width: 100%;
+  min-width: 0;
+  height: 0;
+  max-height: calc(100dvh - 160px);
+  border: 0;
+  border-top: 0 solid var(--border);
+  border-radius: 16px 16px 0 0;
+  background: var(--panel-bg);
+  box-shadow: 0 -8px 28px rgb(0 0 0 / 0%);
+  overflow: hidden;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  z-index: 40;
+  transition: height var(--motion-dismiss-duration) var(--motion-exit),
+    opacity var(--motion-dismiss-duration) var(--motion-exit),
+    box-shadow var(--motion-dismiss-duration) var(--motion-exit),
+    visibility 0s linear var(--motion-dismiss-duration);
+}
+
+:root[data-layout="mobile-lite"] :is(.editor-left, .editor-right).collapsed {
+  width: 100%;
+}
+
+:root[data-layout="mobile-lite"] :is(.editor-left, .editor-right, .ml-rows-sheet).ml-sheet-active {
+  height: var(--ml-sheet-height, 48dvh);
+  border-top-width: 1px;
+  box-shadow: 0 -8px 28px rgb(0 0 0 / 10%);
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition: height var(--motion-panel-duration) var(--motion-enter),
+    opacity var(--motion-reveal-duration) var(--motion-enter),
+    box-shadow var(--motion-reveal-duration) var(--motion-enter),
+    visibility 0s linear 0s;
+}
+
+:root[data-editor-theme="dark"][data-layout="mobile-lite"] :is(.editor-left, .editor-right, .ml-rows-sheet).ml-sheet-active {
+  box-shadow: 0 -10px 32px rgb(0 0 0 / 48%);
+}
+
+:root[data-layout="mobile-lite"] :is(.editor-left, .editor-right, .ml-rows-sheet).ml-sheet-expanded {
+  height: min(74dvh, calc(100dvh - 148px));
+}
+
+/* 导向标识牌面为横向细长条，抽屉展开时充分利用纵向空间，同时保留上方约 180px 预览区 */
+:root[data-layout="mobile-lite"][data-ml-editor="guidance"] :is(.editor-left, .editor-right, .ml-rows-sheet).ml-sheet-active {
+  height: var(--ml-sheet-height, min(60dvh, calc(100dvh - 315px)));
+}
+
+:root[data-layout="mobile-lite"][data-ml-editor="guidance"] :is(.editor-left, .editor-right, .ml-rows-sheet).ml-sheet-expanded {
+  height: min(74dvh, calc(100dvh - 250px));
+}
+
+:root[data-layout="mobile-lite"] .ml-sheet-bar-btn[hidden] {
+  display: none !important;
+}
+
+:root[data-layout="mobile-lite"] :is(.editor-left, .editor-right, .ml-rows-sheet).ml-sheet-expanded [data-ml-sheet-expand] svg {
+  transform: rotate(180deg);
+}
+
+:root[data-layout="mobile-lite"] .ml-sheet-bar-btn svg {
+  transition: transform var(--motion-reveal-duration) var(--motion-enter);
+}
+
+:root[data-layout="mobile-lite"] :is(.editor-left, .editor-right) > :is(.panel-header, .panel-body, .library-tabs, .library-pane, .image-export) {
+  width: 100%;
+  min-width: 0;
+}
+
+/* 统一 40px 单行抽屉顶栏（左侧动态标题 + 中间拉手 + 右侧展开/关闭图标） */
+.ml-sheet-bar {
+  flex: none;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 4px 10px 4px 14px;
+  background: var(--panel-bg);
+  border-bottom: 1px solid var(--border);
+}
+
+.ml-sheet-title {
+  font-size: 13.5px;
+  font-weight: 650;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ml-sheet-handle-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 48px;
+  min-height: 28px;
+  touch-action: none;
+}
+
+.ml-sheet-handle-pill {
+  width: 34px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--border-strong);
+}
+
+.ml-sheet-bar-actions {
+  justify-self: end;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.ml-sheet-bar-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 7px;
+  color: var(--text-dim);
+  --control-icon-size: 16px;
+}
+
+.ml-sheet-bar-btn svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.ml-sheet-bar-btn:active {
+  background: var(--surface-soft);
+  color: var(--text);
+}
+
+/* 属性抽屉标签栏：仅当有 ≥ 2 个可见标签时显示紧凑分段条 */
+:root[data-layout="mobile-lite"] .editor-right > .property-header {
+  min-height: 0;
+  padding: 4px 12px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+:root[data-layout="mobile-lite"] .editor-right > .property-header:not(:has(.property-tabs button:not([hidden]) ~ button:not([hidden]))) {
+  display: none;
+}
+
+:root[data-layout="mobile-lite"] .property-tabs {
+  margin-top: 0;
+}
+
+:root[data-layout="mobile-lite"] .property-tabs button,
+:root[data-layout="mobile-lite"] .library-tabs button {
+  min-height: 32px;
+  padding: 4px;
+  font-size: 12px;
+}
+
+/* 抽屉内容区扁平化，去除桌面多余套娃外框与留白 */
+:root[data-layout="mobile-lite"] .panel-body {
+  padding: 10px 14px 18px;
+  background: var(--panel-bg);
+  -webkit-overflow-scrolling: touch;
+}
+
+:root[data-layout="mobile-lite"] .panel-body .panel-section,
+:root[data-layout="mobile-lite"] .panel-body .platform-section {
+  margin: 0;
+  padding: 10px 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+:root[data-layout="mobile-lite"] .panel-body .panel-section + .panel-section,
+:root[data-layout="mobile-lite"] .panel-body .platform-section + .platform-section {
+  border-top: 1px solid var(--border-subtle);
+}
+
+:root[data-layout="mobile-lite"] .panel-body .panel-section:first-child,
+:root[data-layout="mobile-lite"] .panel-body .platform-section:first-child {
+  padding-top: 2px;
+}
+
+:root[data-layout="mobile-lite"] .panel-section .section-title,
+:root[data-layout="mobile-lite"] .platform-section .section-title {
+  font-size: 12px;
+  color: var(--text-dim);
+  margin: 0 0 8px;
+}
+
+:root[data-layout="mobile-lite"] .field {
+  margin-bottom: 10px;
+}
+
+:root[data-layout="mobile-lite"] .field > label {
+  font-size: 11.5px;
+  margin-bottom: 4px;
+}
+
+:root[data-layout="mobile-lite"] :is(.panel-body, dialog) :is(input[type="text"], input[type="number"], input[type="search"], select, textarea) {
+  font-size: 14.5px;
+  min-height: 36px;
+}
+
+:root[data-layout="mobile-lite"] .panel-body .btn {
+  min-height: 36px;
+}
+
+/* ─── 一步直点横向圆形色带（告别折叠 3 步选色） ─── */
+
+:root[data-layout="mobile-lite"] .color-picker {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+:root[data-layout="mobile-lite"] .color-picker .cp-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+:root[data-layout="mobile-lite"] .color-picker .cp-current {
+  width: 34px;
+  height: 34px;
+  min-width: 34px;
+  min-height: 34px;
+  padding: 3px;
+  border-radius: 50%;
+  flex: none;
+}
+
+:root[data-layout="mobile-lite"] .color-picker .cp-current::after {
+  display: none;
+}
+
+:root[data-layout="mobile-lite"] .color-picker .cp-current .current-color {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+}
+
+:root[data-layout="mobile-lite"] .color-picker .hex-input {
+  width: 108px;
+  min-width: 0;
+  min-height: 34px;
+  font-size: 13px;
+  padding: 4px 8px;
+}
+
+:root[data-layout="mobile-lite"] .editor-page .color-picker .cp-options,
+:root[data-layout="mobile-lite"] .editor-page .color-picker .cp-options[hidden] {
+  display: block !important;
+  grid-template-rows: 1fr !important;
+  opacity: 1 !important;
+  pointer-events: auto !important;
+  margin-top: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+  overflow: visible !important;
+  min-width: 0;
+  max-width: 100%;
+}
+
+:root[data-layout="mobile-lite"] .color-picker .cp-options > .collapsible-content {
+  overflow: visible !important;
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+:root[data-layout="mobile-lite"] .color-picker .cp-swatches {
+  display: flex !important;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  touch-action: pan-x;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  padding: 4px 2px;
+}
+
+:root[data-layout="mobile-lite"] .color-picker .cp-swatches::-webkit-scrollbar {
+  display: none;
+}
+
+:root[data-layout="mobile-lite"] .color-picker .cp-swatch,
+:root[data-layout="mobile-lite"] .color-picker .custom-color {
+  width: 30px;
+  height: 30px;
+  min-width: 30px;
+  min-height: 30px;
+  border-radius: 50%;
+  flex: none;
+  transition: transform var(--motion-control-duration) var(--motion-enter), box-shadow var(--motion-control-duration) var(--motion-enter);
+}
+
+:root[data-layout="mobile-lite"] .color-picker .cp-swatch:active,
+:root[data-layout="mobile-lite"] .color-picker .custom-color:active {
+  transform: scale(0.9);
+}
+
+:root[data-layout="mobile-lite"] .color-picker .color-palette-settings {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+}
+
+:root[data-layout="mobile-lite"] .color-picker .color-palette-settings > :first-child {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+:root[data-layout="mobile-lite"] .color-picker .cp-city-select,
+:root[data-layout="mobile-lite"] .color-picker .color-palette-settings .custom-select-trigger {
+  width: 100%;
+  min-width: 0;
+  min-height: 30px;
+  font-size: 12px;
+}
+
+:root[data-layout="mobile-lite"] .color-picker .cp-manage {
+  flex: none;
+  min-height: 30px;
+  padding: 0 10px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+/* ─── 导向标识竖屏重排：紧凑 6 列图标/箭头库 + 快捷双列设置 ─── */
+
+:root[data-layout="mobile-lite"] .palette-category {
+  margin-bottom: 8px;
+}
+
+:root[data-layout="mobile-lite"] .palette-category-title {
+  margin-bottom: 4px;
+  font-size: 11px;
+}
+
+:root[data-layout="mobile-lite"] .palette-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+}
+
+:root[data-layout="mobile-lite"] .palette-grid:has(.direction-card) {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+
+:root[data-layout="mobile-lite"] .palette-card {
+  min-height: 46px;
+  padding: 4px 3px;
+  gap: 2px;
+  border-radius: 8px;
+}
+
+:root[data-layout="mobile-lite"] .palette-card .card-icon svg {
+  max-height: 22px;
+}
+
+:root[data-layout="mobile-lite"] .palette-card.direction-card {
+  min-height: 36px;
+  padding: 4px 2px;
+}
+
+:root[data-layout="mobile-lite"] .palette-card.direction-card .card-icon svg {
+  max-height: 18px;
+}
+
+:root[data-layout="mobile-lite"] .palette-card.direction-card .card-name {
+  display: none;
+}
+
+:root[data-layout="mobile-lite"] .palette-card .card-name {
+  font-size: 10px;
+}
+
+/* 属性抽屉内方向箭头与服务图标网格：从桌面 4 列大图缩为 6 列紧凑方块，大幅节省纵向空间 */
+:root[data-layout="mobile-lite"] .icon-grid {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 5px;
+}
+
+:root[data-layout="mobile-lite"] .icon-pick {
+  border-width: 1px;
+  border-radius: 7px;
+  transition: transform var(--motion-control-duration) var(--motion-enter),
+    border-color var(--motion-control-duration) var(--motion-enter),
+    background-color var(--motion-control-duration) var(--motion-enter);
+}
+
+:root[data-layout="mobile-lite"] .icon-pick:active {
+  transform: scale(0.92);
+}
+
+:root[data-layout="mobile-lite"] .icon-pick.active {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+:root[data-layout="mobile-lite"] .icon-thumb svg {
+  top: 10%;
+  left: 10%;
+  width: 80%;
+  height: 80%;
+}
+
+/* 导向标识牌面行高格数预设横排铺满 */
+:root[data-layout="mobile-lite"] .row-height-presets {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+/* ─── 站台标识竖屏重排：双列编号/站名 + 常显设本站 ─── */
+
+:root[data-layout="mobile-lite"] #station-properties {
+  display: grid;
+  grid-template-columns: 82px minmax(0, 1fr);
+  gap: 8px 10px;
+  align-items: start;
+}
+
+:root[data-layout="mobile-lite"] #station-properties > .section-heading,
+:root[data-layout="mobile-lite"] #station-properties > .field:has(#station-en),
+:root[data-layout="mobile-lite"] #station-properties > #set-current {
+  grid-column: 1 / -1;
+}
+
+:root[data-layout="mobile-lite"] #station-properties .field {
+  margin-bottom: 0;
+}
+
+:root[data-layout="mobile-lite"] .station-current {
+  opacity: 1 !important;
+  pointer-events: auto !important;
+  width: 34px;
+  height: 34px;
+}
+
+:root[data-layout="mobile-lite"] .station-item {
+  min-height: 46px;
+  padding: 6px 8px;
+}
+
+:root[data-layout="mobile-lite"] .station-list-help {
+  padding: 8px 14px 6px;
+  justify-content: flex-end;
+}
+
+:root[data-layout="mobile-lite"] .station-list-actions {
+  padding: 8px 14px;
+}
+
+:root[data-layout="mobile-lite"] .station-list-actions .btn {
+  min-height: 38px;
+  font-size: 13px;
+}
+
+/* ─── 换乘标识竖屏重排：可视化 4 列分组图标 + 4 列箭头网格 ─── */
+
+:root[data-layout="mobile-lite"] #transfer-arrangements {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(68px, 1fr));
+  gap: 4px;
+  padding: 4px;
+}
+
+:root[data-layout="mobile-lite"] #transfer-arrangements button {
+  flex-direction: column;
+  gap: 3px;
+  min-height: 48px;
+  padding: 6px 4px;
+  font-size: 11px;
+}
+
+:root[data-layout="mobile-lite"] .transfer-arrangement-icon {
+  width: 24px;
+  height: 20px;
+}
+
+:root[data-layout="mobile-lite"] #transfer-directions {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+/* ─── 导向标识专用：行管理抽屉 ─── */
+
+.ml-rows-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--border-subtle);
+  flex: none;
+}
+
+.ml-rows-header span {
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+.ml-rows-header .btn {
+  width: auto;
+  min-height: 30px;
+  margin: 0;
+  padding: 3px 12px;
+  font-size: 12px;
+}
+
+.ml-rows-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 10px 14px 18px;
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  background: var(--property-background);
+}
+
+.ml-row-card {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--panel-bg);
+  padding: 9px 10px;
+  display: grid;
+  gap: 8px;
+}
+
+.ml-row-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ml-row-card-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.ml-row-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.ml-row-action-btn {
+  min-width: 28px;
+  height: 28px;
+  padding: 0 7px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--control-bg);
+  color: var(--text);
+  font-size: 11.5px;
+}
+
+.ml-row-action-btn:disabled {
+  opacity: 0.35;
+}
+
+.ml-row-action-btn[data-danger="true"] {
+  color: var(--danger);
+}
+
+.ml-row-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ml-row-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  min-height: 32px;
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-soft);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.ml-row-chip span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ml-row-chip[aria-pressed="true"] {
+  border-color: var(--selection);
+  background: var(--selection-soft);
+  font-weight: 600;
+  box-shadow: inset 0 0 0 1px var(--selection);
+}
+
+.ml-row-empty {
+  font-size: 12px;
+  color: var(--text-dim);
+  padding: 2px;
+}
+
+/* ─── 底部自适应操作栏（一级图标导航 ↔ 图标化选中上下文条） ─── */
+
+:root[data-layout="mobile-lite"] .ml-bottom-bar {
+  order: 3;
+  flex: none;
+  z-index: 66;
+  background: var(--panel-bg);
+  border-top: 1px solid var(--border);
+  padding: 5px 8px calc(5px + env(safe-area-inset-bottom, 0px));
+}
+
+.ml-nav-tabs {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 4px;
+  animation: ml-bar-enter var(--motion-reveal-duration) var(--motion-enter) both;
+}
+
+.ml-nav-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: 44px;
+  padding: 3px 2px;
+  border-radius: 10px;
+  color: var(--text-dim);
+  font-size: 11px;
+  font-weight: 500;
+  transition: background-color var(--motion-control-duration) var(--motion-enter),
+    color var(--motion-control-duration) var(--motion-enter),
+    transform var(--motion-control-duration) var(--motion-enter);
+}
+
+.ml-nav-tab svg {
+  width: 19px;
+  height: 19px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform var(--motion-control-duration) var(--motion-enter);
+}
+
+.ml-nav-tab[aria-pressed="true"] {
+  color: var(--text);
+  background: var(--surface-soft);
+  font-weight: 650;
+}
+
+.ml-nav-tab[aria-pressed="true"] svg {
+  transform: translateY(-1px) scale(1.06);
+}
+
+.ml-nav-tab:active {
+  background: var(--surface-hover);
+  transform: scale(0.95);
+}
+
+.ml-context-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  min-height: 44px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  animation: ml-bar-enter var(--motion-reveal-duration) var(--motion-enter) both;
+}
+
+@keyframes ml-bar-enter {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+
+.ml-context-bar::-webkit-scrollbar {
+  display: none;
+}
+
+.ml-context-bar[hidden],
+.ml-nav-tabs[hidden] {
+  display: none !important;
+}
+
+.ml-ctx-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface-soft);
+  flex: none;
+}
+
+.ml-ctx-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 7px;
+  color: var(--text-dim);
+}
+
+.ml-ctx-icon-btn svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.ml-ctx-icon-btn[aria-pressed="true"] {
+  background: var(--panel-bg);
+  color: var(--text);
+  box-shadow: var(--tab-shadow);
+}
+
+.ml-ctx-icon-btn:disabled {
+  opacity: 0.34;
+}
+
+.ml-ctx-btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 36px;
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--control-bg);
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.ml-ctx-btn.ml-ctx-icon-only {
+  padding: 0;
+  width: 36px;
+}
+
+.ml-ctx-btn svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex: none;
+}
+
+.ml-ctx-btn[data-primary="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+
+.ml-ctx-btn[data-danger="true"] {
+  color: var(--danger);
+}
+
+.ml-ctx-btn:disabled {
+  opacity: 0.36;
+}
+
+.ml-ctx-btn:active:enabled,
+.ml-ctx-icon-btn:active:enabled {
+  transform: scale(0.95);
+}
+
+/* ─── 轻量浮层（PNG 导出面板 & 分区图标更多菜单 + 丝滑滑入滑出动效） ─── */
+
+.ml-popover-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 88;
+  background: var(--dialog-backdrop);
+  backdrop-filter: blur(3px);
+  opacity: 1;
+}
+
+.ml-popover-backdrop[hidden] {
+  display: none;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.ml-export-sheet,
+.ml-more-sheet {
+  position: fixed;
+  left: 10px;
+  right: 10px;
+  bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+  z-index: 92;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--panel-bg);
+  color: var(--text);
+  box-shadow: var(--dialog-shadow);
+  display: grid;
+  gap: 14px;
+  opacity: 1;
+  transform: none;
+}
+
+.ml-export-sheet[hidden],
+.ml-more-sheet[hidden] {
+  display: none;
+  opacity: 0;
+  transform: translateY(24px) scale(0.98);
+  pointer-events: none;
+}
+
+@supports (transition-behavior: allow-discrete) {
+  .ml-popover-backdrop {
+    transition: opacity var(--motion-reveal-duration) var(--motion-enter),
+      display var(--motion-reveal-duration) allow-discrete;
+  }
+  .ml-popover-backdrop[hidden] {
+    transition-duration: var(--motion-dismiss-duration);
+    transition-timing-function: var(--motion-exit);
+  }
+  .ml-export-sheet,
+  .ml-more-sheet,
+  :root[data-layout="mobile-lite"] .ml-switcher-menu {
+    transition: opacity var(--motion-reveal-duration) var(--motion-enter),
+      transform var(--motion-reveal-duration) var(--motion-enter),
+      display var(--motion-reveal-duration) allow-discrete;
+  }
+  .ml-export-sheet[hidden],
+  .ml-more-sheet[hidden],
+  :root[data-layout="mobile-lite"] .ml-switcher-menu[hidden] {
+    transition-duration: var(--motion-dismiss-duration);
+    transition-timing-function: var(--motion-exit);
+  }
+  @starting-style {
+    .ml-popover-backdrop:not([hidden]) { opacity: 0; }
+    .ml-export-sheet:not([hidden]),
+    .ml-more-sheet:not([hidden]) { opacity: 0; transform: translateY(24px) scale(0.98); }
+    :root[data-layout="mobile-lite"] .ml-switcher-menu:not([hidden]) { opacity: 0; transform: translateY(-8px) scale(0.975); }
+  }
+}
+
+.ml-sheet-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.ml-sheet-title-row h3 {
+  font-size: 16px;
+  font-weight: 650;
+}
+
+.ml-export-meta {
+  font-size: 12px;
+  color: var(--text-dim);
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.ml-scale-group {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  padding: 4px;
+  border-radius: 10px;
+  background: var(--tab-surface);
+}
+
+.ml-scale-group button {
+  min-height: 36px;
+  border-radius: 7px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-dim);
+  transition: background-color var(--motion-control-duration) var(--motion-enter),
+    color var(--motion-control-duration) var(--motion-enter),
+    box-shadow var(--motion-control-duration) var(--motion-enter),
+    transform var(--motion-control-duration) var(--motion-enter);
+}
+
+.ml-scale-group button:active {
+  transform: scale(0.96);
+}
+
+.ml-scale-group button[aria-pressed="true"] {
+  background: var(--tab-selected);
+  color: var(--text);
+  box-shadow: var(--tab-shadow);
+}
+
+.ml-export-actions {
+  display: grid;
+  gap: 8px;
+}
+
+.ml-export-actions .btn {
+  min-height: 44px;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+/* 更多菜单：功能分区 + 顶部图标快捷磁贴 + 分组圆角列表 */
+.ml-more-grid {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+
+.ml-more-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 76px;
+  padding: 10px 6px;
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  background: var(--surface-soft);
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 600;
+  transition: background-color var(--motion-control-duration) var(--motion-enter),
+    transform var(--motion-control-duration) var(--motion-enter);
+}
+
+.ml-more-card:active {
+  background: var(--surface-hover);
+  transform: scale(0.96);
+}
+
+.ml-more-card-icon,
+.ml-more-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  background: var(--panel-bg);
+  border: 1px solid var(--border-subtle);
+  color: var(--text);
+  flex: none;
+}
+
+.ml-more-card-icon svg,
+.ml-more-icon svg {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.ml-more-group {
+  display: grid;
+  gap: 6px;
+}
+
+.ml-more-group-title {
+  padding-inline: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-dim);
+  letter-spacing: 0.02em;
+}
+
+.ml-more-list {
+  display: grid;
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  background: var(--surface-soft);
+  overflow: hidden;
+}
+
+.ml-more-item {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: 100%;
+  min-height: 50px;
+  padding: 9px 12px;
+  background: transparent;
+  color: var(--text);
+  text-decoration: none;
+  text-align: left;
+  transition: background-color var(--motion-control-duration) var(--motion-enter),
+    transform var(--motion-control-duration) var(--motion-enter);
+}
+
+.ml-more-item + .ml-more-item {
+  border-top: 1px solid var(--border-subtle);
+}
+
+.ml-more-item:active {
+  background: var(--surface-hover);
+}
+
+.ml-more-item-text {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 1px;
+}
+
+.ml-more-item-text strong {
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.ml-more-item-text small {
+  font-size: 11.5px;
+  font-weight: 400;
+  color: var(--text-dim);
+}
+
+.ml-more-trailing {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  color: var(--text-dim);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* ─── 通知条避开底部栏 ─── */
+
+:root[data-layout="mobile-lite"] #toasts {
+  bottom: calc(68px + env(safe-area-inset-bottom, 0px));
+  max-width: calc(100vw - 24px);
+}
+
+/* ─── 保留弹窗的手机单列高适配（色板管理器、批量编辑站点、我的项目、设置） ─── */
+
+:root[data-layout="mobile-lite"] dialog.pm-dialog {
+  width: calc(100vw - 16px);
+  height: calc(100dvh - 24px);
+  max-width: none;
+  max-height: none;
+  border-radius: 14px;
+}
+
+:root[data-layout="mobile-lite"] .pm-heading {
+  padding: 14px 16px 12px;
+}
+
+:root[data-layout="mobile-lite"] .pm-heading h2 {
+  font-size: 17px;
+}
+
+:root[data-layout="mobile-lite"] .pm-body {
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+}
+
+:root[data-layout="mobile-lite"] .pm-sidebar {
+  border-right: 0;
+  border-bottom: 1px solid var(--border);
+  padding: 12px 14px;
+  gap: 10px;
+  flex: none;
+}
+
+:root[data-layout="mobile-lite"] .pm-list {
+  display: flex;
+  overflow-x: auto;
+  overflow-y: hidden;
+  min-height: 0;
+  padding-bottom: 4px;
+}
+
+:root[data-layout="mobile-lite"] .pm-card {
+  flex: none;
+  min-width: 148px;
+  padding: 10px;
+}
+
+:root[data-layout="mobile-lite"] .pm-editor {
+  padding: 14px;
+  overflow: visible;
+  flex: 1 0 auto;
+}
+
+:root[data-layout="mobile-lite"] .pm-row {
+  grid-template-columns: 38px minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
+}
+
+:root[data-layout="mobile-lite"] .pm-hex-field,
+:root[data-layout="mobile-lite"] .pm-row-actions {
+  grid-column: 1 / -1;
+}
+
+:root[data-layout="mobile-lite"] .pm-row-actions {
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+:root[data-layout="mobile-lite"] .pm-row-btn {
+  width: 34px;
+  height: 34px;
+}
+
+:root[data-layout="mobile-lite"] .pm-footer {
+  padding: 12px 14px;
+  flex-wrap: wrap;
+}
+
+:root[data-layout="mobile-lite"] #batch-dialog {
+  width: calc(100vw - 16px);
+  max-height: calc(100dvh - 24px);
+  padding: 16px;
+}
+
+:root[data-layout="mobile-lite"] #batch-text {
+  min-height: 180px;
+  font-size: 13px;
+}
+
+:root[data-layout="mobile-lite"] :is(.project-dialog, .editor-settings-dialog) {
+  width: calc(100vw - 16px);
+  max-height: calc(100dvh - 24px);
+  padding: 16px;
+  border-radius: 14px;
+}
+
+:root[data-layout="mobile-lite"] .project-dialog h2 {
+  font-size: 18px;
+}
+
+:root[data-layout="mobile-lite"] .project-list {
+  grid-template-columns: 1fr;
+}
+
+:root[data-layout="mobile-lite"] .project-dialog-controls {
+  margin: 14px 0 10px;
+}
+
+:root[data-layout="mobile-lite"] .project-search {
+  flex: 1 1 100%;
+}
+
+/* ─── 手机首次引导：分步展示卡片弹窗 ─── */
+
+dialog#mobile-tutorial-dialog {
+  display: flex;
+  flex-direction: column;
+  width: min(380px, calc(100vw - 24px));
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--panel-bg);
+  color: var(--text);
+  box-shadow: var(--dialog-shadow);
+  overflow: hidden;
+}
+
+dialog#mobile-tutorial-dialog:not([open]) {
+  display: none;
+}
+
+dialog#mobile-tutorial-dialog::backdrop {
+  background: var(--dialog-backdrop);
+  backdrop-filter: blur(4px);
+}
+
+.ml-tut-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 16px 8px;
+}
+
+.ml-tut-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+  color: var(--text-dim);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.ml-tut-skip {
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-size: 12.5px;
+  color: var(--text-dim);
+}
+
+.ml-tut-skip:active {
+  background: var(--surface-soft);
+  color: var(--text);
+}
+
+.ml-tut-stage {
+  padding: 8px 18px 16px;
+  overflow-y: auto;
+  display: grid;
+  gap: 14px;
+  touch-action: pan-y;
+}
+
+.ml-tut-visual {
+  height: 152px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--canvas-background);
+  display: grid;
+  place-items: center;
+  padding: 12px;
+  overflow: hidden;
+}
+
+.ml-tut-visual svg {
+  width: 100%;
+  height: 100%;
+  max-width: 280px;
+}
+
+.ml-tut-title {
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.35;
+}
+
+.ml-tut-title:focus {
+  outline: none;
+}
+
+.ml-tut-desc {
+  font-size: 13.5px;
+  line-height: 1.65;
+  color: var(--text-dim);
+}
+
+.ml-tut-tips {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ml-tut-tips li {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--text);
+}
+
+.ml-tut-foot {
+  display: grid;
+  gap: 12px;
+  padding: 12px 18px 16px;
+  border-top: 1px solid var(--border);
+  background: var(--panel-bg);
+}
+
+.ml-tut-dots {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+}
+
+.ml-tut-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--border-strong);
+  transition: width var(--motion-control-duration) var(--motion-enter), background-color var(--motion-control-duration) var(--motion-enter);
+}
+
+.ml-tut-dot[aria-selected="true"] {
+  width: 22px;
+  background: var(--accent);
+}
+
+.ml-tut-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ml-tut-actions .btn {
+  flex: 1;
+  min-height: 42px;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.ml-tut-actions .btn[hidden] {
+  display: none;
+}
+
+:root[data-layout="mobile-lite"] :is(.tutorial-spotlight, .tutorial-ring, .tutorial-bubble, dialog.tutorial-welcome) {
+  display: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-layout="mobile-lite"] :is(.editor-left, .editor-right, .ml-rows-sheet, .ml-tut-dot, .ml-track-add-btn, .ml-track-add-btn svg, .ml-popover-backdrop, .ml-export-sheet, .ml-more-sheet, .ml-switcher-menu, .ml-nav-tabs, .ml-context-bar) {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+:root[data-editor-motion="reduced"][data-layout="mobile-lite"] :is(.editor-left, .editor-right, .ml-rows-sheet, .ml-tut-dot, .ml-track-add-btn, .ml-track-add-btn svg, .ml-popover-backdrop, .ml-export-sheet, .ml-more-sheet, .ml-switcher-menu, .ml-nav-tabs, .ml-context-bar) {
+  transition: none !important;
+  animation: none !important;
+}

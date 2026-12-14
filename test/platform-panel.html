@@ -200,8 +200,8 @@
       assert(app.state.stations.length === 4 && visible('delete-selected-stations'), '撤销删除应恢复原站点与选择');
     });
 
-    await test('窄窗口横向滚动到右栏后，可使用色板、文字换乘、导出和删除控件', async function () {
-      frame.style.width = '320px';
+    await test('桌面窄窗口横向滚动到右栏后，可使用色板、文字换乘、导出和删除控件', async function () {
+      frame.style.width = '769px';
       frame.style.height = '720px';
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       assert(visible('export-png'), '整牌设置中应能找到导出按钮');
@@ -213,7 +213,7 @@
       frame.contentWindow.scrollTo(editor.documentElement.scrollWidth, 0);
       const panel = element('property-scroll').getBoundingClientRect();
       const deleteButton = element('station-delete').getBoundingClientRect();
-      assert(frame.contentWindow.scrollX > 0 && panel.left >= 0 && panel.right <= 321 &&
+      assert(frame.contentWindow.scrollX > 0 && panel.left >= 0 && panel.right <= 770 &&
         element('property-scroll').scrollWidth <= element('property-scroll').clientWidth, '应能横向滚动到右栏且显示完整控件');
       assert(deleteButton.left >= panel.left && deleteButton.right <= panel.right && deleteButton.bottom <= frame.contentWindow.innerHeight + 1,
         '删除站点应可滚动到且完整显示，按钮底边为 ' + deleteButton.bottom + '，窗口高度为 ' + frame.contentWindow.innerHeight);

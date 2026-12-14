@@ -6,8 +6,15 @@
   const defaults = { theme: 'system', canvas: 'dots', motion: 'system', showTutorial: true };
   const root = window.document.documentElement;
   const systemTheme = window.matchMedia('(prefers-color-scheme: dark)');
+  const mobileLiteQuery = window.matchMedia('(max-width: 768px)');
   const listeners = new Set();
   const completedTutorials = new Set();
+
+  function applyLayout() {
+    root.dataset.layout = mobileLiteQuery.matches ? 'mobile-lite' : 'desktop';
+  }
+  mobileLiteQuery.addEventListener('change', applyLayout);
+  applyLayout();
 
   function normalize(values) {
     return {

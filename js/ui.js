@@ -136,6 +136,7 @@
       App.previewZoom?.refresh(App.layout.width, App.layout.height);
       if (global.SignPanel) SignPanel.syncRightPanel();
       if (global.SignClipboard) SignClipboard.sync();
+      if (global.MobileLite) MobileLite.sync();
     },
 
     /** 选中元素（null = 取消选中，回到标识牌设置） */
@@ -183,6 +184,9 @@
     selectAll: function () { App.selectMany(App.elementOrder(), App.selection.elementId); },
 
     alignmentTargets: function (key) {
+      if (key === 'elementAlign') {
+        return App.state && App.state.widthMode === 'fixed' ? App.selectedIds() : [];
+      }
       var types = key === 'align' ? ['bilingual-text', 'small-bilingual-text']
         : key === 'contentAlign' ? ['number-line', 'text-line', 'exit'] : null;
       if (!types) return [];
@@ -192,14 +196,25 @@
     },
 
     alignmentValue: function (key) {
-      var values = App.alignmentTargets(key).map(function (id) { return SignState.findElement(App.state, id).element.props.align; });
+      var prop = key === 'elementAlign' ? 'elementAlign' : 'align';
+      var values = App.alignmentTargets(key).map(function (id) { return SignState.findElement(App.state, id).element.props[prop]; });
       return values.every(function (value) { return value === values[0]; }) ? values[0] || 'left' : null;
     },
 
     setAlignment: function (key, value) {
-      if (!['left', 'center', 'right'].includes(value) || (key === 'contentAlign' && value === 'center')) return;
+      if (!['elementAlign', 'align', 'contentAlign'].includes(key) ||
+          !['left', 'center', 'right'].includes(value) ||
+          (key === 'contentAlign' && value === 'center')) return;
       var identifiers = App.alignmentTargets(key);
-      if (identifiers.length) App.update(function (state) { return SignState.updateElementsProps(state, identifiers, { align: value }); });
+      if (!identifiers.length) return;
+      if (key === 'elementAlign') {
+        App.update(function (state) {
+          var cleared = SignState.resetElementPositions(state, identifiers);
+          return SignState.updateElementsProps(cleared, identifiers, { elementAlign: value });
+        });
+        return;
+      }
+      App.update(function (state) { return SignState.updateElementsProps(state, identifiers, { align: value }); });
     },
 
     deleteSelection: function () {

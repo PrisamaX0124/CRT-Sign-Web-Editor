@@ -95,6 +95,7 @@
       if (id) App.selectedId = id;
       App.hoverKey = null;
       groupKey = null; sync(); paintInteraction();
+      if (global.MobileLite) global.MobileLite.sync();
     },
     elementOrder: function () { return App.scene.elements.map(function (item) { return item.key; }); },
     selectAll: function () { App.selectMany(App.elementOrder(), App.selectedKey); },
@@ -619,7 +620,7 @@
     $('property-heading').focus({ preventScroll: true });
   });
   // Preserve controls and text drag selections while allowing blank clicks anywhere on the page.
-  var selectionControls = 'button, input, select, textarea, label, a, summary, [contenteditable], [role="button"], .field, .station-item, .platform-section, #platform-element-toolbar, dialog';
+  var selectionControls = 'button, input, select, textarea, label, a, summary, [contenteditable], [role="button"], .field, .station-item, .platform-section, #platform-element-toolbar, dialog, .ml-topbar, .ml-bottom-bar, .ml-export-sheet, .ml-more-sheet, .ml-switcher-menu, .ml-zoom-pill, .ml-sheet-bar';
   var pagePointer = null, suppressPageClick = false;
   document.addEventListener('pointerdown', function (event) {
     if (event.button !== 0 || event.isPrimary === false) return;

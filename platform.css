@@ -10,7 +10,7 @@
 .station-drag-handle svg { stroke-width: 3.2; }
 .station-item { position: relative; user-select: none; }
 .station-item.station-dragging { opacity: 0; }
-.station-item.station-drag-ghost { position: fixed; z-index: 120; pointer-events: none; margin: 0; opacity: .97; background: var(--panel-bg); border: 1px solid var(--accent); box-shadow: 0 4px 18px #0002; }
+.station-item.station-drag-ghost { position: fixed; z-index: 120; pointer-events: none; margin: 0; opacity: .97; background: var(--panel-bg); border: 1px solid var(--accent); box-shadow: var(--elevated-shadow); }
 #station-count { font-size: 11px; color: var(--text-dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .station-list-help { padding: 14px 16px 10px; color: var(--text-dim); font-size: 11px; }
 #station-list { position: relative; flex: 1; overflow-y: auto; padding: 0 10px 12px; }
