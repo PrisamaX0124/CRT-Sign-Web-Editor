@@ -21,6 +21,11 @@
   var h = UI.h;
 
   var overlay, svg, elIndicator, rowIndicator, canvasScroll, elementToolbar, palettePreview, canvasWrap;
+  var selectionLayer, hoverBox, selectedBoxesLayer, groupSelectionBox;
+  var hoveredElementId = null;
+  var lastSelectionSignature = '';
+  var altInspectActive = false;
+  var nudgeOverlayTimer = null;
   var positionMode, positionMovement, resetPositionButton, toolbarElementAlign;
   var toolbarAlignments = [];
   var toolbarPaddingControls = [];
@@ -50,6 +55,8 @@
 
     // Pointer Events 一套代码服务鼠标 + 触屏 + 笔（会话按 pointerId 锁定）
     svg.addEventListener('pointerdown', onElementPointerDown);
+    svg.addEventListener('pointermove', onCanvasPointerMove);
+    svg.addEventListener('pointerleave', onCanvasPointerLeave);
     document.addEventListener('pointerdown', onPagePointerDown, true);
     document.addEventListener('pointermove', onPagePointerMove, true);
     document.addEventListener('pointerup', onPagePointerUp, true);
@@ -62,16 +69,20 @@
     }, true);
     window.addEventListener('blur', function () {
       pagePointer = null;
+      stopAltInspect();
+      clearNudgeOverlay();
       finishRowDrag(false, false);
       cancelPalettePointerDrag();
     });
     document.addEventListener('click', onPageClick);
     document.addEventListener('keydown', onKeyDown);
+    document.addEventListener('keyup', onKeyUp);
     document.getElementById('add-row-btn').addEventListener('click', function () {
       App.update(State.addRow);
     });
 
     var wrap = canvasWrap = document.getElementById('canvas-wrap');
+    buildSelectionLayer(wrap);
     palettePreview = document.createElementNS(Core.SVG_NS, 'svg');
     palettePreview.classList.add('palette-drop-preview');
     palettePreview.setAttribute('aria-hidden', 'true');
@@ -181,18 +192,261 @@
 
     var empty = state.rows.every(function (r) { return r.elements.length === 0; });
     document.getElementById('empty-hint').hidden = !empty;
+    syncSelectionOverlay(true);
+    if (altInspectActive) syncAltInspect();
     syncElementToolbar();
   }
 
+  function createSelectionHandles() {
+    return ['nw', 'ne', 'sw', 'se'].map(function (corner) {
+      return h('span', { class: 'canvas-selection-handle', 'data-handle': corner, 'aria-hidden': 'true' });
+    });
+  }
+
+  function buildSelectionLayer(wrap) {
+    selectionLayer = h('div', { id: 'guidance-selection-layer', class: 'canvas-selection-layer', 'aria-hidden': 'true' });
+    hoverBox = h('div', { class: 'canvas-selection-box is-hover', hidden: '' });
+    selectedBoxesLayer = h('div', { class: 'canvas-selection-items' });
+    groupSelectionBox = h('div', { class: 'canvas-selection-group', hidden: '' }, createSelectionHandles());
+    selectionLayer.appendChild(hoverBox);
+    selectionLayer.appendChild(selectedBoxesLayer);
+    selectionLayer.appendChild(groupSelectionBox);
+    wrap.insertBefore(selectionLayer, overlay);
+  }
+
+  function findSlotById(elementId) {
+    if (!App.layout || !elementId) return null;
+    for (var ri = 0; ri < App.layout.rows.length; ri++) {
+      var slots = App.layout.rows[ri].elements;
+      for (var ei = 0; ei < slots.length; ei++) {
+        if (slots[ei].id === elementId) return { rowIndex: ri, slot: slots[ei] };
+      }
+    }
+    return null;
+  }
+
+  function elementIdAtPoint(ev) {
+    var g = ev.target && ev.target.closest ? ev.target.closest('g.element') : null;
+    if (g && svg.contains(g)) return g.getAttribute('data-element-id');
+    var pt = toSignPoint(ev);
+    if (!pt || !App.layout) return null;
+    for (var ri = 0; ri < App.layout.rows.length; ri++) {
+      var slots = App.layout.rows[ri].elements;
+      for (var ei = slots.length - 1; ei >= 0; ei--) {
+        var box = slots[ei].box;
+        if (pt.x >= box.x && pt.x <= box.x + box.width && pt.y >= box.y && pt.y <= box.y + box.height) {
+          return slots[ei].id;
+        }
+      }
+    }
+    return null;
+  }
+
+  function placePercentBox(node, box, layout, scale) {
+    node.style.left = (box.x / layout.width * 100) + '%';
+    node.style.top = (box.y / layout.height * 100) + '%';
+    node.style.width = (box.width / layout.width * 100) + '%';
+    node.style.height = (box.height / layout.height * 100) + '%';
+    node.dataset.compact = String(box.width * scale < 28 || box.height * scale < 24);
+  }
+
+  function syncSelectionOverlay(allowReveal) {
+    if (!selectionLayer || !App.layout) return;
+    var layout = App.layout;
+    var rect = svg.getBoundingClientRect();
+    var scale = layout.width ? (rect.width / layout.width) : 1;
+    var ids = App.selectedIds();
+    var selectedSet = new Set(ids);
+    var signature = ids.join(',');
+    var shouldReveal = Boolean(allowReveal && signature && signature !== lastSelectionSignature);
+    lastSelectionSignature = signature;
+
+    // 悬停框（Alt 查距期间隐藏蓝色悬停框，突出 Sketch 红色目标框）
+    var hoverFound = !altInspectActive && hoveredElementId && !selectedSet.has(hoveredElementId)
+      ? findSlotById(hoveredElementId) : null;
+    if (hoverFound) {
+      placePercentBox(hoverBox, hoverFound.slot.box, layout, scale);
+      hoverBox.hidden = false;
+    } else {
+      hoverBox.hidden = true;
+    }
+
+    var slots = [];
+    for (var ri = 0; ri < layout.rows.length; ri++) {
+      var rowSlots = layout.rows[ri].elements;
+      for (var ei = 0; ei < rowSlots.length; ei++) {
+        if (selectedSet.has(rowSlots[ei].id)) slots.push(rowSlots[ei]);
+      }
+    }
+
+    var multi = slots.length > 1;
+    while (selectedBoxesLayer.children.length > slots.length) selectedBoxesLayer.lastChild.remove();
+    while (selectedBoxesLayer.children.length < slots.length) {
+      selectedBoxesLayer.appendChild(h('div', { class: 'canvas-selection-box is-selected' }));
+    }
+
+    slots.forEach(function (slot, index) {
+      var node = selectedBoxesLayer.children[index];
+      placePercentBox(node, slot.box, layout, scale);
+      var needsHandles = !multi;
+      var hasHandles = node.children.length === 4;
+      if (needsHandles && !hasHandles) {
+        node.replaceChildren();
+        createSelectionHandles().forEach(function (handle) { node.appendChild(handle); });
+      } else if (!needsHandles && hasHandles) {
+        node.replaceChildren();
+      }
+      if (shouldReveal) {
+        delete node.dataset.selectionReveal;
+        void node.offsetWidth;
+        node.dataset.selectionReveal = 'true';
+      }
+    });
+
+    if (multi) {
+      var union = global.ElementAlignment.selectionRect(slots.map(function (s) { return s.box; }));
+      placePercentBox(groupSelectionBox, union, layout, scale);
+      groupSelectionBox.hidden = false;
+    } else {
+      groupSelectionBox.hidden = true;
+    }
+  }
+
+  function onCanvasPointerMove(ev) {
+    var nextId = elementIdAtPoint(ev);
+    if (nextId !== hoveredElementId) {
+      hoveredElementId = nextId;
+      syncSelectionOverlay(false);
+      if (altInspectActive) syncAltInspect();
+    }
+  }
+
+  function onCanvasPointerLeave() {
+    if (hoveredElementId !== null) {
+      hoveredElementId = null;
+      syncSelectionOverlay(false);
+      if (altInspectActive) syncAltInspect();
+    }
+  }
+
+  function clearNudgeOverlay() {
+    if (nudgeOverlayTimer !== null) {
+      clearTimeout(nudgeOverlayTimer);
+      nudgeOverlayTimer = null;
+    }
+    if (!altInspectActive && !positionMovement?.isDragging?.()) {
+      positionMovement?.showOverlay(null);
+    }
+  }
+
+  function stopAltInspect() {
+    if (!altInspectActive) return;
+    altInspectActive = false;
+    if (canvasWrap) delete canvasWrap.dataset.inspectingDistances;
+    syncSelectionOverlay(false);
+    if (!positionMovement?.isDragging?.()) positionMovement?.showOverlay(null);
+  }
+
+  function syncAltInspect() {
+    if (!altInspectActive || !positionMovement || positionMovement.isDragging() || !App.layout) return;
+    var ids = App.selectedIds();
+    if (!ids.length) { stopAltInspect(); return; }
+    if (canvasWrap) canvasWrap.dataset.inspectingDistances = 'true';
+    var selectedSet = new Set(ids);
+    var selectedBoxes = [];
+    var selectedContentBoxes = [];
+    var selectedRows = new Set();
+    App.layout.rows.forEach(function (row, ri) {
+      row.elements.forEach(function (slot) {
+        if (selectedSet.has(slot.id)) {
+          selectedBoxes.push(slot.box);
+          if (slot.contentBox) selectedContentBoxes.push(slot.contentBox);
+          selectedRows.add(ri);
+        }
+      });
+    });
+    if (!selectedBoxes.length) { stopAltInspect(); return; }
+    var selectedBox = global.ElementAlignment.selectionRect(selectedBoxes);
+    var selectedContent = selectedContentBoxes.length ? global.ElementAlignment.selectionRect(selectedContentBoxes) : null;
+    var targetFound = hoveredElementId && !selectedSet.has(hoveredElementId) ? findSlotById(hoveredElementId) : null;
+    var sameRowOthers = [];
+    App.layout.rows.forEach(function (row, ri) {
+      if (!selectedRows.has(ri)) return;
+      row.elements.forEach(function (slot) {
+        if (!selectedSet.has(slot.id)) {
+          sameRowOthers.push(Object.assign({ rowIndex: ri, sameRow: true, contentBox: slot.contentBox }, slot.box));
+        }
+      });
+    });
+    var data = global.ElementAlignment.measureInspection(
+      selectedBox,
+      targetFound ? targetFound.slot.box : null,
+      sameRowOthers,
+      App.layout.width,
+      App.layout.height,
+      {
+        selectedContent: selectedContent,
+        targetContent: targetFound ? targetFound.slot.contentBox : null,
+      }
+    );
+    positionMovement.showOverlay(data, App.layout.width, App.layout.height);
+  }
+
+  function showTransientNudgeMeasurements() {
+    if (!positionMovement || !App.layout) return;
+    clearNudgeOverlay();
+    var ids = App.selectedIds();
+    if (!ids.length) return;
+    var selectedSet = new Set(ids);
+    var selectedBoxes = [];
+    var selectedRows = new Set();
+    App.layout.rows.forEach(function (row, ri) {
+      row.elements.forEach(function (slot) {
+        if (selectedSet.has(slot.id)) {
+          selectedBoxes.push(slot.box);
+          selectedRows.add(ri);
+        }
+      });
+    });
+    if (!selectedBoxes.length) return;
+    var selectedBox = global.ElementAlignment.selectionRect(selectedBoxes);
+    var sameRowOthers = [];
+    App.layout.rows.forEach(function (row, ri) {
+      if (!selectedRows.has(ri)) return;
+      row.elements.forEach(function (slot) {
+        if (!selectedSet.has(slot.id)) sameRowOthers.push(Object.assign({ rowIndex: ri, sameRow: true }, slot.box));
+      });
+    });
+    var data = global.ElementAlignment.measureInspection(selectedBox, null, sameRowOthers, App.layout.width, App.layout.height);
+    // 方向键只微调水平位置，保留水平间距标注减少干扰。
+    data.measurements = data.measurements.filter(function (item) { return item.orientation === 'horizontal'; });
+    positionMovement.showOverlay(data, App.layout.width, App.layout.height);
+    nudgeOverlayTimer = setTimeout(function () {
+      nudgeOverlayTimer = null;
+      if (!altInspectActive && !positionMovement.isDragging()) positionMovement.showOverlay(null);
+    }, 900);
+  }
+
   function selectPositionElements(identifier) {
+    stopAltInspect();
+    clearNudgeOverlay();
     var identifiers = App.selectedIds();
     // 触摸期间重绘原图会移除指针按下的位置，浏览器可能就此停止发送拖动事件。
     if (!identifiers.includes(identifier)) identifiers = [identifier];
     var selected = new Set(identifiers);
     var elements = App.layout.rows.flatMap(function (row) { return row.elements; });
-    var boxes = elements.filter(function (element) { return selected.has(element.id); }).map(function (element) { return element.box; });
+    var selectedSlots = elements.filter(function (element) { return selected.has(element.id); });
+    var boxes = selectedSlots.map(function (element) { return element.box; });
     if (!boxes.length) return null;
-    var moving = global.ElementAlignment.selectionBounds(boxes);
+    var moving = global.ElementAlignment.selectionRect(boxes);
+    var contentBoxes = selectedSlots.map(function (element) { return element.contentBox || element.box; });
+    var movingContent = global.ElementAlignment.selectionRect(contentBoxes);
+    var contentInsets = {
+      left: Math.max(0, movingContent.x - moving.x),
+      right: Math.max(0, (moving.x + moving.width) - (movingContent.x + movingContent.width)),
+      top: Math.max(0, movingContent.y - moving.y),
+      bottom: Math.max(0, (moving.y + moving.height) - (movingContent.y + movingContent.height)),
+    };
     var canvasWidth = App.layout.width;
     var selectedRows = App.layout.rows.map(function (row, index) {
       return row.elements.some(function (element) { return selected.has(element.id); }) ? index : -1;
@@ -201,11 +455,14 @@
       identifier: identifier,
       identifiers: identifiers,
       moving: moving,
+      contentInsets: contentInsets,
+      frameWidth: App.state.frameWidth || 0,
       others: App.layout.rows.flatMap(function (row, rowIndex) {
         return row.elements.filter(function (element) { return !selected.has(element.id); })
-          .map(function (element) { return Object.assign({ rowIndex: rowIndex }, element.box); });
+          .map(function (element) { return Object.assign({ rowIndex: rowIndex, contentBox: element.contentBox }, element.box); });
       }),
       canvasWidth: canvasWidth,
+      canvasHeight: App.layout.height,
       limits: global.ElementAlignment.limitsWithinCanvas(boxes, canvasWidth),
       rowHeight: App.state.rowHeight,
       sourceRow: State.findElement(App.state, identifier).rowIndex,
@@ -462,11 +719,32 @@
       animateExcludeIds: selection.identifiers,
     });
     var selected = new Set(selection.identifiers);
-    var boxes = layout.rows.flatMap(function (row) { return row.elements; }).filter(function (element) {
-      return selected.has(element.id);
-    }).map(function (element) { return element.box; });
-    var actual = global.ElementAlignment.selectionBounds(boxes);
-    return Math.abs(actual.x - selection.moving.x - distance) < 0.01 && Math.abs(actual.width - selection.moving.width) < 0.01;
+    var boxes = [];
+    var contentBoxes = [];
+    var selectedRowIndices = new Set();
+    layout.rows.forEach(function (row, ri) {
+      row.elements.forEach(function (element) {
+        if (selected.has(element.id)) {
+          boxes.push(element.box);
+          if (element.contentBox) contentBoxes.push(element.contentBox);
+          selectedRowIndices.add(ri);
+        }
+      });
+    });
+    var actual = global.ElementAlignment.selectionRect(boxes);
+    var actualContent = contentBoxes.length ? global.ElementAlignment.selectionRect(contentBoxes) : null;
+    var others = layout.rows.flatMap(function (row, ri) {
+      return row.elements.filter(function (element) { return !selected.has(element.id); }).map(function (element) {
+        return Object.assign({ rowIndex: ri, sameRow: selectedRowIndices.has(ri), contentBox: element.contentBox }, element.box);
+      });
+    });
+    return {
+      fits: Math.abs(actual.x - selection.moving.x - distance) < 0.01 && Math.abs(actual.width - selection.moving.width) < 0.01,
+      activeBox: actual,
+      activeContentBox: actualContent,
+      others: others,
+      canvasHeight: layout.height,
+    };
   }
 
   // ─── 选中元素的浮动操作栏（HTML，不参与SVG导出）──────────────
@@ -705,6 +983,8 @@
   }
 
   function positionElementToolbar() {
+    syncSelectionOverlay(false);
+    if (altInspectActive) syncAltInspect();
     if (!elementToolbar || elementToolbar.hidden || !svg) return;
     // 不插入DOM，也不重建按钮：移动/调边距后焦点仍留在当前按钮。
     var selected = Array.prototype.slice.call(svg.querySelectorAll('g.element.selected'));
@@ -895,11 +1175,22 @@
     if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
     // 模态对话框打开时不响应
     if (document.querySelector('.modal-mask')) return;
+    if (ev.key === 'Alt' && !ev.ctrlKey && !ev.metaKey && !ev.shiftKey) {
+      if (App.selectedIds().length > 0 && !positionMovement?.isDragging?.()) {
+        ev.preventDefault();
+        if (!altInspectActive) {
+          altInspectActive = true;
+          syncSelectionOverlay(false);
+          syncAltInspect();
+        }
+      }
+      return;
+    }
     if ((ev.ctrlKey || ev.metaKey) && !ev.altKey && ev.key.toLowerCase() === 'a') {
       ev.preventDefault(); App.selectAll(); return;
     }
     if (ev.key === 'Escape' && App.selection.elementId) {
-      ev.preventDefault(); cancelElementDrag(); App.select(null); return;
+      ev.preventDefault(); stopAltInspect(); clearNudgeOverlay(); cancelElementDrag(); App.select(null); return;
     }
     if ((ev.ctrlKey || ev.metaKey) && !ev.altKey && ev.key.toLowerCase() === 'z') {
       ev.preventDefault();
@@ -907,10 +1198,37 @@
       else App.undo();
       return;
     }
+    if ((ev.key === 'ArrowLeft' || ev.key === 'ArrowRight') && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
+      if (t && t.closest && t.closest('select, button, summary, [role="tab"], [role="tablist"], [role="menu"]')) return;
+      var nudgeIds = App.selectedIds();
+      if (!freeMovementEnabled() || !nudgeIds.length || !App.layout) return;
+      ev.preventDefault();
+      var selectedBoxes = App.layout.rows.flatMap(function (row) { return row.elements; })
+        .filter(function (slot) { return nudgeIds.indexOf(slot.id) >= 0; })
+        .map(function (slot) { return slot.box; });
+      if (!selectedBoxes.length) return;
+      var nudgeLimits = global.ElementAlignment.limitsWithinCanvas(selectedBoxes, App.layout.width);
+      var rawStep = (ev.key === 'ArrowLeft' ? -1 : 1) * (ev.shiftKey ? 10 : 1);
+      var step = Core.clamp(rawStep, nudgeLimits.left, nudgeLimits.right);
+      if (!step) return;
+      var nudged = Render.moveFreeElements(App.state, App.layout, nudgeIds, step, 0);
+      if (nudged !== App.state) {
+        App.update(function () { return nudged; }, 'nudge');
+        showTransientNudgeMeasurements();
+      }
+      return;
+    }
     if (ev.key !== 'Delete' && ev.key !== 'Backspace') return;
     if (!App.selection.elementId) return;
     ev.preventDefault();
     App.deleteSelection();
+  }
+
+  function onKeyUp(ev) {
+    if (ev.key === 'Alt' && altInspectActive) {
+      ev.preventDefault();
+      stopAltInspect();
+    }
   }
 
   // ─── 元素指针拖拽（行内排序 / 跨行移动）────────────────────
@@ -1257,14 +1575,18 @@
       if (canFreePlaceInRow(ri, measured.width)) {
         var canvasWidth = App.layout.width;
         var scale = svg.getBoundingClientRect().width / canvasWidth || 1;
-        var moving = { x: 0, width: measured.width };
+        var rowLayout = App.layout.rows[ri];
+        var moving = { x: 0, y: rowLayout.y, width: measured.width, height: rowLayout.height };
         var limits = global.ElementAlignment.limitsWithinCanvas([moving], canvasWidth);
         var others = App.layout.rows.flatMap(function (r, rowIndex) {
-          return r.elements.map(function (slot) { return Object.assign({ rowIndex: rowIndex, sameRow: rowIndex === ri }, slot.box); });
+          return r.elements.map(function (slot) {
+            return Object.assign({ rowIndex: rowIndex, sameRow: rowIndex === ri, contentBox: slot.contentBox }, slot.box);
+          });
         });
         var rawX = pt.x - measured.width / 2;
-        var aligned = global.ElementAlignment.alignMovement(
-          moving, others, canvasWidth, rawX, scale, limits, positionMovement.isAlignmentEnabled()
+        var aligned = global.ElementAlignment.computeSmartAlignment(
+          moving, others, canvasWidth, rawX, scale, limits, positionMovement.isAlignmentEnabled(),
+          { canvasHeight: App.layout.height, frameWidth: App.state.frameWidth || 0 }
         );
         return {
           kind: 'new',
@@ -1364,7 +1686,40 @@
     if (target.kind === 'new' && target.mode === 'free') {
       var placedSlot = layout.rows[target.rowIndex]?.elements.find(function (slot) { return slot.id === target.element.id; });
       var guideFits = placedSlot && Math.abs(placedSlot.box.x - target.x) < 0.5 && Math.abs(placedSlot.box.width - target.width) < 1;
-      positionMovement?.showGuide(guideFits ? target.guide : null, layout.width);
+      var overlayData = null;
+      if (placedSlot && positionMovement?.isAlignmentEnabled?.()) {
+        var resolvedOthers = layout.rows.flatMap(function (r, rowIndex) {
+          return r.elements.filter(function (slot) { return slot.id !== target.element.id; })
+            .map(function (slot) {
+              return Object.assign({ rowIndex: rowIndex, sameRow: rowIndex === target.rowIndex, contentBox: slot.contentBox }, slot.box);
+            });
+        });
+        var snapAnalysis = global.ElementAlignment.computeSmartAlignment(
+          { x: 0, y: placedSlot.box.y, width: placedSlot.box.width, height: placedSlot.box.height },
+          resolvedOthers,
+          layout.width,
+          placedSlot.box.x,
+          scale,
+          { left: 0, right: layout.width },
+          Boolean(guideFits),
+          {
+            activeBox: placedSlot.box,
+            activeContentBox: placedSlot.contentBox,
+            resolvedOthers: resolvedOthers,
+            canvasHeight: layout.height,
+            frameWidth: App.state.frameWidth || 0,
+          }
+        );
+        overlayData = {
+          activeBox: placedSlot.box,
+          showActiveFrame: true,
+          guides: guideFits ? snapAnalysis.guides : [],
+          horizontalGuides: snapAnalysis.horizontalGuides,
+          anchors: snapAnalysis.anchors,
+          measurements: snapAnalysis.measurements,
+        };
+      }
+      positionMovement?.showGuide(guideFits ? target.guide : null, layout.width, overlayData, layout.height);
     } else {
       positionMovement?.showGuide(null);
     }
@@ -1578,6 +1933,9 @@
 
   var paletteDragActive = false, paletteDragCancelled = false;
   function resetProject() {
+    stopAltInspect();
+    clearNudgeOverlay();
+    hoveredElementId = null;
     cancelElementDrag();
     finishRowDrag(false, false);
     cancelPalettePointerDrag();

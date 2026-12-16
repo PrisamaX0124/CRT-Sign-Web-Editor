@@ -95,7 +95,7 @@
     const snap = query('#guidance-alignment');
     const first = state.createElement('arrow', { backgroundColor: '#FF0000' });
     const second = state.createElement('arrow');
-    function setup() {
+    async function setup() {
       let sign = state.updateSignSettings(state.createSign(), { width: 768, frameWidth: 2 });
       sign = state.addRow(sign);
       sign = state.addElement(sign, sign.rows[0].id, first);
@@ -105,6 +105,7 @@
       const zoom = query('#guidance-zoom select');
       zoom.value = '100';
       zoom.dispatchEvent(new editor.Event('change'));
+      while (query('#canvas-scroll').dataset.zoomTransition) await nextFrame(editor);
     }
     function position(row) { return application.layout.rows[row].elements[0].box; }
     function boxFor(identifier) {
@@ -118,7 +119,7 @@
     }
 
     await test('自由移动默认开启，同一行内可吸附到牌面中心，预览、撤销和导出一致', async () => {
-      setup();
+      await setup();
       assert(positionMode.textContent.includes('自由移动') && positionMode.getAttribute('aria-pressed') === 'true' && snap, '自由移动未默认开启');
       const original = application.state;
       const box = position(0);
@@ -160,7 +161,7 @@
     });
 
     await test('向下拖动会使整个元素吸附到另一行，目标行内其他元素平滑让位', async () => {
-      setup();
+      await setup();
       application.select(null);
       const source = graphic.querySelector('g[data-element-id="' + first.id + '"]');
       const original = application.state;
@@ -231,8 +232,8 @@
       movement.cancel();
     });
 
-    await test('旧项目的纵向偏移被忽略，横向位置保留', () => {
-      setup();
+    await test('旧项目的纵向偏移被忽略，横向位置保留', async () => {
+      await setup();
       const original = application.state;
       const previous = state.updateElementProps(original, first.id, { positionOffset: { x: 32, y: original.rowHeight / 2 } });
       const restored = state.deserializeSign(state.serializeSign(previous));
@@ -243,7 +244,7 @@
     });
 
     await test('导向标识多选按整组选框对齐，关闭吸附后保留拖动的精确位置', async () => {
-      setup();
+      await setup();
       application.selectMany([first.id, second.id]);
       const firstBox = position(0), secondBox = position(1);
       const centered = (application.layout.width - Math.max(firstBox.width, secondBox.width)) / 2;
@@ -268,7 +269,7 @@
     });
 
     await test('导向标识放大后按屏幕距离吸附，取消拖动会清理参考线并保留原位置', async () => {
-      setup();
+      await setup();
       const zoom = query('#guidance-zoom select');
       zoom.value = '200';
       zoom.dispatchEvent(new editor.Event('change'));
@@ -329,7 +330,7 @@
     });
 
     await test('导向标识可贴住相邻元素的边缘，排序模式可将整个元素移入另一行', async () => {
-      setup();
+      await setup();
       const neighbor = position(1);
       const edge = neighbor.x + neighbor.width;
       const movement = start({ x: edge + 3, y: 0 });
@@ -352,7 +353,7 @@
 
 
     await test('导向标识的两个开关有图标，关闭吸附拖过边缘后仍可选中元素', async () => {
-      setup();
+      await setup();
       assert(positionMode.querySelector('svg[aria-hidden="true"] path') && snap.querySelector('svg[aria-hidden="true"] path'), '开关缺少图标');
       snap.click();
       const zoom = query('#guidance-zoom select');
@@ -377,8 +378,8 @@
       snap.click();
     });
 
-    await test('导向标识多选拖过角落时，所有元素都留在画布内并保持相对位置', () => {
-      setup();
+    await test('导向标识多选拖过角落时，所有元素都留在画布内并保持相对位置', async () => {
+      await setup();
       application.selectMany([first.id, second.id]);
       const before = [position(0), position(1)];
       const movement = start({ x: 1500, y: 900 });
@@ -480,6 +481,117 @@
       assert(query('#element-toolbar [data-element-align]').hidden, '重新开启自由移动后应隐藏浮动栏元素对齐');
     });
 
+    await test('导向标识类 Sketch 吸附显示间距胶囊、等距分布、Alt 查距、Alt 暂关吸附与键盘微调', async () => {
+      await editor.document.fonts.ready;
+      // 等待字体分片加载后的 60ms 防抖重绘完成，避免中途打断拖动测试。
+      await new Promise(resolve => editor.setTimeout(resolve, 90));
+      const zoom = query('#guidance-zoom select');
+      zoom.value = '100';
+      zoom.dispatchEvent(new editor.Event('change'));
+      while (query('#canvas-scroll').dataset.zoomTransition) await nextFrame(editor);
+
+      const a = state.createElement('space', { widthRatio: 0.8 });
+      const b = state.createElement('space', { widthRatio: 0.8 });
+      const c = state.createElement('space', { widthRatio: 0.8 });
+      let sign = state.updateSignSettings(state.createSign(), { width: 900, rowHeight: 120 });
+      sign = state.addRow(sign);
+      sign = state.addElement(sign, sign.rows[0].id, a);
+      sign = state.addElement(sign, sign.rows[0].id, b);
+      sign = state.addElement(sign, sign.rows[0].id, c);
+      const lower = state.createElement('space', { widthRatio: 0.8 });
+      sign = state.addElement(sign, sign.rows[1].id, lower);
+      application.update(() => sign);
+      application.update(project => {
+        let next = state.updateElementProps(project, a.id, { positionOffset: { anchor: 'left', x: 40 } });
+        next = state.updateElementProps(next, b.id, { positionOffset: { anchor: 'left', x: 180 } });
+        next = state.updateElementProps(next, c.id, { positionOffset: { anchor: 'left', x: 420 } });
+        return state.updateElementProps(next, lower.id, { positionOffset: { anchor: 'left', x: 300 } });
+      });
+
+      const bBox = boxFor(b.id), cBox = boxFor(c.id);
+      const scale = graphic.getBoundingClientRect().width / application.layout.width;
+      const gapAB = bBox.x - (boxFor(a.id).x + boxFor(a.id).width);
+      // 拖 c 靠近 b 右缘 + gapAB（等距位置）
+      const equalX = bBox.x + bBox.width + gapAB;
+      const movement = drag(editor, graphic, query('#sign-svg [data-element-id="' + c.id + '"] .hitbox'),
+        { x: cBox.x + cBox.width / 2, y: cBox.y + cBox.height / 2 }, { x: equalX - cBox.x + 3, y: 0 }, scale);
+      movement.move();
+      await nextFrame(editor);
+      const overlaySvg = query('.alignment-sketch-overlay');
+      assert(overlaySvg && overlaySvg.querySelector('.snap-active-box') && overlaySvg.querySelector('.snap-active-corner'), '拖动时应显示克制的活动边界与四角角标');
+      assert(overlaySvg.querySelectorAll('.snap-badge').length >= 2, '拖动时应显示类 Sketch 红色间距数值胶囊');
+      assert(overlaySvg.querySelectorAll('.snap-cross').length >= 4, '拖动时应显示类 Sketch 交叉锚点标记');
+      assert(overlaySvg.querySelectorAll('.snap-badge[data-equal="true"]').length >= 2, '等距吸附时应高亮两段相等间距胶囊');
+
+      // 拖动期间按住 Alt 临时关闭吸附
+      editor.document.dispatchEvent(new editor.KeyboardEvent('keydown', { key: 'Alt', altKey: true, bubbles: true, cancelable: true }));
+      await nextFrame(editor);
+      const freePreviewNode = query('.position-preview g.element[data-element-id="' + c.id + '"]');
+      near(parseFloat(freePreviewNode.getAttribute('transform').match(/translate\(([-\d.]+)/)[1]), equalX + 3, '按住 Alt 期间应按原始位置移动');
+      await finishGuide(editor);
+      assert(!guide(editor, 'vertical'), '拖动期间按住 Alt 应临时关闭参考线吸附');
+      editor.document.dispatchEvent(new editor.KeyboardEvent('keyup', { key: 'Alt', altKey: false, bubbles: true, cancelable: true }));
+      await nextFrame(editor);
+      movement.drop();
+      near(boxFor(c.id).x, equalX, '松手后应落在等距位置');
+
+      // 选中元素后按住 Alt 悬停另一元素查距
+      application.select(a.id);
+      const lowerHit = query('#sign-svg [data-element-id="' + lower.id + '"] .hitbox');
+      const lowerRect = lowerHit.getBoundingClientRect();
+      graphic.dispatchEvent(new editor.PointerEvent('pointermove', {
+        bubbles: true, pointerType: 'mouse',
+        clientX: lowerRect.left + lowerRect.width / 2, clientY: lowerRect.top + lowerRect.height / 2,
+      }));
+      editor.document.dispatchEvent(new editor.KeyboardEvent('keydown', { key: 'Alt', altKey: true, bubbles: true, cancelable: true }));
+      await nextFrame(editor);
+      assert(query('.alignment-sketch-overlay .snap-badge'), '按住 Alt 悬停另一元素应显示查距胶囊');
+      assert(!query('.alignment-sketch-overlay .snap-active-box'), 'Alt 查距应保留原蓝色选框而不重复叠加拖动边界');
+      editor.document.dispatchEvent(new editor.KeyboardEvent('keyup', { key: 'Alt', altKey: false, bubbles: true, cancelable: true }));
+      await nextFrame(editor);
+      assert(!query('.alignment-sketch-overlay .snap-badge'), '松开 Alt 后应清除查距标注');
+
+      // 键盘方向键微调（1px / Shift+10px）
+      const beforeX = boxFor(a.id).x;
+      editor.document.dispatchEvent(new editor.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
+      near(boxFor(a.id).x, beforeX + 1, '按右方向键应微调 +1px');
+      editor.document.dispatchEvent(new editor.KeyboardEvent('keydown', { key: 'ArrowRight', shiftKey: true, bubbles: true, cancelable: true }));
+      near(boxFor(a.id).x, beforeX + 11, '按 Shift+右方向键应微调 +10px');
+      application.undo();
+      near(boxFor(a.id).x, beforeX, '方向键连续微调应合并为一步撤销');
+    });
+
+    await test('导向标识画布选中框具备高对比度双层描边、底色和四角手柄，多选显示组选框', async () => {
+      await setup();
+      application.select(first.id);
+      await nextFrame(editor);
+      const box = query('#guidance-selection-layer .canvas-selection-box.is-selected');
+      assert(box, '导向标识选中元素应显示统一画布选中框');
+      const style = editor.getComputedStyle(box);
+      assert(parseFloat(style.borderTopWidth) >= 1 && style.borderTopStyle === 'solid' && style.boxShadow !== 'none', '导向选中框应具备清晰细边与对比描边');
+      assert(style.backgroundColor !== 'rgba(0, 0, 0, 0)', '导向选中框应有克制的高亮底纹');
+      assert(box.querySelectorAll('.canvas-selection-handle').length === 4, '单选应显示四个角手柄');
+
+      application.selectMany([first.id, second.id]);
+      await nextFrame(editor);
+      assert(editor.document.querySelectorAll('#guidance-selection-layer .canvas-selection-box.is-selected').length === 2, '多选应为每个元素显示选框');
+      assert(query('#guidance-selection-layer .canvas-selection-group'), '多选应显示外层组选框');
+    });
+
+    const transfer = await open('../index.html?editor=transfer');
+    await test('换乘标识画布选中框与悬停框统一使用高对比度样式和四角手柄', async () => {
+      const target = transfer.document.querySelector('[data-transfer-element="line:first"]');
+      assert(target, '找不到换乘线路命中区');
+      target.dispatchEvent(new transfer.MouseEvent('click', { bubbles: true }));
+      await nextFrame(transfer);
+      const box = transfer.document.querySelector('#transfer-selection-layer .canvas-selection-box.is-selected:not([hidden])');
+      assert(box, '换乘标识选中后应显示统一画布选中框');
+      const style = transfer.getComputedStyle(box);
+      assert(parseFloat(style.borderTopWidth) >= 1 && style.borderTopStyle === 'solid' && style.boxShadow !== 'none', '换乘选中框应具备清晰细边与对比描边');
+      assert(style.backgroundColor !== 'rgba(0, 0, 0, 0)', '换乘选中框应有克制的高亮底纹');
+      assert(box.querySelectorAll('.canvas-selection-handle').length === 4, '换乘选中框应显示四个角手柄');
+    });
+
     const platform = await open('../platform.html');
     const platformApplication = platform.App;
     const platformState = platform.PlatformState;
@@ -522,6 +634,11 @@
       const original = setupPlatform('station');
       const key = 'station:title';
       checkPlatformDrag(original, key, { x: 20, y: 90 });
+      const outline = platformQuery('#element-selection-outline');
+      const style = platform.getComputedStyle(outline);
+      assert(parseFloat(style.borderTopWidth) >= 1 && style.borderTopStyle === 'solid' && style.boxShadow !== 'none', '站台选中框应具备清晰细边与对比描边');
+      assert(style.backgroundColor !== 'rgba(0, 0, 0, 0)', '站台选中框应有克制的高亮底纹');
+      assert(outline.querySelectorAll('.canvas-selection-handle').length === 4, '站台单选应显示四个角手柄');
       const input = platformQuery('#element-offset-x');
       input.value = '2.375';
       input.dispatchEvent(new platform.Event('change', { bubbles: true }));

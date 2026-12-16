@@ -10,65 +10,80 @@
   dialog.className = 'editor-settings-dialog';
   dialog.setAttribute('aria-labelledby', 'editor-settings-heading');
   dialog.innerHTML = `
-    <header class="project-dialog-heading">
-      <div>
-        <h2 id="editor-settings-heading">编辑器设置</h2>
-        <p class="project-dialog-intro">设置自动保存，三个编辑器共用。</p>
-      </div>
-      <button type="button" class="dialog-close" data-control-icon="close" aria-label="关闭设置" autofocus></button>
-    </header>
-    <form id="editor-settings-form" aria-label="编辑器设置">
-      <section class="settings-section" aria-labelledby="settings-appearance">
-        <h3 id="settings-appearance">界面与画布</h3>
-        <fieldset class="settings-field">
-          <legend>界面主题</legend>
-          <div class="settings-choices">
-            <label><input type="radio" name="theme" value="system" checked><span><span class="settings-sample theme-system" aria-hidden="true"></span>跟随系统</span></label>
-            <label><input type="radio" name="theme" value="light"><span><span class="settings-sample theme-light" aria-hidden="true"></span>浅色</span></label>
-            <label><input type="radio" name="theme" value="dark"><span><span class="settings-sample theme-dark" aria-hidden="true"></span>深色</span></label>
-          </div>
-        </fieldset>
-        <fieldset class="settings-field">
-          <legend>画布背景</legend>
-          <div class="settings-choices">
-            <label><input type="radio" name="canvas" value="dots" checked><span><span class="settings-sample canvas-dots" aria-hidden="true"></span>点阵</span></label>
-            <label><input type="radio" name="canvas" value="grid"><span><span class="settings-sample canvas-grid" aria-hidden="true"></span>方格</span></label>
-            <label><input type="radio" name="canvas" value="plain"><span><span class="settings-sample canvas-plain" aria-hidden="true"></span>纯色</span></label>
-          </div>
-        </fieldset>
-      </section>
-      <section class="settings-section" aria-labelledby="settings-interaction">
-        <h3 id="settings-interaction">操作与帮助</h3>
-        <label class="settings-option">
-          <span><strong>减少动态效果</strong><small>打开后，直接切换面板、版式和缩放。关闭时跟随系统设置。</small></span>
-          <input class="settings-switch" type="checkbox" name="motion" role="switch">
-        </label>
-        <label class="settings-option">
-          <span><strong>首次打开时显示教程</strong><small>每个编辑器各提示一次。也可以从编辑器顶部随时重看。</small></span>
-          <input class="settings-switch" type="checkbox" name="showTutorial" role="switch" checked>
-        </label>
-      </section>
-      <section class="settings-section settings-fonts-section" aria-labelledby="settings-fonts" ${fontManager ? '' : 'hidden'}>
-        <h3 id="settings-fonts">字体与离线缓存</h3>
-        <p class="settings-fonts-intro">网页按实际字符分片加载并缓存 MiSans 字体。弱网或离线环境下，可直接导入本机字体文件（仅存于本机浏览器，三个编辑器共用）。</p>
-        <ul class="settings-font-list" id="settings-font-list" aria-label="本机离线字体"></ul>
-        <div class="settings-font-actions">
-          <button type="button" class="btn" id="settings-font-import-batch">批量导入本机字体</button>
-          <button type="button" class="btn" id="settings-font-clear-cache">清除在线缓存</button>
+    <div class="settings-dialog-shell">
+      <header class="project-dialog-heading settings-header">
+        <div>
+          <h2 id="editor-settings-heading">编辑器设置</h2>
+          <p class="project-dialog-intro">设置自动保存，三个编辑器共用。</p>
         </div>
-        <p class="settings-font-cache-meta" id="settings-font-cache-meta"></p>
-        <input type="file" id="settings-font-file-input" accept=".ttf,.otf,.woff2,.woff" hidden>
-        <input type="file" id="settings-font-batch-input" accept=".ttf,.otf,.woff2,.woff" multiple hidden>
-      </section>
-      <div class="settings-footer">
+        <button type="button" class="dialog-close" data-control-icon="close" aria-label="关闭设置" autofocus></button>
+      </header>
+      <form id="editor-settings-form" class="settings-body" aria-label="编辑器设置">
+        <section class="settings-section" aria-labelledby="settings-appearance">
+          <h3 id="settings-appearance">界面与画布</h3>
+          <fieldset class="settings-field">
+            <legend>界面主题</legend>
+            <div class="settings-choices">
+              <label><input type="radio" name="theme" value="system" checked><span><span class="settings-sample theme-system" aria-hidden="true"></span><span class="settings-choice-label">跟随系统</span></span></label>
+              <label><input type="radio" name="theme" value="light"><span><span class="settings-sample theme-light" aria-hidden="true"></span><span class="settings-choice-label">浅色</span></span></label>
+              <label><input type="radio" name="theme" value="dark"><span><span class="settings-sample theme-dark" aria-hidden="true"></span><span class="settings-choice-label">深色</span></span></label>
+            </div>
+          </fieldset>
+          <fieldset class="settings-field">
+            <legend>画布背景</legend>
+            <div class="settings-choices">
+              <label><input type="radio" name="canvas" value="dots" checked><span><span class="settings-sample canvas-dots" aria-hidden="true"></span><span class="settings-choice-label">点阵</span></span></label>
+              <label><input type="radio" name="canvas" value="grid"><span><span class="settings-sample canvas-grid" aria-hidden="true"></span><span class="settings-choice-label">方格</span></span></label>
+              <label><input type="radio" name="canvas" value="plain"><span><span class="settings-sample canvas-plain" aria-hidden="true"></span><span class="settings-choice-label">纯色</span></span></label>
+            </div>
+          </fieldset>
+        </section>
+        <section class="settings-section" aria-labelledby="settings-interaction">
+          <h3 id="settings-interaction">操作与帮助</h3>
+          <div class="settings-card">
+            <label class="settings-option">
+              <span><strong>减少动态效果</strong><small>打开后，直接切换面板、版式和缩放。关闭时跟随系统设置。</small></span>
+              <input class="settings-switch" type="checkbox" name="motion" role="switch">
+            </label>
+            <label class="settings-option">
+              <span><strong>首次打开时显示教程</strong><small>每个编辑器各提示一次，也可从顶部随时重看。</small></span>
+              <input class="settings-switch" type="checkbox" name="showTutorial" role="switch" checked>
+            </label>
+          </div>
+        </section>
+        <section class="settings-section settings-fonts-section" aria-labelledby="settings-fonts" ${fontManager ? '' : 'hidden'}>
+          <details class="settings-collapsible" id="settings-fonts-details">
+            <summary class="settings-collapsible-summary">
+              <span class="settings-collapsible-copy">
+                <strong id="settings-fonts">字体与离线缓存</strong>
+                <small id="settings-fonts-summary">按需分片加载，支持导入本机离线字体</small>
+              </span>
+            </summary>
+            <div class="settings-collapsible-body">
+              <p class="settings-fonts-intro">网页按实际字符分片加载并缓存 MiSans 字体。弱网或离线环境下，可直接导入本机字体文件（仅存于本机浏览器，三个编辑器共用）。</p>
+              <ul class="settings-font-list" id="settings-font-list" aria-label="本机离线字体"></ul>
+              <div class="settings-font-actions">
+                <button type="button" class="btn" id="settings-font-import-batch">批量导入本机字体</button>
+                <button type="button" class="btn" id="settings-font-clear-cache">清除在线缓存</button>
+              </div>
+              <p class="settings-font-cache-meta" id="settings-font-cache-meta"></p>
+            </div>
+          </details>
+          <input type="file" id="settings-font-file-input" accept=".ttf,.otf,.woff2,.woff" hidden>
+          <input type="file" id="settings-font-batch-input" accept=".ttf,.otf,.woff2,.woff" multiple hidden>
+        </section>
+      </form>
+      <footer class="settings-footer">
         <p id="settings-status" role="status"></p>
         <button type="button" class="btn" id="settings-reset">恢复默认设置</button>
-      </div>
-    </form>`;
+      </footer>
+    </div>`;
   document.body.append(dialog);
   const form = dialog.querySelector('form');
   const status = dialog.querySelector('#settings-status');
   const fontList = dialog.querySelector('#settings-font-list');
+  const fontsDetails = dialog.querySelector('#settings-fonts-details');
+  const fontsSummary = dialog.querySelector('#settings-fonts-summary');
   const cacheMeta = dialog.querySelector('#settings-font-cache-meta');
   const singleFileInput = dialog.querySelector('#settings-font-file-input');
   const batchFileInput = dialog.querySelector('#settings-font-batch-input');
@@ -124,6 +139,13 @@
     }));
 
     const stats = await fontManager.getCacheStats();
+    const importedCount = slots.filter(slot => slot.imported).length;
+    if (fontsSummary) {
+      const parts = [];
+      parts.push(importedCount > 0 ? '已导入 ' + importedCount + ' 个本机字体' : '按需分片加载');
+      if (stats.chunkCount > 0) parts.push('已缓存 ' + stats.chunkCount + ' 个分片');
+      fontsSummary.textContent = parts.join(' · ');
+    }
     if (cacheMeta) {
       cacheMeta.textContent = stats.chunkCount > 0
         ? '浏览器已持久缓存 ' + stats.chunkCount + ' 个在线字体分片，再次打开无需重新下载。'
@@ -132,11 +154,20 @@
   }
 
   trigger.addEventListener('click', () => {
+    dialog.inert = false;
+    if (fontsDetails) fontsDetails.open = false;
+    status.textContent = '';
     dialog.showModal();
     refreshFontSection();
   });
-  dialog.querySelector('.dialog-close').addEventListener('click', () => dialog.close());
-  dialog.addEventListener('close', () => trigger.focus({ preventScroll: true }));
+  dialog.querySelector('.dialog-close').addEventListener('click', () => {
+    dialog.inert = true;
+    dialog.close();
+  });
+  dialog.addEventListener('close', () => {
+    dialog.inert = true;
+    trigger.focus({ preventScroll: true });
+  });
 
   function refresh() {
     const saved = preferences.read();

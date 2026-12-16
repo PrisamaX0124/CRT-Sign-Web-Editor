@@ -128,7 +128,18 @@
         const settingsDialog = find(tab, '#editor-settings:modal');
         const close = settingsDialog?.querySelector('.dialog-close[data-control-icon="close"]');
         assert(close && tab.document.activeElement === close, '设置应复用弹窗右上角的关闭按钮');
+        const fontsDetails = settingsDialog.querySelector('#settings-fonts-details');
+        if (tab.SignFontManager) {
+          assert(fontsDetails && !fontsDetails.open, '字体与离线缓存选项应默认折叠收起');
+          fontsDetails.querySelector('summary').click();
+          assert(fontsDetails.open, '点击标题后应可展开字体与离线缓存');
+          fontsDetails.querySelector('summary').click();
+        }
+        await Promise.allSettled(settingsDialog.getAnimations().map(animation => animation.finished));
+        const openTop = settingsDialog.getBoundingClientRect().top;
         close.click();
+        assert(tab.getComputedStyle(settingsDialog).transform === 'none', '关闭弹窗时不应叠加未过渡的 transform 突兀位移');
+        assert(Math.abs(settingsDialog.getBoundingClientRect().top - openTop) < 2, '点击关闭瞬间弹窗不应突兀下移');
         await waitFor(() => !settingsDialog.open && tab.document.activeElement === settings, '关闭后应回到打开设置的按钮');
 
         const sidebar = [...tab.document.querySelectorAll('.editor-right')].find(panel => panel.getClientRects().length);

@@ -8,12 +8,12 @@
   <script src="js/editor-preferences.js?v=a5dec62c88ac"></script>
   <link rel="preload" href="fonts-subsets/MiSans-Regular/00.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="fonts.css?v=fdf72247cc96">
-  <link rel="stylesheet" href="style.css?v=0d24dc586547">
-  <link rel="stylesheet" href="platform.css?v=9c9961847a5c">
-  <link rel="stylesheet" href="transfer.css?v=0076ce190c15">
-  <link rel="stylesheet" href="project-dialog.css?v=78d0bf0cb894">
+  <link rel="stylesheet" href="style.css?v=55617c009fb1">
+  <link rel="stylesheet" href="platform.css?v=663351769f7b">
+  <link rel="stylesheet" href="transfer.css?v=4d9979c26e96">
+  <link rel="stylesheet" href="project-dialog.css?v=3b4e278b2f9c">
   <link rel="stylesheet" href="image-upload.css?v=acaca4cf84e1">
-  <link rel="stylesheet" href="editor-interface.css?v=9d7a0b7bd4e5">
+  <link rel="stylesheet" href="editor-interface.css?v=57ef2e4c0d30">
   <link rel="stylesheet" href="mobile-lite.css?v=f9a8c035669c">
 </head>
 <body class="editor-page" data-editor="guidance">
@@ -144,13 +144,24 @@
         <div class="editor-footer-controls">
           <details class="footer-shortcuts">
             <summary>快捷键</summary>
-            <div class="shortcut-hints" aria-label="选择快捷键">
-              <span class="shortcut-hint"><kbd>Ctrl / ⌘</kbd><span class="shortcut-description">单击加选</span></span>
-              <span class="shortcut-hint"><kbd>Shift</kbd><span class="shortcut-description">单击范围选择</span></span>
-              <span class="shortcut-hint"><kbd>Esc</kbd><span class="shortcut-description">取消选择</span></span>
-              <span class="shortcut-hint"><kbd>滚轮</kbd><span class="shortcut-description">放大或缩小</span></span>
-              <span class="shortcut-hint"><kbd>Shift + 滚轮</kbd><span class="shortcut-description">横向移动</span></span>
-              <span class="shortcut-hint"><kbd>双击空白处</kbd><span class="shortcut-description">适应画布</span></span>
+            <div class="shortcut-hints" aria-label="快捷操作说明">
+              <div class="shortcut-group">
+                <div class="shortcut-group-title">选择</div>
+                <span class="shortcut-hint"><span class="shortcut-description">单击加选</span><span class="shortcut-keys"><kbd>Ctrl</kbd><span class="shortcut-sep">/</span><kbd>⌘</kbd></span></span>
+                <span class="shortcut-hint"><span class="shortcut-description">范围选择</span><span class="shortcut-keys"><kbd>Shift</kbd><span class="shortcut-sep">+</span><kbd>单击</kbd></span></span>
+                <span class="shortcut-hint"><span class="shortcut-description">取消选择</span><span class="shortcut-keys"><kbd>Esc</kbd></span></span>
+              </div>
+              <div class="shortcut-group">
+                <div class="shortcut-group-title">对齐与微调</div>
+                <span class="shortcut-hint"><span class="shortcut-description">查距／暂关吸附</span><span class="shortcut-keys"><kbd>Alt</kbd></span></span>
+                <span class="shortcut-hint"><span class="shortcut-description">微调 1px（Shift 10px）</span><span class="shortcut-keys"><kbd>←</kbd><kbd>→</kbd></span></span>
+              </div>
+              <div class="shortcut-group">
+                <div class="shortcut-group-title">画布视图</div>
+                <span class="shortcut-hint"><span class="shortcut-description">放大或缩小</span><span class="shortcut-keys"><kbd>滚轮</kbd></span></span>
+                <span class="shortcut-hint"><span class="shortcut-description">横向移动</span><span class="shortcut-keys"><kbd>Shift</kbd><span class="shortcut-sep">+</span><kbd>滚轮</kbd></span></span>
+                <span class="shortcut-hint"><span class="shortcut-description">适应画布</span><span class="shortcut-keys"><kbd>双击空白</kbd></span></span>
+              </div>
             </div>
           </details>
           <div class="preview-zoom" id="guidance-zoom" role="group" aria-label="画布位置和缩放"></div>
@@ -229,6 +240,15 @@
         <div class="preview-zoom-stage">
           <div class="transfer-paper">
             <svg id="transfer-sign" xmlns="http://www.w3.org/2000/svg" role="group" aria-label="换乘标识牌上的元素"></svg>
+            <div id="transfer-selection-layer" class="canvas-selection-layer" aria-hidden="true">
+              <div id="transfer-hover-outline" class="canvas-selection-box is-hover" hidden></div>
+              <div id="transfer-selection-outline" class="canvas-selection-box is-selected" hidden>
+                <span class="canvas-selection-handle" data-handle="nw"></span>
+                <span class="canvas-selection-handle" data-handle="ne"></span>
+                <span class="canvas-selection-handle" data-handle="sw"></span>
+                <span class="canvas-selection-handle" data-handle="se"></span>
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -251,11 +271,17 @@
         <div class="editor-footer-controls">
           <details class="footer-shortcuts">
             <summary>快捷键</summary>
-            <div class="shortcut-hints" aria-label="选择快捷键">
-              <span class="shortcut-hint"><kbd>Esc</kbd><span class="shortcut-description">取消选择</span></span>
-              <span class="shortcut-hint"><kbd>滚轮</kbd><span class="shortcut-description">放大或缩小</span></span>
-              <span class="shortcut-hint"><kbd>Shift + 滚轮</kbd><span class="shortcut-description">横向移动</span></span>
-              <span class="shortcut-hint"><kbd>双击空白处</kbd><span class="shortcut-description">适应画布</span></span>
+            <div class="shortcut-hints" aria-label="快捷操作说明">
+              <div class="shortcut-group">
+                <div class="shortcut-group-title">选择</div>
+                <span class="shortcut-hint"><span class="shortcut-description">取消选择</span><span class="shortcut-keys"><kbd>Esc</kbd></span></span>
+              </div>
+              <div class="shortcut-group">
+                <div class="shortcut-group-title">画布视图</div>
+                <span class="shortcut-hint"><span class="shortcut-description">放大或缩小</span><span class="shortcut-keys"><kbd>滚轮</kbd></span></span>
+                <span class="shortcut-hint"><span class="shortcut-description">横向移动</span><span class="shortcut-keys"><kbd>Shift</kbd><span class="shortcut-sep">+</span><kbd>滚轮</kbd></span></span>
+                <span class="shortcut-hint"><span class="shortcut-description">适应画布</span><span class="shortcut-keys"><kbd>双击空白</kbd></span></span>
+              </div>
             </div>
           </details>
           <div class="preview-zoom" id="transfer-zoom" role="group" aria-label="画布位置和缩放"></div>
@@ -375,15 +401,15 @@
   <script src="js/icons.js?v=56f8223a7f88"></script>
   <script src="js/directions.js?v=ee4de99a856a"></script>
   <script src="js/state.js?v=93427b89ece5"></script>
-  <script src="js/render.js?v=32e2f972fafe"></script>
+  <script src="js/render.js?v=531fc4b58c3d"></script>
   <script src="js/editor-motion.js?v=4f0a9a2097e5"></script>
   <script src="js/editor-loader.js?v=5a05ea5478cf"></script>
-  <script src="js/editor-controls.js?v=f017ae794818"></script>
+  <script src="js/editor-controls.js?v=31b0aedcc35e"></script>
   <script src="js/notifications.js?v=b1c6888661ad"></script>
   <script src="js/editor-panels.js?v=3357ef87141d"></script>
   <script src="js/property-tabs.js?v=3bf1ec5addf4"></script>
   <script src="js/preview-zoom.js?v=87a111ebb39d"></script>
-  <script src="js/element-alignment.js?v=d1bd30283de2"></script>
+  <script src="js/element-alignment.js?v=a31b896e9f69"></script>
   <script src="js/ui.js?v=0148d0e1d1ae"></script>
   <script src="js/clipboard.js?v=20bc52d4a1b3"></script>
   <script src="js/presets.js?v=c27f1656b2a2"></script>
@@ -393,7 +419,7 @@
   <script src="js/image-upload-dialog.js?v=c2c10b20959b"></script>
   <script src="js/color-picker.js?v=ff9a1681fc76"></script>
   <script src="js/panel.js?v=92552c10e713"></script>
-  <script src="js/interact.js?v=e0f50f4762fc"></script>
+  <script src="js/interact.js?v=72bd5cf26100"></script>
   <script>
     if (new URLSearchParams(location.search).get('editor') === 'transfer') {
       document.title = 'CRT标识编辑器 - 换乘标识';
@@ -417,8 +443,8 @@
   <script src="js/platform/patterns.js?v=69d5f1917d7b"></script>
   <script src="js/transfer/state.js?v=5cb8ba75907e"></script>
   <script src="js/transfer/render.js?v=16d4a7deb8c6"></script>
-  <script src="js/transfer/main.js?v=61c0176b7134"></script>
-  <script src="js/editor-settings.js?v=aecced5c8cd7"></script>
+  <script src="js/transfer/main.js?v=9e65d26195d1"></script>
+  <script src="js/editor-settings.js?v=b75c29247902"></script>
   <script src="js/mobile-lite.js?v=df7226d98426"></script>
   <script src="js/editor-tutorial.js?v=41836e624993"></script>
 </body>

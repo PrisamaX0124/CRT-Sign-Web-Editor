@@ -1,7 +1,7 @@
 #transfer-sign { display: block; width: 100%; height: auto; }
-.transfer-hit-target { fill: transparent; stroke: transparent; cursor: pointer; }
-.transfer-hit-target:is(:hover, :focus-visible) { stroke: var(--selection); stroke-dasharray: 4 3; stroke-width: 1; outline: 0; }
-.transfer-hit-target[aria-pressed="true"] { stroke: var(--selection); stroke-dasharray: none; stroke-width: 2; }
+.transfer-hit-target { fill: transparent; stroke: transparent; cursor: pointer; outline: 0; }
+.transfer-hit-target:is(:hover, :focus-visible) { stroke: transparent; outline: 0; }
+.transfer-hit-target[aria-pressed="true"] { stroke: transparent; }
 #transfer-element-toolbar {
   position: absolute;
   z-index: 20;

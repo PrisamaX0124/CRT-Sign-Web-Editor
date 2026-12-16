@@ -500,3 +500,151 @@ test('同行元素只吸附贴边避免穿过时卡顿，跨行元素继续支�
   checkMovement(moving, [otherRowBox], 94, { distance: 95, guide: 115 });
   checkMovement(moving, [otherRowBox], 103, { distance: 100, guide: 100 });
 });
+
+test('类 Sketch 等距分布与对称边距吸附，同时返回匹配间距标注', () => {
+  const { computeSmartAlignment } = browser.ElementAlignment;
+  assert.equal(typeof computeSmartAlignment, 'function', '应导出 computeSmartAlignment');
+
+  // 同行已有 A[0..60] 与 B[84..144]（间距 24px），拖动 C(宽 50) 靠近 144 + 24 = 168 应吸附等距 24
+  const a = { x: 0, width: 60, y: 0, height: 100, rowIndex: 0, sameRow: true };
+  const b = { x: 84, width: 60, y: 0, height: 100, rowIndex: 0, sameRow: true };
+  const c = { x: 240, width: 50, y: 0, height: 100 };
+  const equalResult = computeSmartAlignment(c, [a, b], 400, -70, 1, limits, true, {
+    activeBox: { x: 168, y: 0, width: 50, height: 100 },
+    canvasHeight: 100,
+  });
+  assert.equal(equalResult.distance, -72);
+  const equalBadges = equalResult.measurements.filter(item => item.equal && Math.abs(item.value - 24) < 0.1);
+  assert.ok(equalBadges.length >= 2, '等距吸附应同时标出两段 24px 间距');
+
+  // 对称边距：左侧 A[24..84] 距左缘 24px，拖动 B(宽 60) 靠近右缘 400 - 24 - 60 = 316 应吸附对称边距 24
+  const leftInset = { x: 24, width: 60, y: 0, height: 100, rowIndex: 0, sameRow: true };
+  const rightMover = { x: 200, width: 60, y: 0, height: 100 };
+  const symmetric = computeSmartAlignment(rightMover, [leftInset], 400, 118, 1, limits, true, {
+    activeBox: { x: 316, y: 0, width: 60, height: 100 },
+    canvasHeight: 100,
+  });
+  assert.equal(symmetric.distance, 116);
+  const marginBadges = symmetric.measurements.filter(item => item.equal && Math.abs(item.value - 24) < 0.1);
+  assert.ok(marginBadges.length >= 2, '对称边距吸附应同时标出左右 24px 边距');
+});
+
+test('类 Sketch 多重对齐线与交叉锚点标记收集所有同时命中的对齐边', () => {
+  const { computeSmartAlignment } = browser.ElementAlignment;
+  const upper = { x: 100, width: 80, y: 0, height: 100, rowIndex: 0, sameRow: false };
+  const lowerMoving = { x: 0, width: 80, y: 100, height: 100 };
+  const result = computeSmartAlignment(lowerMoving, [upper], 400, 102, 1, limits, true, {
+    activeBox: { x: 100, y: 100, width: 80, height: 100 },
+    canvasHeight: 200,
+  });
+  assert.equal(result.distance, 100);
+  const xs = new Set(result.guides.map(item => Math.round(item.x)));
+  assert.ok(xs.has(100) && xs.has(140) && xs.has(180), '等宽跨行对齐应同时收集左缘、中心和右缘三条参考线');
+  assert.ok(result.anchors.length >= 6, '应生成元素边缘与目标交点的交叉锚点');
+});
+
+test('类 Sketch Alt 查距计算同行与跨行间距并生成虚线延长线', () => {
+  const { measureInspection } = browser.ElementAlignment;
+  assert.equal(typeof measureInspection, 'function', '应导出 measureInspection');
+
+  // 同行相邻查距
+  const selected = { x: 120, y: 0, width: 80, height: 100 };
+  const sameRowTarget = { x: 240, y: 0, width: 60, height: 100 };
+  const sameRow = measureInspection(selected, sameRowTarget, [], 400, 100);
+  assert.equal(sameRow.measurements.length, 1);
+  assert.equal(sameRow.measurements[0].orientation, 'horizontal');
+  assert.equal(sameRow.measurements[0].value, 40);
+
+  // 跨行查距（第 0 行与第 2 行之间）
+  const crossTarget = { x: 260, y: 200, width: 60, height: 100 };
+  const crossRow = measureInspection(selected, crossTarget, [], 400, 300);
+  const horizontal = crossRow.measurements.find(item => item.orientation === 'horizontal');
+  const vertical = crossRow.measurements.find(item => item.orientation === 'vertical');
+  assert.ok(horizontal && horizontal.value === 60 && horizontal.extensions.length > 0, '跨行水平间距应附带虚线延长线');
+  assert.ok(vertical && vertical.value === 100 && vertical.extensions.length > 0, '跨行竖直间距应附带虚线延长线');
+});
+
+test('拖动过程中按住 Alt 临时关闭吸附，松开 Alt 后立即恢复吸附', () => {
+  const movement = createMovement();
+  movement.pointer('pointerdown', 26, 39);
+  movement.pointer('pointermove', 209, 39);
+  movement.frame();
+  assert.equal(movement.previews.at(-1), 180);
+  assert.equal(movement.guide.hidden, false);
+  movement.document.dispatchEvent(Object.assign(new Event('keydown', { cancelable: true }), { key: 'Alt', altKey: true }));
+  movement.frame();
+  assert.equal(movement.previews.at(-1), 183);
+  assert.equal(movement.guide.hidden, true);
+  movement.document.dispatchEvent(Object.assign(new Event('keyup', { cancelable: true }), { key: 'Alt', altKey: false }));
+  movement.frame();
+  assert.equal(movement.previews.at(-1), 180);
+  assert.equal(movement.guide.hidden, false);
+  movement.controller.cancelActive();
+});
+
+test('吸附锚点随实际对齐边和中心动态转移，不再静态堆砌在未对齐的边上', () => {
+  const { computeSmartAlignment } = browser.ElementAlignment;
+  const target = { x: 200, width: 80, y: 0, height: 100, rowIndex: 0, sameRow: false };
+  const movingBox = { x: 0, width: 60, y: 100, height: 100 };
+
+  // 1. 左缘对齐 target 左缘(200)：锚点集中在 x=200，不应在未对齐的右缘(260)的顶/底角出现静态锚点
+  const leftSnap = computeSmartAlignment(movingBox, [target], 500, 198, 1, limits, true, {
+    activeBox: { x: 200, y: 100, width: 60, height: 100 },
+    canvasHeight: 200,
+  });
+  assert.equal(leftSnap.distance, 200);
+  assert.ok(leftSnap.anchors.some(pt => Math.abs(pt.x - 200) < 0.1 && Math.abs(pt.y - 100) < 0.1), '左缘对齐应在 x=200 顶角出现锚点');
+  assert.ok(!leftSnap.anchors.some(pt => Math.abs(pt.x - 260) < 0.1 && Math.abs(pt.y - 100) < 0.1), '未对齐的右缘顶角不应出现静态锚点');
+
+  // 2. 中心对齐 target 中心(240)：锚点动态转移到中心轴 x=240（含菱形中心锚点），左缘(210)顶角无锚点
+  const centerSnap = computeSmartAlignment(movingBox, [target], 500, 212, 1, limits, true, {
+    activeBox: { x: 210, y: 100, width: 60, height: 100 },
+    canvasHeight: 200,
+  });
+  assert.equal(centerSnap.distance, 210);
+  assert.ok(centerSnap.anchors.some(pt => Math.abs(pt.x - 240) < 0.1 && pt.kind === 'center'), '中心对齐应动态生成中心轴锚点');
+  assert.ok(!centerSnap.anchors.some(pt => Math.abs(pt.x - 210) < 0.1 && Math.abs(pt.y - 100) < 0.1), '中心对齐时左缘顶角不应残留锚点');
+});
+
+test('支持跨行视觉内容边界、灰框内缘和水平内容导轨等多样化参考线', () => {
+  const { computeSmartAlignment } = browser.ElementAlignment;
+  // 跨行元素外框在 [100..220]，实际内容区在 [120..200]；拖动元素宽 100，内容左内边距 10px
+  const upper = {
+    x: 100, width: 120, y: 0, height: 100, rowIndex: 0, sameRow: false,
+    contentBox: { x: 120, y: 16, width: 80, height: 68 },
+  };
+  const movingBox = { x: 0, width: 100, y: 100, height: 100 };
+  // 拖动到 x=112（内容左缘 122，靠近 upper 内容左缘 120）应吸附到 x=110，产出 content-edge 类型参考线与动态内容锚点
+  const contentSnap = computeSmartAlignment(movingBox, [upper], 500, 112, 1, limits, true, {
+    canvasHeight: 200,
+    contentInsets: { left: 10, right: 10, top: 16, bottom: 16 },
+    activeBox: { x: 110, y: 100, width: 100, height: 100 },
+    activeContentBox: { x: 120, y: 116, width: 80, height: 68 },
+  });
+  assert.equal(contentSnap.distance, 110);
+  assert.ok(contentSnap.guides.some(g => g.type === 'content-edge' && Math.abs(g.x - 120) < 0.1), '应产出内容区视觉齐平参考线');
+  assert.ok(contentSnap.anchors.some(pt => Math.abs(pt.x - 120) < 0.1 && Math.abs(pt.y - 116) < 0.1), '锚点应动态落在内容区边界上');
+
+  // 灰框内缘吸附（frameWidth = 12）
+  const frameSnap = computeSmartAlignment(movingBox, [], 500, 14, 1, limits, true, {
+    frameWidth: 12,
+    canvasHeight: 200,
+    activeBox: { x: 12, y: 100, width: 100, height: 100 },
+  });
+  assert.equal(frameSnap.distance, 12);
+  assert.ok(frameSnap.guides.some(g => g.type === 'frame-edge' && Math.abs(g.x - 12) < 0.1), '应产出灰框内缘参考线');
+
+  // 同行邻居内容顶底齐平时产出水平参考导轨
+  const sameRowPeer = {
+    x: 260, width: 100, y: 100, height: 100, rowIndex: 1, sameRow: true,
+    contentBox: { x: 270, y: 116, width: 80, height: 68 },
+  };
+  const withHorizontal = computeSmartAlignment(movingBox, [sameRowPeer], 500, 80, 1, limits, true, {
+    canvasHeight: 200,
+    contentInsets: { left: 10, right: 10, top: 16, bottom: 16 },
+    activeBox: { x: 80, y: 100, width: 100, height: 100 },
+    activeContentBox: { x: 90, y: 116, width: 80, height: 68 },
+  });
+  assert.ok(Array.isArray(withHorizontal.horizontalGuides) && withHorizontal.horizontalGuides.length >= 2,
+    '同行内容区顶底齐平时应产出水平参考导轨');
+});

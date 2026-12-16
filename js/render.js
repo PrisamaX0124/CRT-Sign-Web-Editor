@@ -783,6 +783,32 @@
         };
       });
       if (placed) spaceElementsInOrder(elements, width);
+      elements.forEach(function (slot, index) {
+        var el = row.elements[index];
+        var b = slot.box;
+        if (el.type === 'space') {
+          slot.contentBox = { x: b.x, y: b.y, width: b.width, height: b.height };
+          return;
+        }
+        var pad = el.props.padding || { top: 0, right: 0, bottom: 0, left: 0 };
+        var leftInset = (pad.left || 0) * h * scale;
+        var rightInset = (pad.right || 0) * h * scale;
+        var topInset, bottomInset;
+        if (el.type === 'divider') {
+          var barHeight = Math.max(4, Core.clamp(el.props.heightRatio || 0.72, 0.2, 1) * h) * scale;
+          topInset = Math.max(0, (b.height - barHeight) / 2);
+          bottomInset = topInset;
+        } else {
+          topInset = (pad.top || 0) * h * scale;
+          bottomInset = (pad.bottom || 0) * h * scale;
+        }
+        slot.contentBox = {
+          x: b.x + leftInset,
+          y: b.y + topInset,
+          width: Math.max(1, b.width - leftInset - rightInset),
+          height: Math.max(1, b.height - topInset - bottomInset),
+        };
+      });
       var contentWidth = elements.reduce(function (acc, s) { return acc + s.width; }, 0);
       return { id: row.id, y: top, height: h, elements: elements, contentWidth: contentWidth };
     });

@@ -7,11 +7,11 @@
   <script src="js/editor-preferences.js?v=a5dec62c88ac"></script>
   <link rel="preload" href="fonts-subsets/MiSans-Regular/00.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="fonts.css?v=fdf72247cc96">
-  <link rel="stylesheet" href="style.css?v=0d24dc586547">
-  <link rel="stylesheet" href="platform.css?v=9c9961847a5c">
-  <link rel="stylesheet" href="project-dialog.css?v=78d0bf0cb894">
+  <link rel="stylesheet" href="style.css?v=55617c009fb1">
+  <link rel="stylesheet" href="platform.css?v=663351769f7b">
+  <link rel="stylesheet" href="project-dialog.css?v=3b4e278b2f9c">
   <link rel="stylesheet" href="image-upload.css?v=acaca4cf84e1">
-  <link rel="stylesheet" href="editor-interface.css?v=9d7a0b7bd4e5">
+  <link rel="stylesheet" href="editor-interface.css?v=57ef2e4c0d30">
   <link rel="stylesheet" href="mobile-lite.css?v=f9a8c035669c">
 </head>
 <body class="editor-page platform-page" data-editor="platform">
@@ -128,9 +128,20 @@
         <div class="preview-zoom-stage">
           <div id="platform-paper">
             <svg id="platform-svg" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="站台标识牌实时预览"></svg>
-            <div id="element-hover-outline" class="platform-element-outline" hidden></div>
-            <div id="element-selection-outline" class="platform-element-outline selected" hidden></div>
+            <div id="element-hover-outline" class="platform-element-outline canvas-selection-box is-hover" hidden></div>
+            <div id="element-selection-outline" class="platform-element-outline canvas-selection-box is-selected selected" hidden>
+              <span class="canvas-selection-handle" data-handle="nw" aria-hidden="true"></span>
+              <span class="canvas-selection-handle" data-handle="ne" aria-hidden="true"></span>
+              <span class="canvas-selection-handle" data-handle="sw" aria-hidden="true"></span>
+              <span class="canvas-selection-handle" data-handle="se" aria-hidden="true"></span>
+            </div>
             <div id="element-multi-outlines"></div>
+            <div id="element-group-outline" class="canvas-selection-group" hidden aria-hidden="true">
+              <span class="canvas-selection-handle" data-handle="nw"></span>
+              <span class="canvas-selection-handle" data-handle="ne"></span>
+              <span class="canvas-selection-handle" data-handle="sw"></span>
+              <span class="canvas-selection-handle" data-handle="se"></span>
+            </div>
           </div>
         </div>
       </div>
@@ -150,13 +161,19 @@
         <div class="editor-footer-controls">
           <details class="footer-shortcuts">
             <summary>快捷键</summary>
-            <div class="shortcut-hints" aria-label="选择快捷键">
-              <span class="shortcut-hint"><kbd>Ctrl / ⌘</kbd><span class="shortcut-description">单击加选</span></span>
-              <span class="shortcut-hint"><kbd>Shift</kbd><span class="shortcut-description">单击范围选择</span></span>
-              <span class="shortcut-hint"><kbd>Esc</kbd><span class="shortcut-description">取消选择</span></span>
-              <span class="shortcut-hint"><kbd>滚轮</kbd><span class="shortcut-description">放大或缩小</span></span>
-              <span class="shortcut-hint"><kbd>Shift + 滚轮</kbd><span class="shortcut-description">横向移动</span></span>
-              <span class="shortcut-hint"><kbd>双击空白处</kbd><span class="shortcut-description">适应画布</span></span>
+            <div class="shortcut-hints" aria-label="快捷操作说明">
+              <div class="shortcut-group">
+                <div class="shortcut-group-title">选择</div>
+                <span class="shortcut-hint"><span class="shortcut-description">单击加选</span><span class="shortcut-keys"><kbd>Ctrl</kbd><span class="shortcut-sep">/</span><kbd>⌘</kbd></span></span>
+                <span class="shortcut-hint"><span class="shortcut-description">范围选择</span><span class="shortcut-keys"><kbd>Shift</kbd><span class="shortcut-sep">+</span><kbd>单击</kbd></span></span>
+                <span class="shortcut-hint"><span class="shortcut-description">取消选择</span><span class="shortcut-keys"><kbd>Esc</kbd></span></span>
+              </div>
+              <div class="shortcut-group">
+                <div class="shortcut-group-title">画布视图</div>
+                <span class="shortcut-hint"><span class="shortcut-description">放大或缩小</span><span class="shortcut-keys"><kbd>滚轮</kbd></span></span>
+                <span class="shortcut-hint"><span class="shortcut-description">横向移动</span><span class="shortcut-keys"><kbd>Shift</kbd><span class="shortcut-sep">+</span><kbd>滚轮</kbd></span></span>
+                <span class="shortcut-hint"><span class="shortcut-description">适应画布</span><span class="shortcut-keys"><kbd>双击空白</kbd></span></span>
+              </div>
             </div>
           </details>
           <div class="preview-zoom" id="platform-zoom" role="group" aria-label="画布位置和缩放"></div>
@@ -383,7 +400,7 @@
   <script src="js/font-manager.js?v=35c145161a91"></script>
   <script src="js/editor-motion.js?v=4f0a9a2097e5"></script>
   <script src="js/editor-loader.js?v=5a05ea5478cf"></script>
-  <script src="js/editor-controls.js?v=f017ae794818"></script>
+  <script src="js/editor-controls.js?v=31b0aedcc35e"></script>
   <script src="js/notifications.js?v=b1c6888661ad"></script>
   <script src="js/editor-panels.js?v=3357ef87141d"></script>
   <script src="js/property-tabs.js?v=3bf1ec5addf4"></script>
@@ -414,8 +431,8 @@
   <script src="js/projects/thumbnails.js?v=13161802f345"></script>
   <script src="js/projects/dialog.js?v=eb4f2e7ddbed"></script>
   <script src="js/platform/projects.js?v=d5f2e25b8922"></script>
-  <script src="js/platform/main.js?v=4292ad282ddc"></script>
-  <script src="js/editor-settings.js?v=aecced5c8cd7"></script>
+  <script src="js/platform/main.js?v=a6fd4b8eb073"></script>
+  <script src="js/editor-settings.js?v=b75c29247902"></script>
   <script src="js/mobile-lite.js?v=df7226d98426"></script>
   <script src="js/editor-tutorial.js?v=41836e624993"></script>
 </body>

@@ -196,21 +196,54 @@
   }
   function paintInteraction() {
     if (!App.scene) return;
-    var svg = $('platform-svg'), scale = svg.getBoundingClientRect().width / App.scene.output.width, frame = App.scene.frame;
+    var svg = $('platform-svg'), paper = $('platform-paper'), scale = svg.getBoundingClientRect().width / App.scene.output.width, frame = App.scene.frame;
     function outline(el, key) {
-      var item = findElement(key); el.hidden = !item; if (!item) return;
+      var item = findElement(key); el.hidden = !item; if (!item) return null;
       var b = item.box;
-      el.style.left = ((b.x * frame.scale + frame.x) * scale - 3) + 'px';
-      el.style.top = ((b.y * frame.scale + frame.y) * scale - 3) + 'px';
-      el.style.width = (b.width * frame.scale * scale + 6) + 'px'; el.style.height = (b.height * frame.scale * scale + 6) + 'px';
+      var left = (b.x * frame.scale + frame.x) * scale - 3;
+      var top = (b.y * frame.scale + frame.y) * scale - 3;
+      var width = b.width * frame.scale * scale + 6;
+      var height = b.height * frame.scale * scale + 6;
+      el.style.left = left + 'px';
+      el.style.top = top + 'px';
+      el.style.width = width + 'px';
+      el.style.height = height + 'px';
+      el.dataset.compact = String(width < 28 || height < 24);
+      return { left: left, top: top, right: left + width, bottom: top + height };
     }
     var keys = App.selectedKeys();
     outline($('element-hover-outline'), keys.indexOf(App.hoverKey) >= 0 ? null : App.hoverKey);
-    outline($('element-selection-outline'), App.selectedKey);
+    var rects = [];
+    var primaryRect = outline($('element-selection-outline'), App.selectedKey);
+    if (primaryRect) rects.push(primaryRect);
     var extra = keys.filter(function (key) { return key !== App.selectedKey && findElement(key); }), layer = $('element-multi-outlines');
     while (layer.children.length > extra.length) layer.lastChild.remove();
-    while (layer.children.length < extra.length) { var box = document.createElement('div'); box.className = 'platform-element-outline selected'; layer.appendChild(box); }
-    extra.forEach(function (key, i) { outline(layer.children[i], key); });
+    while (layer.children.length < extra.length) {
+      var box = document.createElement('div');
+      box.className = 'platform-element-outline canvas-selection-box is-selected selected';
+      layer.appendChild(box);
+    }
+    extra.forEach(function (key, i) {
+      var rect = outline(layer.children[i], key);
+      if (rect) rects.push(rect);
+    });
+    var multi = rects.length > 1;
+    paper.dataset.multiSelect = String(multi);
+    var groupBox = $('element-group-outline');
+    if (groupBox) {
+      groupBox.hidden = !multi;
+      if (multi) {
+        var gLeft = Math.min.apply(null, rects.map(function (r) { return r.left; })) - 3;
+        var gTop = Math.min.apply(null, rects.map(function (r) { return r.top; })) - 3;
+        var gRight = Math.max.apply(null, rects.map(function (r) { return r.right; })) + 3;
+        var gBottom = Math.max.apply(null, rects.map(function (r) { return r.bottom; })) + 3;
+        groupBox.style.left = gLeft + 'px';
+        groupBox.style.top = gTop + 'px';
+        groupBox.style.width = (gRight - gLeft) + 'px';
+        groupBox.style.height = (gBottom - gTop) + 'px';
+        groupBox.dataset.compact = String((gRight - gLeft) < 28 || (gBottom - gTop) < 24);
+      }
+    }
     var toolbar = $('platform-element-toolbar'), item = findElement(App.selectedKey);
     var anchor = $('element-selection-outline').getBoundingClientRect();
     var scroller = $('platform-preview-scroll');

@@ -293,6 +293,11 @@
     if (!details || details.tagName !== 'DETAILS' || detailsSet.has(details)) return;
     if (details.classList.contains('footer-shortcuts') || details.classList.contains('project-card-menu')) {
       detailsSet.add(details);
+      if (details.classList.contains('footer-shortcuts')) {
+        document.addEventListener('pointerdown', event => {
+          if (details.open && !details.contains(event.target)) details.open = false;
+        });
+      }
       return;
     }
     const summary = details.querySelector(':scope > summary');

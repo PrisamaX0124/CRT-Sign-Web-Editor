@@ -13,6 +13,9 @@
   const presetKey = 'public-transfer-sign-presets-v1';
   const element = identifier => document.getElementById(identifier);
   const vector = element('transfer-sign');
+  const paper = vector.parentElement;
+  const hoverOutline = element('transfer-hover-outline');
+  const selectionOutline = element('transfer-selection-outline');
   const preview = element('transfer-preview');
   const previewScroll = element('transfer-preview-scroll');
   const toolbar = element('transfer-element-toolbar');
@@ -66,6 +69,8 @@
   let drawnArrangement;
   let toolbarFrame;
   let selected;
+  let hoveredKey;
+  let previousOutlineKey;
   let previousPanelSelection;
 
   function loadProject() {
@@ -450,7 +455,49 @@
     }
   }
 
+  function placeTransferOutline(box, key, reveal) {
+    if (!box) return;
+    if (!key) { box.hidden = true; return; }
+    const target = vector.querySelector('[data-transfer-element="' + key + '"]');
+    if (!target) { box.hidden = true; return; }
+    const paperRect = paper.getBoundingClientRect();
+    const targetRect = target.getBoundingClientRect();
+    if (paperRect.width > 0 && targetRect.width > 0) {
+      const left = targetRect.left - paperRect.left;
+      const top = targetRect.top - paperRect.top;
+      box.style.left = left + 'px';
+      box.style.top = top + 'px';
+      box.style.width = targetRect.width + 'px';
+      box.style.height = targetRect.height + 'px';
+      box.dataset.compact = String(targetRect.width < 28 || targetRect.height < 24);
+    } else {
+      const item = scene?.elements.find(entry => entry.key === key);
+      if (!item) { box.hidden = true; return; }
+      const pad = item.kind === 'line' ? 0 : 5;
+      box.style.left = ((item.bounds.left - pad) / 768 * 100) + '%';
+      box.style.top = ((item.bounds.top - pad) / 1024 * 100) + '%';
+      box.style.width = ((item.bounds.width + pad * 2) / 768 * 100) + '%';
+      box.style.height = ((item.bounds.height + pad * 2) / 1024 * 100) + '%';
+      box.dataset.compact = 'false';
+    }
+    box.hidden = false;
+    if (reveal) {
+      delete box.dataset.selectionReveal;
+      void box.offsetWidth;
+      box.dataset.selectionReveal = 'true';
+    }
+  }
+
+  function syncSelectionOutlines(reveal) {
+    const selectedKey = selected?.key || null;
+    placeTransferOutline(hoverOutline, hoveredKey && hoveredKey !== selectedKey ? hoveredKey : null, false);
+    const shouldReveal = Boolean(reveal && selectedKey && selectedKey !== previousOutlineKey);
+    previousOutlineKey = selectedKey;
+    placeTransferOutline(selectionOutline, selectedKey, shouldReveal);
+  }
+
   function positionToolbar() {
+    syncSelectionOutlines(false);
     const target = vector.querySelector('[aria-pressed="true"]');
     const bounds = target?.getBoundingClientRect();
     const frame = preview.getBoundingClientRect();
@@ -505,6 +552,7 @@
     }
     previousPanelSelection = panelSelection;
     if (!selected) {
+      syncSelectionOutlines(false);
       global.EditorMotion.setToolbarVisible(toolbar, false);
       syncLineButtons();
       global.MobileLite?.sync?.();
@@ -540,6 +588,7 @@
       shownLabelGroup = selected.identifier;
     }
     syncLineButtons();
+    syncSelectionOutlines(true);
     positionToolbar();
     global.MobileLite?.sync?.();
   }
@@ -744,6 +793,22 @@
     const target = event.target.closest('[data-transfer-element], [data-select-transfer]');
     if (target) select(target.dataset.transferElement || target.dataset.selectTransfer);
     else if (previewScroll.contains(event.target)) select();
+  });
+  vector.addEventListener('pointermove', event => {
+    const target = event.target.closest('[data-transfer-element]');
+    const next = target ? target.dataset.transferElement : null;
+    if (next !== hoveredKey) { hoveredKey = next; syncSelectionOutlines(false); }
+  });
+  vector.addEventListener('pointerleave', () => {
+    if (hoveredKey) { hoveredKey = null; syncSelectionOutlines(false); }
+  });
+  vector.addEventListener('focusin', event => {
+    const target = event.target.closest('[data-transfer-element]');
+    const next = target ? target.dataset.transferElement : null;
+    if (next !== hoveredKey) { hoveredKey = next; syncSelectionOutlines(false); }
+  });
+  vector.addEventListener('focusout', () => {
+    if (hoveredKey) { hoveredKey = null; syncSelectionOutlines(false); }
   });
   arrangementPicker.addEventListener('click', event => {
     const button = event.target.closest('[data-transfer-arrangement]');

@@ -59,6 +59,7 @@
   @supports (transition-behavior: allow-discrete) {
     :is(.project-dialog, .editor-settings-dialog) {
       opacity: 0;
+      transform: none;
       translate: 0 4px;
       transition-property: opacity, translate, display, overlay;
       transition-duration: var(--motion-dismiss-duration);
@@ -67,6 +68,7 @@
     }
     :is(.project-dialog, .editor-settings-dialog)[open] {
       opacity: 1;
+      transform: none;
       translate: none;
       transition-duration: var(--motion-reveal-duration);
       transition-timing-function: var(--motion-enter);

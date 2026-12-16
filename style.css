@@ -74,6 +74,21 @@ dialog.pm-dialog:not([open]) { display: none; }
   --accent-soft: #ebebeb;
   --selection: #466789;
   --selection-soft: #46678914;
+  --canvas-selection: #1677ff;
+  --canvas-selection-contrast: #ffffff;
+  --canvas-selection-fill: rgb(22 119 255 / 3.5%);
+  --canvas-selection-hover-border: rgb(22 119 255 / 62%);
+  --canvas-selection-hover-fill: rgb(22 119 255 / 2.5%);
+  --canvas-selection-halo: rgb(255 255 255 / 88%);
+  --snap-guide: #ff5538;
+  --snap-guide-soft: rgb(255 85 56 / 62%);
+  --snap-guide-halo: rgb(255 255 255 / 78%);
+  --snap-active-border: rgb(255 85 56 / 34%);
+  --snap-active-corner: rgb(255 85 56 / 68%);
+  --snap-content-guide: #d9387a;
+  --snap-frame-guide: #ea580c;
+  --snap-badge-bg: #e03121;
+  --snap-badge-text: #ffffff;
   --danger: #a83737;
   --danger-fill: #a83737;
   --delete-red: #dc2626;
@@ -653,17 +668,217 @@ input[type="range"], input[type="checkbox"] { accent-color: var(--accent); }
 :is(.position-preview, .palette-drop-preview) { z-index: 1; width: 100%; height: 100%; border-radius: inherit; }
 :is(.position-preview, .palette-drop-preview)[hidden] { display: none; }
 :is(.position-preview, .palette-drop-preview) * { pointer-events: none; }
-.alignment-guides { z-index: 3; overflow: hidden; }
+.alignment-guides { z-index: 4; overflow: visible; }
 .alignment-guide-vertical {
   position: absolute;
   top: 0;
   bottom: 0;
-  width: 2px;
+  width: 1px;
   transform: translateX(-50%);
-  background: #d1009d;
-  box-shadow: 0 0 0 1px #fff;
+  background: var(--snap-guide);
+  box-shadow: 0 0 0 0.75px var(--snap-guide-halo);
 }
-:has(> .preview-zoom-viewport [data-moving-elements]) > .floating-toolbar { visibility: hidden; }
+#canvas-wrap[data-sketch-overlay="true"] .alignment-guide-vertical {
+  background: transparent;
+  box-shadow: none;
+}
+.alignment-sketch-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+.alignment-sketch-overlay .snap-line {
+  stroke: var(--snap-guide);
+  stroke-width: 1;
+  fill: none;
+}
+.alignment-sketch-overlay .snap-line[data-guide-type="canvas-center"] {
+  stroke-dasharray: 7 3 2 3;
+}
+.alignment-sketch-overlay .snap-line[data-guide-type="element-center"],
+.alignment-sketch-overlay .snap-line[data-guide-type="gap-center"] {
+  stroke-dasharray: 5 3;
+}
+.alignment-sketch-overlay .snap-line[data-guide-type="content-edge"],
+.alignment-sketch-overlay .snap-line[data-guide-type="content-center"] {
+  stroke: var(--snap-content-guide);
+  stroke-dasharray: 3 2;
+}
+.alignment-sketch-overlay .snap-line[data-guide-type="frame-edge"] {
+  stroke: var(--snap-frame-guide);
+  stroke-dasharray: 8 2 2 2;
+}
+.alignment-sketch-overlay .snap-line-halo {
+  stroke: var(--snap-guide-halo);
+  stroke-width: 2;
+  fill: none;
+}
+.alignment-sketch-overlay .snap-horizontal-guide {
+  stroke: var(--snap-guide-soft);
+  stroke-width: 1;
+  fill: none;
+}
+.alignment-sketch-overlay .snap-horizontal-guide[data-horizontal-type="center"] {
+  stroke-dasharray: 4 3;
+}
+.alignment-sketch-overlay .snap-extension {
+  stroke: var(--snap-guide);
+  stroke-width: 1;
+  stroke-dasharray: 4 3;
+  fill: none;
+}
+.alignment-sketch-overlay .snap-measure-line,
+.alignment-sketch-overlay .snap-arrow {
+  stroke: var(--snap-guide);
+  stroke-width: 1.15;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  fill: none;
+}
+.alignment-sketch-overlay .snap-cross {
+  stroke: var(--snap-guide);
+  stroke-width: 1.25;
+  stroke-linecap: round;
+  fill: none;
+}
+.alignment-sketch-overlay .snap-cross[data-anchor-kind="content"] {
+  stroke: var(--snap-content-guide);
+}
+.alignment-sketch-overlay .snap-cross[data-anchor-kind="frame"] {
+  stroke: var(--snap-frame-guide);
+}
+.alignment-sketch-overlay .snap-diamond {
+  fill: #ffffff;
+  stroke: var(--snap-guide);
+  stroke-width: 1.25;
+}
+.alignment-sketch-overlay .snap-diamond[data-anchor-kind="content"] {
+  stroke: var(--snap-content-guide);
+}
+.alignment-sketch-overlay .snap-target-box {
+  fill: rgb(255 85 56 / 4%);
+  stroke: var(--snap-guide);
+  stroke-width: 1;
+}
+.alignment-sketch-overlay .snap-active-box {
+  fill: none;
+  stroke: var(--snap-active-border);
+  stroke-width: 1;
+}
+.alignment-sketch-overlay .snap-active-corner {
+  fill: none;
+  stroke: var(--snap-active-corner);
+  stroke-width: 1.25;
+  stroke-linecap: square;
+  stroke-linejoin: miter;
+}
+.alignment-sketch-overlay .snap-badge-rect {
+  fill: var(--snap-badge-bg);
+  stroke: rgb(255 255 255 / 88%);
+  stroke-width: 1;
+  filter: drop-shadow(0 1px 2px rgb(0 0 0 / 22%));
+}
+.alignment-sketch-overlay .snap-badge[data-equal="true"] .snap-badge-rect {
+  stroke: #ffffff;
+  stroke-width: 1.25;
+}
+.alignment-sketch-overlay .snap-badge-text {
+  fill: var(--snap-badge-text);
+  font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+.alignment-sketch-overlay .snap-tag-rect {
+  fill: rgb(24 24 27 / 82%);
+  stroke: rgb(255 255 255 / 72%);
+  stroke-width: 0.75;
+}
+.alignment-sketch-overlay .snap-tag-text {
+  fill: #ffffff;
+  font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-size: 10px;
+  font-weight: 500;
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+
+/* 三套编辑器统一的画布选中与悬停覆盖层 */
+
+.canvas-selection-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  overflow: visible;
+}
+#canvas-wrap[data-moving-elements] #guidance-selection-layer { display: none; }
+
+.canvas-selection-box {
+  position: absolute;
+  box-sizing: border-box;
+  pointer-events: none;
+  border-radius: 2px;
+}
+.canvas-selection-box[hidden],
+.canvas-selection-group[hidden] { display: none !important; }
+.canvas-selection-box.is-hover {
+  border: 1px dashed var(--canvas-selection-hover-border);
+  background: var(--canvas-selection-hover-fill);
+  box-shadow: 0 0 0 0.75px rgb(255 255 255 / 72%);
+  z-index: 1;
+}
+.canvas-selection-box.is-selected {
+  border: 1.5px solid var(--canvas-selection);
+  background: var(--canvas-selection-fill);
+  box-shadow: 0 0 0 1px var(--canvas-selection-halo);
+  z-index: 2;
+}
+.canvas-selection-group {
+  position: absolute;
+  box-sizing: border-box;
+  pointer-events: none;
+  border: 1px dashed var(--canvas-selection-hover-border);
+  border-radius: 3px;
+  background: transparent;
+  box-shadow: 0 0 0 0.75px var(--canvas-selection-halo);
+  z-index: 3;
+}
+.canvas-selection-handle {
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  border-radius: 1.5px;
+  background: var(--canvas-selection-contrast);
+  border: 1.5px solid var(--canvas-selection);
+  box-shadow: 0 0.5px 1.5px rgb(0 0 0 / 20%);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+.canvas-selection-handle[data-handle="nw"] { left: -0.5px; top: -0.5px; }
+.canvas-selection-handle[data-handle="ne"] { left: calc(100% + 0.5px); top: -0.5px; }
+.canvas-selection-handle[data-handle="sw"] { left: -0.5px; top: calc(100% + 0.5px); }
+.canvas-selection-handle[data-handle="se"] { left: calc(100% + 0.5px); top: calc(100% + 0.5px); }
+[data-compact="true"] > .canvas-selection-handle {
+  width: 4.5px;
+  height: 4.5px;
+  border-width: 1.25px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .canvas-selection-box.is-selected[data-selection-reveal="true"] {
+    animation: canvas-selection-pop 140ms var(--motion-enter) both;
+  }
+}
+@keyframes canvas-selection-pop {
+  from { opacity: 0.55; transform: scale(0.992); }
+  to { opacity: 1; transform: none; }
+}
+:has(> .preview-zoom-viewport :is([data-moving-elements], [data-inspecting-distances])) > .floating-toolbar { visibility: hidden; }
 
 .row-band { position: absolute; left: 0; right: 0; pointer-events: none; }
 .row-band .row-handle {
@@ -816,12 +1031,19 @@ input[type="range"], input[type="checkbox"] { accent-color: var(--accent); }
   touch-action: none;
 }
 #center-panel:has(#guidance-position-mode[aria-pressed="true"]) #sign-svg .hitbox { touch-action: pinch-zoom; }
-.element:hover .hitbox { stroke: var(--selection); }
+.element:hover .hitbox { stroke: transparent; }
 .element.selected .hitbox {
-  stroke: var(--selection);
-  stroke-width: 2.5;
-  stroke-dasharray: 7 4;
-  fill: var(--selection-soft);
+  stroke: transparent;
+  fill: transparent;
+}
+:is(.position-preview, .palette-drop-preview) .element.selected .hitbox {
+  stroke: var(--canvas-selection);
+  stroke-width: 2;
+  fill: var(--canvas-selection-fill);
+}
+#canvas-wrap[data-sketch-overlay="true"] :is(.position-preview, .palette-drop-preview) .element.selected .hitbox {
+  stroke: transparent;
+  fill: rgb(255 85 56 / 3.5%);
 }
 .element.dragging { opacity: 0.35; }
 
@@ -1547,7 +1769,7 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
   transition-duration: var(--motion-dismiss-duration);
   transition-timing-function: var(--motion-exit);
 }
-[data-modal-closing] .modal, dialog:not([open]) { transform: translateY(8px) scale(.985); }
+[data-modal-closing] .modal, dialog:not(.project-dialog):not(.editor-settings-dialog):not([open]) { transform: translateY(8px) scale(.985); }
 [data-modal-closing] .modal { transition-duration: var(--motion-dismiss-duration); }
 dialog:not([open]) { opacity: 0; pointer-events: none; }
 dialog[open] { opacity: 1; }
@@ -1792,13 +2014,79 @@ dialog[open]::backdrop { opacity: 1; }
   bottom: calc(100% + 8px);
   right: 0;
   display: grid;
-  justify-content: start;
-  gap: 4px;
-  padding: 7px 9px;
+  gap: 0;
+  width: max-content;
+  min-width: 244px;
+  max-width: min(290px, calc(100vw - 24px));
+  padding: 6px;
   border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--panel-bg);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--panel-bg) 96%, transparent);
+  backdrop-filter: blur(12px);
   box-shadow: var(--elevated-shadow);
+}
+.footer-shortcuts .shortcut-group {
+  display: grid;
+  gap: 2px;
+  padding: 6px 6px 7px;
+}
+.footer-shortcuts .shortcut-group + .shortcut-group {
+  border-top: 1px solid var(--border-subtle);
+  padding-top: 8px;
+}
+.footer-shortcuts .shortcut-group-title {
+  padding: 0 4px 4px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--text-dim);
+}
+.footer-shortcuts .shortcut-hint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 26px;
+  padding: 2px 4px;
+  border-radius: 6px;
+  white-space: nowrap;
+}
+.footer-shortcuts .shortcut-hint:hover {
+  background: var(--surface-soft);
+}
+.footer-shortcuts .shortcut-description {
+  font-size: 12px;
+  color: var(--text);
+}
+.footer-shortcuts .shortcut-keys {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex: none;
+}
+.footer-shortcuts .shortcut-sep {
+  font-size: 10.5px;
+  color: var(--text-dim);
+  padding-inline: 1px;
+}
+.footer-shortcuts .shortcut-hint kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5.5px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--surface-soft);
+  box-shadow: inset 0 -1px 0 var(--border);
+  color: var(--text);
+  font: 600 10.5px/1 ui-monospace, SFMono-Regular, 'Segoe UI', system-ui, sans-serif;
+}
+[data-editor-theme="dark"] .footer-shortcuts .shortcut-hint kbd {
+  background: var(--control-bg);
+  border-color: var(--border-strong);
+  box-shadow: inset 0 -1px 0 rgb(0 0 0 / 38%);
 }
 .editor-footer-status {
   flex: 1 1 70px;
@@ -2278,6 +2566,21 @@ button:focus-visible, summary:focus-visible, select:focus-visible, input:focus-v
   --accent-soft: #2e2e2e;
   --selection: #aebfda;
   --selection-soft: #aebfda14;
+  --canvas-selection: #479bff;
+  --canvas-selection-contrast: #ffffff;
+  --canvas-selection-fill: rgb(71 155 255 / 5.5%);
+  --canvas-selection-hover-border: rgb(71 155 255 / 68%);
+  --canvas-selection-hover-fill: rgb(71 155 255 / 3.5%);
+  --canvas-selection-halo: rgb(255 255 255 / 82%);
+  --snap-guide: #ff6247;
+  --snap-guide-soft: rgb(255 98 71 / 68%);
+  --snap-guide-halo: rgb(255 255 255 / 70%);
+  --snap-active-border: rgb(255 98 71 / 40%);
+  --snap-active-corner: rgb(255 98 71 / 74%);
+  --snap-content-guide: #f472b6;
+  --snap-frame-guide: #fb923c;
+  --snap-badge-bg: #e53935;
+  --snap-badge-text: #ffffff;
   --danger: #f09292;
   --delete-red: #f87171;
   --delete-background: #292929;
