@@ -244,8 +244,13 @@
         else numeral(s.code,x,cy+20.536*unit,unit,{},'badge-code',fg,36*unit,64*unit,26*unit);
       } else {
         var cy=y-(31.118073-(i===count-1?.200989:0))*unit;
-        node('ellipse',{cx:x,cy:cy,rx:21.585743*unit,ry:21*unit,r:21.585743*unit,fill:state.background,stroke:active?state.color:mutedNumber,'stroke-width':2*unit,'data-role':'station-number'});
-        numeral(s.code,x,cy,unit,Ref.numbers.station,'station-code',active?state.color:mutedNumber,24*unit,34*unit,22*unit);
+        if(s.unopened) {
+          // 现实中在站点编号圆标上贴灰色圆形贴纸盖掉数字，表示暂未开通。
+          circle(x,cy,22.6*unit,mutedName,null,0,'station-unopened');
+        } else {
+          node('ellipse',{cx:x,cy:cy,rx:21.585743*unit,ry:21*unit,r:21.585743*unit,fill:state.background,stroke:active?state.color:mutedNumber,'stroke-width':2*unit,'data-role':'station-number'});
+          numeral(s.code,x,cy,unit,Ref.numbers.station,'station-code',active?state.color:mutedNumber,24*unit,34*unit,22*unit);
+        }
       }
       caption(s,x,isCurrent,isCurrent?state.color:active?'#000000':mutedName);end();
     });

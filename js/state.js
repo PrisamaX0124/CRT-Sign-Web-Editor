@@ -211,6 +211,37 @@
     return changed ? Object.assign({}, sign, { rows: rows }) : sign;
   }
 
+  /** 复制指定行到其下方，行与元素均生成新标识。 */
+  function duplicateRow(sign, rowId) {
+    var index = sign.rows.findIndex(function (row) { return row.id === rowId; });
+    if (index < 0) return sign;
+    var source = sign.rows[index];
+    var clonedElements = source.elements.map(function (el) {
+      return {
+        id: uuid(),
+        type: el.type,
+        props: Core.deepClone(el.props),
+      };
+    });
+    var clonedRow = Object.assign(createRow(clonedElements), {
+      backgroundColor: source.backgroundColor || null,
+    });
+    var rows = sign.rows.slice();
+    rows.splice(index + 1, 0, clonedRow);
+    return Object.assign({}, sign, { rows: rows });
+  }
+
+  /** 清空指定行内的全部元素，保留行本身和行背景色。 */
+  function clearRow(sign, rowId) {
+    var changed = false;
+    var rows = sign.rows.map(function (row) {
+      if (row.id !== rowId || !row.elements.length) return row;
+      changed = true;
+      return Object.assign({}, row, { elements: [] });
+    });
+    return changed ? Object.assign({}, sign, { rows: rows }) : sign;
+  }
+
   // ─── 元素操作 ──────────────────────────────────────────────
 
   /** 向指定行插入元素（缺省追加到末尾） */
@@ -836,6 +867,8 @@
     addRow: addRow,
     deleteRow: deleteRow,
     moveRow: moveRow,
+    duplicateRow: duplicateRow,
+    clearRow: clearRow,
     updateRowSettings: updateRowSettings,
     addElement: addElement,
     deleteElement: deleteElement,

@@ -20,7 +20,7 @@
     const failedResults = new Set();
 
     function stationLabel(station) {
-      return (station.code.trim() || '无编号') + ' ' + batch.stationName(station);
+      return (station.code.trim() || '无编号') + ' ' + batch.stationName(station) + (station.unopened ? '（暂未开通）' : '');
     }
 
     function formats() {
@@ -129,6 +129,7 @@
       stationInputs = project.stations.map(station => {
         const input = checkbox(stations, stationLabel(station));
         input.value = station.id;
+        input.checked = !station.unopened;
         return input;
       });
       syncControls();

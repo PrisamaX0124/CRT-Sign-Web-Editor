@@ -200,6 +200,50 @@
       assert(app.state.stations.length === 4 && visible('delete-selected-stations'), '撤销删除应恢复原站点与选择');
     });
 
+    await test('暂未开通开关使用通用开关控件，三版式与左栏、设本站、撤销和批量生成保持联动', function () {
+      const target = project.stations[2];
+      app.select(project.currentId);
+      const toggle = element('station-unopened');
+      assert(toggle.classList.contains('platform-switch') && toggle.getAttribute('role') === 'switch', '应复用通用开关控件');
+      assert(toggle.disabled && visible('station-unopened-help'), '本站应禁用暂未开通开关并给出提示');
+
+      app.select(target.id);
+      assert(!toggle.disabled && toggle.getAttribute('aria-checked') === 'false' && !visible('station-unopened-help'), '非本站应可切换暂未开通');
+      toggle.click();
+      assert(toggle.getAttribute('aria-checked') === 'true', '点击后开关应处于开启状态');
+      assert(app.state.stations[2].unopened === true, '状态应更新为暂未开通');
+      assert(editor.querySelector('[data-id="' + target.id + '"]').classList.contains('station-unopened'), '左栏卡片应标记暂未开通状态');
+      assert(!editor.querySelector('.station-item-tag'), '不应新增额外文字标签');
+
+      const svg = element('platform-svg');
+      assert(svg.querySelector('[data-station-id="' + target.id + '"][data-role="station-unopened"]'), '全线吊板应绘灰色圆形贴纸');
+      assert(!svg.querySelector('[data-station-id="' + target.id + '"][data-role="station-code"]'), '全线吊板应盖掉站点编号数字');
+
+      mode('vertical');
+      assert(svg.querySelector('[data-station-id="' + target.id + '"][data-role="vertical-station-unopened"]'), '纵向线路图应绘灰色圆形贴纸');
+      assert(!svg.querySelector('[data-station-id="' + target.id + '"][data-role="vertical-station-code"]'), '纵向线路图应盖掉站点编号数字');
+
+      mode('station');
+      app.update(s => state.settings(s, { direction: 1 }));
+      assert(!svg.querySelector('[data-element-key="station:right"]'), '本站吊板前方仅剩暂未开通站时不应显示下一站');
+
+      mode('route');
+      app.select(target.id);
+      element('set-current').click();
+      assert(app.state.currentId === target.id && app.state.stations[2].unopened === false, '将暂未开通站设为本站时应恢复开通状态');
+      app.undo();
+      assert(app.state.currentId === project.currentId && app.state.stations[2].unopened === true, '一步撤销应同时恢复原本站与暂未开通状态');
+
+      element('open-batch-generation').click();
+      const targetCheckbox = editor.querySelector('#batch-generation-stations input[value="' + target.id + '"]');
+      assert(targetCheckbox && !targetCheckbox.checked && targetCheckbox.parentElement.textContent.includes('暂未开通'), '批量生成默认不勾选暂未开通站点');
+      element('close-batch-generation').click();
+
+      element('batch-stations').click();
+      assert(element('batch-text').value.includes('|暂未开通'), '批量编辑文本框应保留暂未开通状态');
+      element('batch-dialog').close();
+    });
+
     await test('桌面窄窗口横向滚动到右栏后，可使用色板、文字换乘、导出和删除控件', async function () {
       frame.style.width = '769px';
       frame.style.height = '720px';

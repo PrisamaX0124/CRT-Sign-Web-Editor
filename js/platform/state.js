@@ -43,6 +43,7 @@
     return {
       id: id, code: str(value.code, String(i + 1).padStart(2, '0'), 8),
       zh: str(value.zh, '新站点', 80), en: str(value.en, '', 160),
+      unopened: value.unopened === true,
       transfers: (Array.isArray(value.transfers) ? value.transfers : []).slice(0, 6).map(function (t) { return transfer(t, city); }).filter(Boolean),
     };
   }
@@ -164,7 +165,7 @@
     if (state.stations.length >= 120) return state;
     var index = state.stations.findIndex(function (s) { return s.id === afterId; });
     var list = state.stations.slice();
-    list.splice(index < 0 ? list.length : index + 1, 0, { id: Core.uuid(), code: String(list.length + 1).padStart(2, '0'), zh: '新站点', en: 'New Station', transfers: [] });
+    list.splice(index < 0 ? list.length : index + 1, 0, { id: Core.uuid(), code: String(list.length + 1).padStart(2, '0'), zh: '新站点', en: 'New Station', unopened: false, transfers: [] });
     return settings(state, { stations: list, routeLayout: 'responsive' });
   }
   function removeStation(state, id) {
@@ -176,7 +177,12 @@
     var list = state.stations.filter(function (s) { return ids.indexOf(s.id) < 0; });
     if (!list.length) list = [state.stations.find(function (s) { return s.id === state.currentId; }) || state.stations[0]];
     var index = state.stations.findIndex(function (s) { return s.id === state.currentId; });
-    var current = list.find(function (s) { return s.id === state.currentId; }) || state.stations.slice(index).find(function (s) { return list.indexOf(s) >= 0; }) || list[list.length - 1];
+    var after = state.stations.slice(index).filter(function (s) { return list.indexOf(s) >= 0; });
+    var current = list.find(function (s) { return s.id === state.currentId; })
+      || after.find(function (s) { return !s.unopened; })
+      || list.slice().reverse().find(function (s) { return !s.unopened; })
+      || after[0]
+      || list[list.length - 1];
     return settings(state, { stations: list, routeLayout: 'responsive', currentId: current.id });
   }
   var STATION_OFFSET_PREFIXES = ['route', 'vertical:left', 'vertical:right', 'vertical:transfer'];
@@ -241,9 +247,15 @@
   function replaceStations(state, stations) {
     return settings(state, { stations: stations, routeLayout: 'responsive' });
   }
+  function adjacentOpen(stations, start, step) {
+    for (var j = start + step; j >= 0 && j < stations.length; j += step) {
+      if (!stations[j].unopened) return stations[j];
+    }
+    return null;
+  }
   function neighbors(state) {
     var i = state.stations.findIndex(function (s) { return s.id === state.currentId; });
-    return { current: state.stations[i], next: state.stations[i + state.direction] || null, previous: state.stations[i - state.direction] || null };
+    return { current: state.stations[i], next: adjacentOpen(state.stations, i, state.direction), previous: adjacentOpen(state.stations, i, -state.direction) };
   }
   function parseTransfers(text, city) {
     if (!text.trim()) return [];
@@ -259,13 +271,19 @@
   function formatTransfers(items) {
     return items.map(function(t){return (t.type==='text'?t.nameZh+(t.nameEn?'~'+t.nameEn:''):t.number)+':'+t.color;}).join(',');
   }
+  function parseStationStatus(text, lineNumber) {
+    var value = (text || '').trim();
+    if (!value || value === '已开通' || value.toLowerCase() === 'open') return false;
+    if (value === '暂未开通' || value === '暂缓开通' || value === '未开通' || value.toLowerCase() === 'unopened') return true;
+    throw new Error('第 ' + lineNumber + ' 行站点状态有误：留空表示已开通，或填「暂未开通」');
+  }
   function parseStations(text, city) {
     var lines = text.split(/\r?\n/).filter(function (l) { return l.trim(); });
     if (!lines.length || lines.length > 120) throw new Error('请填写 1–120 行站点');
     return lines.map(function (line, index) {
       var parts = line.split('|').map(function (p) { return p.trim(); });
-      if (parts.length < 2 || parts.length > 4 || !parts[1]) throw new Error('第 ' + (index + 1) + ' 行格式不正确：编号|中文站名|英文站名|换乘');
-      return { id: Core.uuid(), code: parts[0] || String(index + 1).padStart(2, '0'), zh: parts[1], en: parts[2] || '', transfers: parseTransfers(parts[3] || '', city) };
+      if (parts.length < 2 || parts.length > 5 || !parts[1]) throw new Error('第 ' + (index + 1) + ' 行格式不正确：编号|中文站名|英文站名|换乘');
+      return { id: Core.uuid(), code: parts[0] || String(index + 1).padStart(2, '0'), zh: parts[1], en: parts[2] || '', unopened: parseStationStatus(parts[4], index + 1), transfers: parseTransfers(parts[3] || '', city) };
     });
   }
   global.PlatformState = {

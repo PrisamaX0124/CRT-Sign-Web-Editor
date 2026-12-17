@@ -77,6 +77,7 @@ MiSans 字体由 `gen-font-subsets.py` 从 `fonts/MiSans-*.ttf` 切分为 WOFF2 
 | [test/platform-batch.html](../test/platform-batch.html) | 站台标识批量预览、逐站反向、单列和双列方向规则、逐张导出对比、压缩包内容、取消与本地处理 |
 | [test/font-delivery.html](../test/font-delivery.html) | MiSans WOFF2 分片加载、墨区一致性、按字符导出内嵌、持久缓存与本机离线字体导入 |
 | [test/mobile-lite.html](../test/mobile-lite.html) | 三个编辑器的手机竖屏 Lite 布局、零横向溢出、默认 2× PNG 导出、电脑高级功能隐藏、色板管理器与批量编辑站点适配、手机分步引导与宽窄屏切换 |
+| [test/context-menu.html](../test/context-menu.html) | 三个编辑器的自定义上下文右键菜单（画布元素、多选、行/站点、预设、工具栏、侧栏、导出区、页眉与原生输入框保留） |
 
 已安装 Playwright 的测试环境可运行 `node test/run-browser-tests.mjs`，每个页面使用独立的浏览器环境。可用 `CRT_PLAYWRIGHT_MODULE` 指定 Playwright 安装位置，用 `CRT_BROWSER_PATH` 指定本地浏览器。脚本默认连接 `http://127.0.0.1:8000/`，可用 `CRT_TEST_ADDRESS` 修改。
 

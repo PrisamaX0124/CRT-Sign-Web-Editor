@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<meta charset="UTF-8">
+<title>自定义右键菜单测试</title>
+<style>
+  body { font: 14px system-ui; }
+  iframe { display: block; width: 1360px; height: 900px; border: 1px solid #bbb; }
+  .pass { color: #087338; }
+  .fail { color: #bd2222; }
+</style>
+<h1>自定义右键菜单测试</h1>
+<p id="summary" role="status">运行中…</p>
+<ol id="results"></ol>
+<iframe id="editor" title="测试用编辑器"></iframe>
+<script>
+(async function () {
+  const frame = document.getElementById('editor');
+  const results = document.getElementById('results');
+  const storageKeys = [
+    'public-sign-autosave', 'public-sign-instance', 'public-sign-prefs', 'public-sign-presets',
+    'public-sign-custom-palettes', 'public-platform-sign-project-v1', 'public-platform-sign-presets-v1',
+    'public-transfer-sign-project-v1', 'public-transfer-sign-presets-v1', 'public-editor-preferences',
+  ];
+  const savedStorage = storageKeys.map(key => [key, localStorage.getItem(key)]);
+
+  function assert(condition, message) {
+    if (!condition) throw new Error(message);
+  }
+  function load(path) {
+    return new Promise(resolve => {
+      frame.addEventListener('load', resolve, { once: true });
+      frame.src = path;
+    });
+  }
+  function repaint(win) {
+    return new Promise(resolve => win.requestAnimationFrame(() => win.requestAnimationFrame(resolve)));
+  }
+  function rightClick(win, target, opts = {}) {
+    const rect = target.getBoundingClientRect();
+    const clientX = opts.clientX ?? Math.round(rect.left + rect.width / 2);
+    const clientY = opts.clientY ?? Math.round(rect.top + rect.height / 2);
+    const ev = new win.MouseEvent('contextmenu', {
+      bubbles: true,
+      cancelable: true,
+      button: 2,
+      clientX,
+      clientY,
+      shiftKey: Boolean(opts.shiftKey),
+    });
+    target.dispatchEvent(ev);
+    return ev;
+  }
+  function menuIn(doc) {
+    const menu = doc.querySelector('.context-menu');
+    return menu && !menu.hidden ? menu : null;
+  }
+  function actionBtn(doc, id) {
+    return doc.querySelector('.context-menu [data-menu-action="' + id + '"]');
+  }
+  async function waitReady(win) {
+    if (win.App?.ready) await win.App.ready;
+    await repaint(win);
+  }
+  async function test(name, run) {
+    const li = document.createElement('li');
+    try {
+      await run();
+      li.className = 'pass';
+      li.textContent = name;
+    } catch (error) {
+      li.className = 'fail';
+      li.textContent = name + '。' + error.message;
+    }
+    results.append(li);
+  }
+
+  try {
+    storageKeys.forEach(key => localStorage.removeItem(key));
+    // 跳过首次教程避免挡住测试目标
+    ['guidance', 'transfer', 'platform'].forEach(ed => localStorage.setItem('public-editor-tutorial-' + ed, 'seen'));
+
+    // ═══ 1. 导向标识编辑器 ═══
+    await load('../index.html');
+    let win = frame.contentWindow;
+    let doc = win.document;
+    await waitReady(win);
+
+    await test('导向标识：右键元素库卡片可添加到当前行与新建行', async () => {
+      const card = doc.querySelector('#palette .palette-card[data-palette-type="bilingual-text"]');
+      assert(card, '应能找到双语文本元素卡片');
+      const ev = rightClick(win, card);
+      assert(ev.defaultPrevented, '右键元素卡片应打开自定义菜单');
+      const menu = menuIn(doc);
+      assert(menu, '应渲染右键菜单');
+      assert(menu.textContent.includes('双语文本'), '菜单标题应显示元素名称');
+      const addNewRow = actionBtn(doc, 'palette-add-new-row');
+      assert(addNewRow, '应提供添加到新建行');
+      const rowsBefore = win.App.state.rows.length;
+      addNewRow.click();
+      await repaint(win);
+      assert(!menuIn(doc), '点击菜单项后应立即同步关闭');
+      assert(win.App.state.rows.length === rowsBefore + 1, '应新建一行并放入元素');
+    });
+
+    await test('导向标识：不同元素类型的画布右键菜单随内容变化', async () => {
+      // 清空并准备三种不同元素：箭头图标、双语文本、数字线路
+      const { SignState } = win;
+      win.App.update(() => {
+        let s = SignState.createSign();
+        const r = s.rows[0].id;
+        s = SignState.addElement(s, r, SignState.createElement('icon', { icon: 'arrow_right' }));
+        s = SignState.addElement(s, r, SignState.createElement('bilingual-text', { textZh: '解放碑', textEn: 'Jiefangbei' }));
+        s = SignState.addElement(s, r, SignState.createElement('number-line', { lines: [{ number: '2', color: '#007A33' }] }));
+        return s;
+      });
+      await repaint(win);
+      const els = win.App.state.rows[0].elements;
+
+      // 箭头元素 → 有方向旋转条，无文字加粗
+      const arrowNode = doc.querySelector('#sign-svg g.element[data-element-id="' + els[0].id + '"]');
+      rightClick(win, arrowNode);
+      assert(actionBtn(doc, 'el-turn-cw'), '箭头元素应显示顺时针旋转按钮');
+      assert(!actionBtn(doc, 'el-text-bold'), '箭头元素不应显示文字加粗');
+      actionBtn(doc, 'el-turn-cw').click();
+      await repaint(win);
+      assert(menuIn(doc), '旋转按钮设置了 keepOpen，应保持打开方便连续旋转');
+      assert(win.App.state.rows[0].elements[0].props.icon !== 'arrow_right', '箭头方向应已更新');
+
+      // 双语文本 → 复用 B + 对齐图标，不再冗余展示属性项；同时校验精简浮动工具栏含加粗按钮
+      const textNode = doc.querySelector('#sign-svg g.element[data-element-id="' + els[1].id + '"]');
+      rightClick(win, textNode);
+      const boldStripBtn = actionBtn(doc, 'el-text-bold');
+      const centerStripBtn = actionBtn(doc, 'el-text-center');
+      assert(boldStripBtn && boldStripBtn.querySelector('svg') && !boldStripBtn.textContent.trim(), '双语文本加粗应复用 B 图标');
+      assert(centerStripBtn && centerStripBtn.querySelector('svg') && !centerStripBtn.textContent.trim(), '双语文本对齐应复用对齐图形');
+      assert(!actionBtn(doc, 'el-turn-cw'), '双语文本不应显示方向旋转');
+      assert(!actionBtn(doc, 'el-edit'), '元素菜单应已精简掉冗余的属性跳转项');
+      boldStripBtn.click();
+      await repaint(win);
+      assert(win.App.state.rows[0].elements[1].props.bold === true, '点击文字加粗应生效');
+      const deleteBtn = actionBtn(doc, 'el-delete');
+      const deleteShortcut = deleteBtn && deleteBtn.querySelector('.context-menu-shortcut');
+      assert(deleteBtn && deleteBtn.classList.contains('is-danger') && deleteShortcut, '删除元素应为危险样式并带快捷键提示');
+      assert(win.getComputedStyle(deleteShortcut).color === win.getComputedStyle(deleteBtn).color, '红色危险项右侧的快捷键文案也应显示为红色');
+      const toolbarBold = doc.querySelector('#element-toolbar [data-action="bold"]');
+      assert(toolbarBold && !toolbarBold.hidden && toolbarBold.getAttribute('aria-pressed') === 'true', '导向浮动工具栏应补齐并同步文字加粗按钮');
+      const toolbarTextAlign = doc.querySelector('#element-toolbar [data-align="align"]');
+      const toolbarTextBtns = toolbarTextAlign ? Array.from(toolbarTextAlign.querySelectorAll('button')) : [];
+      assert(toolbarTextBtns.length === 3 && toolbarTextBtns.every(btn => btn.title && btn.querySelector('svg')?.getAttribute('data-icon') === 'align-' + btn.dataset.value), '浮动工具栏文字对齐应使用标准左右/居中图标与悬停提示');
+      const toolbarElemBtns = Array.from(doc.querySelectorAll('#element-toolbar [data-element-align] button'));
+      assert(toolbarElemBtns.length === 3 && toolbarElemBtns.every(btn => btn.querySelector('svg')?.getAttribute('data-icon') === 'element-align-' + btn.dataset.value), '浮动工具栏元素对齐应使用独立的元素位置对齐图标');
+      toolbarTextAlign.querySelector('[data-value="right"]').click();
+      await repaint(win);
+      assert(win.App.state.rows[0].elements[1].props.align === 'right', '点击浮动工具栏文字对齐按钮应一键生效');
+      const moveGroup = doc.querySelector('#element-toolbar [aria-label="移动元素"]');
+      assert(moveGroup && moveGroup.hidden, '自由移动模式下浮动工具栏应隐藏左右移动按钮组以瘦身');
+
+      // 数字线路 → 右键菜单有内容对齐和添加线路，浮动工具栏内容对齐为两枚一键按钮
+      const lineNode = doc.querySelector('#sign-svg g.element[data-element-id="' + els[2].id + '"]');
+      rightClick(win, lineNode);
+      assert(actionBtn(doc, 'el-content-right'), '数字线路应显示内容对齐条');
+      assert(actionBtn(doc, 'el-add-line'), '数字线路应显示添加一条线路');
+      const toolbarContentAlign = doc.querySelector('#element-toolbar [data-align="contentAlign"]');
+      const toolbarContentBtns = toolbarContentAlign ? Array.from(toolbarContentAlign.querySelectorAll('button')) : [];
+      assert(!toolbarContentAlign.hidden && toolbarContentBtns.length === 2 && toolbarContentBtns.every(btn => btn.title && btn.querySelector('svg')?.getAttribute('data-icon') === 'align-' + btn.dataset.value), '数字线路浮动工具栏内容对齐应为两枚带悬停提示的一键图标按钮');
+      toolbarContentAlign.querySelector('[data-value="right"]').click();
+      await repaint(win);
+      assert(win.App.state.rows[0].elements[2].props.align === 'right', '点击浮动工具栏内容对齐按钮应一键生效');
+      rightClick(win, lineNode);
+      actionBtn(doc, 'el-duplicate').click();
+      await repaint(win);
+      assert(win.App.state.rows[0].elements.length === 4, '创建副本应增加一个元素');
+    });
+
+    await test('导向标识：多选、行操作、画布空白、页眉、导出区与输入框原生菜单保留', async () => {
+      // 多选菜单
+      win.App.selectAll();
+      await repaint(win);
+      const firstId = win.App.state.rows[0].elements[0].id;
+      const firstNode = doc.querySelector('#sign-svg g.element[data-element-id="' + firstId + '"]');
+      rightClick(win, firstNode);
+      assert(actionBtn(doc, 'multi-copy'), '右键多选中的元素应保留多选并显示批量复制');
+      assert(win.App.selectedIds().length > 1, '多选不应被右键打散');
+
+      // 行操作菜单（右键行操作区/空行）：清空与删除均为危险红色样式
+      const band = doc.querySelector('#sign-overlay .row-band');
+      rightClick(win, band, { clientX: band.getBoundingClientRect().right - 2, clientY: band.getBoundingClientRect().top + 4 });
+      assert(!actionBtn(doc, 'row-insert-arrow'), '行菜单应已精简掉快速插入元素条');
+      const clearRowBtn = actionBtn(doc, 'row-clear-elements');
+      const deleteRowBtn = actionBtn(doc, 'row-delete');
+      assert(clearRowBtn && clearRowBtn.classList.contains('is-danger'), '清空本行元素应为红色危险样式');
+      assert(deleteRowBtn && deleteRowBtn.classList.contains('is-danger'), '删除此行应为红色危险样式');
+      const addBelow = actionBtn(doc, 'row-insert-below');
+      assert(addBelow, '右键行区域应显示行操作菜单');
+      const beforeRows = win.App.state.rows.length;
+      addBelow.click();
+      await repaint(win);
+      assert(win.App.state.rows.length === beforeRows + 1, '在下方插入新行应生效');
+
+      // 画布外空白处菜单：精简比例尺、侧栏收起和导出项，保留带双态锁头图标的「锁定画布位置」
+      const scroll = doc.getElementById('canvas-scroll');
+      const sRect = scroll.getBoundingClientRect();
+      rightClick(win, scroll, { clientX: sRect.left + 12, clientY: sRect.top + 12 });
+      assert(!actionBtn(doc, 'zoom-fit'), '画布空白菜单不应再放比例尺缩放条');
+      assert(!actionBtn(doc, 'toggle-left-panel') && !actionBtn(doc, 'canvas-export-png'), '画布空白菜单不应再放侧栏收起与导出项');
+      const lockBtn = actionBtn(doc, 'zoom-lock');
+      assert(lockBtn && lockBtn.textContent.trim() === '锁定画布位置' && lockBtn.getAttribute('aria-checked') === 'false', '未锁定时锁定项文案应固定为「锁定画布位置」');
+      assert(lockBtn.querySelector('.context-menu-icon path')?.getAttribute('d')?.endsWith('v1'), '未锁定时应显示开锁图标');
+      lockBtn.click();
+      await repaint(win);
+      const lockedBtn = actionBtn(doc, 'zoom-lock');
+      assert(lockedBtn && lockedBtn.textContent.trim() === '锁定画布位置' && lockedBtn.getAttribute('aria-checked') === 'true', '锁定后带勾开关不应改为「解锁画布位置」');
+      assert(lockedBtn.querySelector('.context-menu-icon path')?.getAttribute('d')?.endsWith('v5'), '锁定后应切换为闭锁图标');
+      lockedBtn.click();
+      await repaint(win);
+
+      // 页眉、左右侧栏空白区与底部导出区不弹出自定义右键菜单
+      win.EditorContextMenu.close();
+      const headerEv = rightClick(win, doc.querySelector('.editor-header'));
+      assert(!headerEv.defaultPrevented && !menuIn(doc), '页眉空白区不应弹出自定义右键菜单');
+      const leftPanel = doc.getElementById('left-panel');
+      const leftEv = rightClick(win, leftPanel, { clientX: leftPanel.getBoundingClientRect().left + 6, clientY: leftPanel.getBoundingClientRect().bottom - 6 });
+      assert(!leftEv.defaultPrevented && !menuIn(doc), '左侧栏空白区不应弹出自定义右键菜单');
+      const rightPanel = doc.getElementById('right-panel');
+      const rightEv = rightClick(win, rightPanel, { clientX: rightPanel.getBoundingClientRect().left + 6, clientY: rightPanel.getBoundingClientRect().top + 6 });
+      assert(!rightEv.defaultPrevented && !menuIn(doc), '右侧栏空白区不应弹出自定义右键菜单');
+      rightClick(win, doc.querySelector('.image-export'));
+      assert(!menuIn(doc), '底部导出区不应弹出重复的导出右键菜单');
+
+      // 输入框保留原生右键菜单
+      win.App.select(null);
+      await repaint(win);
+      const numInput = doc.querySelector('#right-panel-body input[type="number"]');
+      assert(numInput, '应能找到属性区输入框');
+      const nativeEv = rightClick(win, numInput);
+      assert(!nativeEv.defaultPrevented, '右键文本/数字输入框不应拦截浏览器原生菜单');
+      assert(!menuIn(doc), '右键输入框时自定义菜单应处于关闭状态');
+
+      // 减少动态效果下零动画
+      win.EditorPreferences.save({ ...win.EditorPreferences.read(), motion: 'reduced' });
+      rightClick(win, scroll, { clientX: sRect.left + 12, clientY: sRect.top + 12 });
+      const reducedMenu = menuIn(doc);
+      assert(reducedMenu, '减少动态效果下菜单应正常打开');
+      assert(win.getComputedStyle(reducedMenu).animationName === 'none', '减少动态效果下菜单不应播放动画');
+      win.EditorContextMenu.close();
+      assert(!menuIn(doc), '关闭菜单应同步立即隐藏');
+    });
+
+    // ═══ 2. 换乘标识编辑器 ═══
+    await load('../index.html?editor=transfer');
+    win = frame.contentWindow;
+    doc = win.document;
+    await waitReady(win);
+
+    await test('换乘标识：线路色带无歧义开关、子面板强调高亮与牌面菜单变化', async () => {
+      const lineBtn = doc.querySelector('#transfer-groups [data-select-transfer^="line:"]');
+      assert(lineBtn, '应能找到换乘线路按钮');
+      rightClick(win, lineBtn);
+      const patternBtn = actionBtn(doc, 'tf-line-pattern-toggle');
+      assert(patternBtn, '右键线路色带应显示底纹开关');
+      assert(patternBtn.textContent.trim() === '线路底纹', '带勾开关文案应固定为「线路底纹」而非启用/关闭');
+      assert(!actionBtn(doc, 'tf-line-edit') && !actionBtn(doc, 'tf-line-pattern-edit'), '换乘线路菜单应已精简掉属性跳转项');
+      const beforePattern = win.TransferState.board(win.App.state).lines[0].linePattern.enabled;
+      patternBtn.click();
+      await repaint(win);
+      assert(win.TransferState.board(win.App.state).lines[0].linePattern.enabled !== beforePattern, '点击切换线路底纹应生效');
+      assert(actionBtn(doc, 'tf-line-pattern-toggle').textContent.trim() === '线路底纹', '切换后文案仍应保持「线路底纹」');
+
+      // 验证常驻黄色强调工具（如定位子区块）等待 800ms 不消失，用户交互后消退
+      const patternSection = doc.getElementById('line-pattern-section');
+      win.EditorContextMenu.highlightTarget(patternSection);
+      assert(patternSection.classList.contains('context-target-flash'), '高亮强调应立即生效');
+      await new Promise(resolve => setTimeout(resolve, 800));
+      assert(patternSection.classList.contains('context-target-flash'), '用户尚未交互前黄色强调应持续保持，不应一闪而逝');
+      doc.body.dispatchEvent(new win.PointerEvent('pointerdown', { bubbles: true }));
+      assert(!patternSection.classList.contains('context-target-flash'), '用户交互后强调应自然消退');
+
+      // 右键箭头
+      const arrowEl = doc.querySelector('#transfer-sign [data-transfer-element^="arrow:"]');
+      assert(arrowEl, '应能找到换乘牌面箭头');
+      rightClick(win, arrowEl);
+      assert(actionBtn(doc, 'tf-dir-right'), '右键箭头应显示常用方向分段条');
+      assert(actionBtn(doc, 'tf-arrow-cw'), '右键直向箭头应显示旋转按钮');
+
+      // 右键换乘文字
+      const labelEl = doc.querySelector('#transfer-sign [data-transfer-element^="label:"]');
+      assert(labelEl, '应能找到换乘文字区域');
+      rightClick(win, labelEl);
+      assert(doc.querySelector('.context-menu [data-menu-action^="tf-label-line-"]'), '右键换乘文字应列出本组可编辑线路');
+
+      // 右键牌面空白处不应重复提供版式切换器，但保留线路分组
+      const paper = doc.querySelector('.transfer-paper');
+      const pRect = paper.getBoundingClientRect();
+      rightClick(win, paper, { clientX: pRect.left + 4, clientY: pRect.bottom - 4 });
+      assert(!actionBtn(doc, 'tf-mode-separate'), '换乘牌面空白菜单不应重复添加版式切换器');
+      assert(actionBtn(doc, 'tf-arr-2'), '换乘牌面空白菜单应保留线路分组快捷切换');
+      win.EditorContextMenu.close();
+
+      // 换乘左右侧栏空白区不弹出自定义右键菜单
+      const tfLeft = doc.getElementById('transfer-content');
+      const tfRight = doc.getElementById('transfer-properties');
+      assert(!rightClick(win, tfLeft, { clientX: tfLeft.getBoundingClientRect().left + 6, clientY: tfLeft.getBoundingClientRect().bottom - 6 }).defaultPrevented, '换乘左栏空白区不应弹出自定义右键菜单');
+      assert(!rightClick(win, tfRight, { clientX: tfRight.getBoundingClientRect().left + 6, clientY: tfRight.getBoundingClientRect().top + 6 }).defaultPrevented, '换乘右栏空白区不应弹出自定义右键菜单');
+    });
+
+    // ═══ 3. 站台标识编辑器 ═══
+    await load('../platform.html');
+    win = frame.contentWindow;
+    doc = win.document;
+    await waitReady(win);
+
+    await test('站台标识：站点卡片、画布元素微调、牌面空白与导出区菜单随内容变化', async () => {
+      const S = win.PlatformState;
+      const seeded = S.replaceStations(
+        S.create(),
+        S.parseStations('01|起点站|First Station\n02|中途站|Middle Station|1\n03|终点站|Last Station', 'chongqing'),
+      );
+      win.App.update(() => S.settings(seeded, { currentId: seeded.stations[1].id }));
+      await repaint(win);
+
+      const cards = doc.querySelectorAll('#station-list .station-item');
+      assert(cards.length >= 2, '线路应至少包含两个站点');
+      const nonCurrent = Array.from(cards).find(c => c.dataset.id !== win.App.state.currentId);
+      assert(nonCurrent, '应存在非本站站点');
+
+      // 右键站点列表卡片
+      rightClick(win, nonCurrent);
+      assert(actionBtn(doc, 'pf-st-current'), '右键非本站应提供设为本站');
+      const deleteIcon = doc.querySelector('.context-menu [data-menu-action="pf-st-delete"] .context-menu-icon');
+      assert(deleteIcon && win.getComputedStyle(deleteIcon).getPropertyValue('--control-icon').includes('data:image/svg+xml'), '删除图标应正确加载矢量遮罩');
+      const unopenedBtn = actionBtn(doc, 'pf-st-unopened');
+      assert(unopenedBtn && !unopenedBtn.disabled, '非本站应可切换暂未开通');
+      unopenedBtn.click();
+      await repaint(win);
+      assert(win.App.state.stations.find(s => s.id === nonCurrent.dataset.id).unopened === true, '点击暂未开通应生效');
+
+      // 设为本站后，验证菜单不再包含属性项；通过「在此站后添加新站点」触发右侧站点编辑区黄色强调
+      actionBtn(doc, 'pf-st-current').click();
+      await repaint(win);
+      assert(win.App.state.currentId === nonCurrent.dataset.id, '右键菜单设为本站应生效');
+      rightClick(win, nonCurrent);
+      assert(!actionBtn(doc, 'pf-st-edit'), '站台站点菜单应已精简掉冗余的属性跳转项');
+      actionBtn(doc, 'pf-st-add-after').click();
+      await repaint(win);
+      assert(doc.getElementById('station-properties').classList.contains('context-target-flash'), '添加新站点后应常驻黄色高亮右侧站点内容区块');
+
+      // 右键画布上的站点元素（包含位置微调条）
+      const svgStation = doc.querySelector('#platform-svg [data-element-key^="route:"]');
+      assert(svgStation, '应能找到画布上的站点元素');
+      rightClick(win, svgStation);
+      const nudgeRight = actionBtn(doc, 'pf-nudge-right');
+      assert(nudgeRight, '右键画布站点元素应显示位置微调条');
+      const key = svgStation.dataset.elementKey;
+      nudgeRight.click();
+      await repaint(win);
+      assert((win.App.state.adjustments[key]?.x || 0) === 1, '右移 1px 应立即更新微调值');
+      assert(menuIn(doc), '微调按钮应保持菜单打开支持连续微调');
+      actionBtn(doc, 'pf-reset-offset').click();
+      await repaint(win);
+      assert(!win.App.state.adjustments[key], '还原位置微调应清零偏移');
+
+      // 右键站台牌面空白处不应重复提供版式切换器，但提供行车方向分段条
+      const paper = doc.getElementById('platform-paper');
+      const pRect = paper.getBoundingClientRect();
+      rightClick(win, paper, { clientX: pRect.left + 2, clientY: pRect.top + 2 });
+      assert(!actionBtn(doc, 'pf-mode-vertical'), '站台牌面空白菜单不应重复添加版式切换器');
+      assert(actionBtn(doc, 'pf-dir-first') && actionBtn(doc, 'pf-dir-last'), '站台牌面空白菜单应提供行车方向双选分段条');
+
+      // 右键导出区与左右侧栏空白区不再弹自定义右键菜单
+      win.EditorContextMenu.close();
+      const pfLeft = doc.getElementById('platform-content');
+      const pfRight = doc.getElementById('platform-properties');
+      assert(!rightClick(win, pfLeft, { clientX: pfLeft.getBoundingClientRect().left + 6, clientY: pfLeft.getBoundingClientRect().bottom - 6 }).defaultPrevented, '站台左栏空白区不应弹出自定义右键菜单');
+      assert(!rightClick(win, pfRight, { clientX: pfRight.getBoundingClientRect().left + 6, clientY: pfRight.getBoundingClientRect().top + 6 }).defaultPrevented, '站台右栏空白区不应弹出自定义右键菜单');
+      rightClick(win, doc.querySelector('.image-export'));
+      assert(!menuIn(doc), '站台底部导出区不应弹出重复导出菜单');
+      win.EditorContextMenu.close();
+    });
+  } finally {
+    savedStorage.forEach(([key, value]) => {
+      if (value === null) localStorage.removeItem(key);
+      else localStorage.setItem(key, value);
+    });
+    ['guidance', 'transfer', 'platform'].forEach(ed => localStorage.removeItem('public-editor-tutorial-' + ed));
+    const items = Array.from(results.children);
+    const failed = items.filter(item => item.classList.contains('fail')).length;
+    document.getElementById('summary').textContent = (items.length - failed) + ' / ' + items.length + ' 通过';
+    document.title = (failed ? '✖ ' : '✔ ') + (items.length - failed) + '/' + items.length + ' 自定义右键菜单测试';
+  }
+})();
+</script>
+</html>

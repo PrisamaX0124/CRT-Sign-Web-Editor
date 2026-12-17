@@ -7,12 +7,12 @@
   <script src="js/editor-preferences.js?v=a5dec62c88ac"></script>
   <link rel="preload" href="fonts-subsets/MiSans-Regular/00.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="fonts.css?v=fdf72247cc96">
-  <link rel="stylesheet" href="style.css?v=55617c009fb1">
-  <link rel="stylesheet" href="platform.css?v=663351769f7b">
+  <link rel="stylesheet" href="style.css?v=bea0630c2a5c">
+  <link rel="stylesheet" href="platform.css?v=1bad54693ab3">
   <link rel="stylesheet" href="project-dialog.css?v=3b4e278b2f9c">
   <link rel="stylesheet" href="image-upload.css?v=acaca4cf84e1">
-  <link rel="stylesheet" href="editor-interface.css?v=57ef2e4c0d30">
-  <link rel="stylesheet" href="mobile-lite.css?v=f9a8c035669c">
+  <link rel="stylesheet" href="editor-interface.css?v=c5a3b78f06d1">
+  <link rel="stylesheet" href="mobile-lite.css?v=375eb34874cc">
 </head>
 <body class="editor-page platform-page" data-editor="platform">
   <div id="loading-overlay" hidden></div>
@@ -251,6 +251,11 @@
             <div class="field"><label for="station-code">站点编号</label><input id="station-code" type="text" maxlength="8"></div>
             <div class="field"><label for="station-zh">中文站名</label><input id="station-zh" type="text" maxlength="80"></div>
             <div class="field"><label for="station-en">英文站名</label><input id="station-en" type="text" maxlength="160"></div>
+            <div class="station-direction-option" id="station-unopened-option">
+              <label id="station-unopened-caption" for="station-unopened">暂未开通</label>
+              <button type="button" id="station-unopened" class="platform-switch" role="switch" aria-labelledby="station-unopened-caption" aria-checked="false"><span aria-hidden="true"></span></button>
+            </div>
+            <p id="station-unopened-help" class="field-help" hidden>本站不可设为暂未开通，请先切换本站或选择其他站点。</p>
             <button class="btn" id="set-current" data-control-icon="locate">设为本站</button>
           </section>
           <section class="panel-section platform-section" id="transfer-properties" data-property-tab="edit" hidden>
@@ -318,7 +323,7 @@
       <input id="project-file" type="file" accept=".json,application/json" hidden>
     </aside>
   </div>
-  <dialog id="batch-dialog"><form method="dialog"><div class="batch-heading"><h2>批量编辑站点</h2><button value="cancel" class="dialog-close" data-control-icon="close" aria-label="关闭批量编辑"></button></div><p>每行一个站点：编号 | 中文站名 | 英文站名 | 换乘线路</p><label class="batch-label" for="batch-text">站点数据</label><textarea id="batch-text" rows="12" spellcheck="false" autofocus></textarea><p class="field-help">英文、换乘可留空。应用后按编号保留本站，支持撤销。</p><p id="batch-error" role="alert"></p><div class="batch-buttons"><button class="btn btn-primary" type="button" id="apply-batch">应用站点</button></div></form></dialog>
+  <dialog id="batch-dialog"><form method="dialog"><div class="batch-heading"><h2>批量编辑站点</h2><button value="cancel" class="dialog-close" data-control-icon="close" aria-label="关闭批量编辑"></button></div><p>每行一个站点：编号 | 中文站名 | 英文站名 | 换乘线路 | 状态</p><label class="batch-label" for="batch-text">站点数据</label><textarea id="batch-text" rows="12" spellcheck="false" autofocus></textarea><p class="field-help">英文、换乘和状态可留空，状态填「暂未开通」表示暂缓开通。应用后按编号保留本站，支持撤销。</p><p id="batch-error" role="alert"></p><div class="batch-buttons"><button class="btn btn-primary" type="button" id="apply-batch">应用站点</button></div></form></dialog>
   <dialog id="batch-generation-dialog" aria-labelledby="batch-generation-title">
     <header class="batch-heading">
       <h2 id="batch-generation-title">批量生成</h2>
@@ -401,22 +406,23 @@
   <script src="js/editor-motion.js?v=4f0a9a2097e5"></script>
   <script src="js/editor-loader.js?v=5a05ea5478cf"></script>
   <script src="js/editor-controls.js?v=31b0aedcc35e"></script>
+  <script src="js/context-menu.js?v=32fdedac5de5"></script>
   <script src="js/notifications.js?v=b1c6888661ad"></script>
-  <script src="js/editor-panels.js?v=3357ef87141d"></script>
+  <script src="js/editor-panels.js?v=dd317fd4f034"></script>
   <script src="js/property-tabs.js?v=3bf1ec5addf4"></script>
-  <script src="js/preview-zoom.js?v=87a111ebb39d"></script>
+  <script src="js/preview-zoom.js?v=9b53a302b314"></script>
   <script src="js/palettes.js?v=6b78e06411fb"></script>
   <script src="js/palette-manager.js?v=e9c43bef4b6d"></script>
   <script src="js/color-picker.js?v=ff9a1681fc76"></script>
   <script src="js/exporters.js?v=8a30a5777be4"></script>
   <script src="js/image-upload.js?v=8d411cabd618"></script>
   <script src="js/image-upload-dialog.js?v=c2c10b20959b"></script>
-  <script src="js/platform/state.js?v=057e64186f1c"></script>
+  <script src="js/platform/state.js?v=0272beff9ddc"></script>
   <script src="js/platform/reference.js?v=f85baf435985"></script>
   <script src="js/platform/vertical-reference.js?v=d33f02a8670a"></script>
-  <script src="js/platform/route.js?v=74a5ddaa0b6e"></script>
+  <script src="js/platform/route.js?v=e171f36dc341"></script>
   <script src="js/platform/hanging.js?v=02d7dee1e5ce"></script>
-  <script src="js/platform/vertical.js?v=922b671c19dd"></script>
+  <script src="js/platform/vertical.js?v=67a438f33c51"></script>
   <script src="js/platform/render.js?v=f2b61e456b14"></script>
   <script src="js/platform/presets.js?v=2c17628965aa"></script>
   <script src="js/platform/clipboard.js?v=471266c429e0"></script>
@@ -425,13 +431,13 @@
   <script src="js/storage.js?v=b763d0e4a1b0"></script>
   <script src="vendor/zip.min.js?v=2.25.0"></script>
   <script src="js/platform/batch.js?v=4b075872fd4f"></script>
-  <script src="js/platform/batch-dialog.js?v=ad5b23eed0b5"></script>
+  <script src="js/platform/batch-dialog.js?v=c5495a84b6fc"></script>
   <script src="js/projects/manager.js?v=7644031e9e31"></script>
   <script src="js/projects/store.js?v=8bc6b7a5edc7"></script>
   <script src="js/projects/thumbnails.js?v=13161802f345"></script>
-  <script src="js/projects/dialog.js?v=eb4f2e7ddbed"></script>
+  <script src="js/projects/dialog.js?v=4544deb226d8"></script>
   <script src="js/platform/projects.js?v=d5f2e25b8922"></script>
-  <script src="js/platform/main.js?v=a6fd4b8eb073"></script>
+  <script src="js/platform/main.js?v=cd05c536126c"></script>
   <script src="js/editor-settings.js?v=b75c29247902"></script>
   <script src="js/mobile-lite.js?v=df7226d98426"></script>
   <script src="js/editor-tutorial.js?v=41836e624993"></script>

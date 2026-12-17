@@ -189,9 +189,15 @@
           var a=Ref.header.arrow,b=a.bounds,ax=b.x+b.width/2,ay=b.y+b.height/2;
           node('path',{d:a.d,fill:fg,'data-role':'vertical-current-arrow','data-direction':dir,'data-column-side':which},undefined,b,[0,dir,-dir,0,point(488)+dir*ay,y-dir*ax]);
         } else {
-          circle(point(218),y,20,state.background,null,0,'vertical-station-circle');
-          circle(point(218),y,21,'none',marker,2,'vertical-station-ring');
-          numeral(s.code,218,y,marker,'vertical-station-code',Ref.numbers,18,34);caption(s,y,false,ink);
+          if(s.unopened) {
+            // 灰圆略深于已驶过灰条，盖掉站号的同时避免在已驶过区段融进竖带。
+            circle(point(218),y,22,tint(.8),null,0,'vertical-station-unopened');
+          } else {
+            circle(point(218),y,20,state.background,null,0,'vertical-station-circle');
+            circle(point(218),y,21,'none',marker,2,'vertical-station-ring');
+            numeral(s.code,218,y,marker,'vertical-station-code',Ref.numbers,18,34);
+          }
+          caption(s,y,false,ink);
         }
         // The supplied current-stop transfer assembly sits 3px below its marker.
         if(!double) transfer(s,y+(reference&&s.id===state.currentId?3:0),reverse?406:106);

@@ -48,6 +48,8 @@
   .station-item:has(.station-select[aria-pressed="true"]) .station-current { opacity: 1; pointer-events: auto; }
 }
 .station-item-code { min-width: 26px; height: 24px; padding: 0 5px; border-radius: 6px; display: grid; place-items: center; background: var(--control-bg); border: 1px solid var(--border-subtle); color: var(--text-dim); font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 11px; font-variant-numeric: tabular-nums; }
+.station-item.station-unopened .station-item-code { border-radius: 999px; background: var(--text-dim); border-color: var(--text-dim); color: var(--panel-bg); opacity: .75; }
+.station-item.station-unopened .station-item-text strong { color: var(--text-dim); }
 .station-item-text { flex: 1; min-width: 0; }
 .station-item-text strong { display: block; font-size: 12.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .station-item-text small { display: block; font-size: 11px; color: var(--text-dim); margin-top: 1px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -107,6 +109,8 @@
 .line-pattern-adjustment .icon-btn { display: grid; place-items: center; width: 36px; height: 36px; flex: none; }
 .line-pattern-adjustment svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 #current-station-label { color: var(--accent); font-size: 11px; }
+#station-unopened-option { margin-bottom: 6px; }
+#station-unopened-help { margin: 0 0 8px; }
 #transfer-count { color: var(--text-dim); font-size: 11px; white-space: nowrap; }
 .transfer-add-number { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; margin-bottom: 6px; }
 .transfer-add-number input { min-width: 0; padding: 7px 8px; border: 1px solid var(--border); border-radius: 6px; color: var(--text); background: var(--control-bg); }

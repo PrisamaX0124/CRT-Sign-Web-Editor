@@ -370,6 +370,108 @@
         trigger: titleButton, success: '项目已重命名',
       });
     });
+    if (global.EditorContextMenu) {
+      global.EditorContextMenu.register(({ target }) => {
+        if (!dialog.open || !dialog.contains(target) || controlsBusy()) return null;
+        const card = target.closest('.project-card[data-project-id]');
+        if (!card) return null;
+        const value = records.find(item => item.id === card.dataset.projectId);
+        if (!value) return null;
+        const active = value.id === manager?.current?.id;
+        const name = value.name || '未命名项目';
+        return {
+          title: name,
+          subtitle: active ? '正在编辑' : '本地项目',
+          swatch: value.color ? (global.SignCore.normalizeHex(value.color) || undefined) : undefined,
+          items: [
+            !active ? {
+              id: 'project-open',
+              label: '打开项目',
+              icon: 'open',
+              action: () => run(async () => {
+                await manager.open(value.id);
+                enterProject();
+                notice('已打开项目「' + manager.current.name + '」', 'success');
+              }),
+            } : null,
+            {
+              id: 'project-rename',
+              label: '重命名…',
+              action: () => askName('重命名项目', name, title => manager.rename(value.id, title), {
+                projectId: value.id, success: '项目已重命名',
+              }),
+            },
+            {
+              id: 'project-duplicate',
+              label: '复制项目…',
+              controlIcon: 'copy',
+              action: () => askName('复制项目', name.slice(0, 77) + ' 副本', title => manager.duplicate(value.id, title), {
+                projectId: value.id, success: '副本已创建并打开', entersProject: true,
+              }),
+            },
+            {
+              id: 'project-export',
+              label: '导出 JSON 备份',
+              icon: 'download',
+              action: () => run(async () => { if (active) exportProject(); else download(await manager.read(value.id)); }),
+            },
+            { type: 'separator' },
+            {
+              id: 'project-delete',
+              label: '删除项目…',
+              controlIcon: 'delete',
+              danger: true,
+              action: () => {
+                deleteTarget = value;
+                control('delete-message').textContent = '确定删除「' + name + '」？删除后无法恢复，建议先下载 JSON 备份。';
+                control('delete-error').textContent = '';
+                showDialog(deleteDialog);
+              },
+            },
+          ],
+        };
+      }, 100);
+
+      global.EditorContextMenu.register(({ target }) => {
+        if (!target.closest('#' + titleButton.id) || controlsBusy() || !manager?.current) return null;
+        const current = manager.current;
+        const name = current.name || '未命名项目';
+        return {
+          title: name,
+          subtitle: '当前项目',
+          items: [
+            {
+              id: 'current-project-rename',
+              label: '重命名项目…',
+              action: () => askName('重命名项目', name, title => manager.rename(current.id, title), {
+                trigger: titleButton, success: '项目已重命名',
+              }),
+            },
+            {
+              id: 'current-project-duplicate',
+              label: '另存为副本…',
+              controlIcon: 'copy',
+              action: () => askName('复制项目', name.slice(0, 77) + ' 副本', title => manager.duplicate(current.id, title), {
+                trigger: titleButton, success: '副本已创建并打开', entersProject: true,
+              }),
+            },
+            {
+              id: 'current-project-manage',
+              label: '打开「我的项目」…',
+              icon: 'open',
+              action: () => control('open').click(),
+            },
+            { type: 'separator' },
+            {
+              id: 'current-project-export',
+              label: '导出项目 JSON',
+              icon: 'download',
+              action: () => exportProject(),
+            },
+          ],
+        };
+      }, 60);
+    }
     control('open').addEventListener('click', async () => {
       if (controlsBusy()) return;
       dialogSession++;

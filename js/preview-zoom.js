@@ -10,6 +10,10 @@
     return Math.min(maximum, Math.max(minimum, value));
   }
 
+  function pixelSize(value) {
+    return value > 0 ? Math.max(1, Math.round(value)) : 0;
+  }
+
   function fitScale(width, height, availableWidth, availableHeight) {
     return Math.min(Math.max(availableWidth, 1) / width, Math.max(availableHeight, 1) / height);
   }
@@ -133,8 +137,13 @@
     }
 
     function placePaper() {
-      paper.style.marginLeft = left + 'px';
-      paper.style.marginTop = top + 'px';
+      paper.style.marginLeft = Math.round(left) + 'px';
+      paper.style.marginTop = Math.round(top) + 'px';
+    }
+
+    function fitGraphicBox() {
+      // 预览外框对齐整像素后，让图形铺满外框，避免宽扁牌面按等比缩放时在右缘或底缘留出 1px 缝隙。
+      graphic.setAttribute?.('preserveAspectRatio', 'none');
     }
 
     function fittedScale(spacing) {
@@ -147,10 +156,11 @@
       const spacing = viewportSpacing();
       if (fitting && !locked) nextScale = fittedScale(spacing);
       scale = nextScale;
-      const displayWidth = width * scale;
-      const displayHeight = height * scale;
+      const displayWidth = pixelSize(width * scale);
+      const displayHeight = pixelSize(height * scale);
       stage.style.minWidth = paper.style.width = graphic.style.width = displayWidth + 'px';
       paper.style.height = graphic.style.height = displayHeight + 'px';
+      fitGraphicBox();
       paper.style.marginLeft = paper.style.marginTop = '0px';
 
       const availableWidth = viewport.clientWidth - spacing.horizontalSpace;
@@ -188,6 +198,7 @@
         stopZoom();
       }
       if (locked && nextWidth === width && nextHeight === height) {
+        fitGraphicBox();
         onChange();
         return;
       }
@@ -264,7 +275,7 @@
 
     function scrollHorizontally(distance) {
       const availableWidth = viewport.clientWidth - viewportSpacing().horizontalSpace;
-      const displayWidth = width * scale;
+      const displayWidth = pixelSize(width * scale);
       const start = left - viewport.scrollLeft;
       const destination = positionForAnchor((zoom?.horizontalTarget ?? start) - distance, 0, displayWidth, availableWidth);
       const finish = destination.margin - destination.scroll;
@@ -313,8 +324,8 @@
       if (!drag.moved && Math.hypot(horizontalDistance, verticalDistance) < 5) return;
       drag.moved = true;
       viewport.dataset.dragging = 'true';
-      const horizontal = positionForAnchor(drag.left + horizontalDistance, 0, width * scale, drag.availableWidth);
-      const vertical = positionForAnchor(drag.top + verticalDistance, 0, height * scale, drag.availableHeight);
+      const horizontal = positionForAnchor(drag.left + horizontalDistance, 0, pixelSize(width * scale), drag.availableWidth);
+      const vertical = positionForAnchor(drag.top + verticalDistance, 0, pixelSize(height * scale), drag.availableHeight);
       if (fitting) {
         fitting = false;
         updateControls();
@@ -486,7 +497,36 @@
       if (!locked && width && height) chooseZoom('fit');
     }
 
-    return { refresh, resetInteraction, resetForProject, fit, getScale: () => scale };
+    function setZoom(value) {
+      if (locked || !width || !height) return;
+      if (value === 'fit' || (Number.isFinite(Number(value)) && Number(value) >= minimumScale * 100 && Number(value) <= maximumScale * 100)) {
+        chooseZoom(value);
+      }
+    }
+
+    function getState() {
+      const activeScale = zoom?.targetScale ?? scale;
+      const percent = activeScale < minimumScale ? Number((activeScale * 100).toPrecision(3)) : Math.round(activeScale * 100);
+      return {
+        scale: activeScale,
+        percent,
+        fitting: fitting || zoom?.value === 'fit',
+        locked,
+      };
+    }
+
+    return {
+      refresh,
+      resetInteraction,
+      resetForProject,
+      fit,
+      zoomIn: () => chooseAdjacent(1),
+      zoomOut: () => chooseAdjacent(-1),
+      setZoom,
+      toggleLock,
+      getState,
+      getScale: () => scale,
+    };
   }
 
   global.PreviewZoom = { create, fitScale, scaleFromWheel, scaleFromPinch, positionForAnchor };

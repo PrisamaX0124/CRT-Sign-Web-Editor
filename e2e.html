@@ -1546,8 +1546,15 @@
       });
       w.App.select(a.id);
       var bar = $('#element-toolbar');
-      ok('S47 选中即显示7个快捷操作及2个自定义边距入口', !!bar && !bar.hidden &&
-        $$('#element-toolbar button').filter(function (button) { return button.getClientRects().length; }).length === 12);
+      ok('S47 选中文本即显示快捷操作、加粗、文字对齐及2个自定义边距入口', !!bar && !bar.hidden &&
+        $$('#element-toolbar button').filter(function (button) { return button.getClientRects().length; }).length === 16);
+      var boldBtn = bar && bar.querySelector('[data-action="bold"]');
+      ok('S47 浮动栏加粗按钮可切换并同步状态', !!boldBtn && !boldBtn.hidden && boldBtn.getAttribute('aria-pressed') === 'false');
+      if (boldBtn) {
+        boldBtn.click();
+        ok('S47 点击浮动栏加粗生效', S.findElement(w.App.state, a.id).element.props.bold === true && boldBtn.getAttribute('aria-pressed') === 'true');
+        boldBtn.click();
+      }
       if (!bar) return;
       var stable = bar;
       bar.querySelector('[data-action="move-right"]').click();
@@ -1590,44 +1597,63 @@
       ok('S48 四个边距操作使用独立SVG图标及明确名称', paddingButtons.length === 4 && paddingButtons.every(function (b) {
         return !!b.querySelector('svg') && !b.textContent.trim() && !!b.getAttribute('aria-label');
       }));
-      ok('S48 浮动栏按移动、左右边距、管理操作和元素对齐分组', bar.querySelectorAll('.toolbar-group:not([hidden])').length === 5);
-      var textSelect = bar.querySelector('[data-align="align"] select');
-      ok('S48 浮动栏的文字对齐保留三个选项', !!textSelect && textSelect.options.length === 3);
-      if (!textSelect) return;
+      ok('S48 浮动栏按移动、左右边距、管理操作、元素对齐和文字对齐分组', bar.querySelectorAll('.toolbar-group:not([hidden])').length === 6);
+      var textAlignGroup = bar.querySelector('[data-align="align"]');
+      var textButtons = textAlignGroup ? Array.prototype.slice.call(textAlignGroup.querySelectorAll('button')) : [];
+      var elemAlignButtons = Array.prototype.slice.call(bar.querySelectorAll('[data-element-align] button'));
+      var panelElemAlignButtons = Array.prototype.slice.call($$('#right-panel-body [data-align="elementAlign"] button'));
+      ok('S48 浮动栏与属性栏的文字对齐使用标准对齐图标、元素对齐使用独立位置对齐图标', textButtons.length === 3 && textButtons.every(function (btn) {
+        var icon = btn.querySelector('svg');
+        return icon && icon.getAttribute('data-icon') === 'align-' + btn.dataset.value && !!btn.title && !!btn.getAttribute('aria-label');
+      }) && elemAlignButtons.length === 3 && elemAlignButtons.every(function (btn) {
+        var icon = btn.querySelector('svg');
+        return icon && icon.getAttribute('data-icon') === 'element-align-' + btn.dataset.value;
+      }) && panelElemAlignButtons.length === 3 && panelElemAlignButtons.every(function (btn) {
+        var icon = btn.querySelector('svg');
+        return icon && icon.getAttribute('data-icon') === 'element-align-' + btn.dataset.value;
+      }));
+      if (textButtons.length !== 3) return;
       function choose(select, value) {
         select.value = value;
         select.dispatchEvent(new w.Event('change', { bubbles: true }));
       }
       var panelText = $('#right-panel-body [data-align="align"]');
-      function selectedValue(group) { return group.querySelector('[aria-pressed="true"]').getAttribute('data-value'); }
+      function selectedValue(group) {
+        var active = group.querySelector('[aria-pressed="true"]');
+        return active ? active.getAttribute('data-value') : '';
+      }
       ok('S48 属性面板使用并排图标按钮', !!panelText && !panelText.querySelector('select'));
-      textSelect.focus();
-      choose(textSelect, 'right');
-      ok('S48 修改对齐后下拉框保持焦点', w.document.activeElement === textSelect);
+      var rightBtn = textAlignGroup.querySelector('[data-value="right"]');
+      rightBtn.focus();
+      rightBtn.click();
+      ok('S48 修改对齐后按钮保持焦点', w.document.activeElement === rightBtn);
       var props = S.findElement(w.App.state, text.id).element.props;
-      ok('S48 文字对齐与属性面板同步，操作时保留原控件', props.align === 'right' && selectedValue(panelText) === 'right' && panelText === $('#right-panel-body [data-align="align"]') && textSelect === bar.querySelector('[data-align="align"] select'));
+      ok('S48 文字对齐与属性面板同步，操作时保留原控件', props.align === 'right' && selectedValue(panelText) === 'right' && panelText === $('#right-panel-body [data-align="align"]') && textAlignGroup === bar.querySelector('[data-align="align"]'));
       panelText.querySelector('[data-value="center"]').click();
       typeInto($('#right-panel-body input[placeholder="中文文本"]'), '已编辑文本');
       bar.querySelector('[data-action="left-plus"]').click();
       props = S.findElement(w.App.state, text.id).element.props;
-      ok('S48 连续文字编辑、对齐和边距操作互不回滚', props.textZh === '已编辑文本' && props.align === 'center' && textSelect.value === 'center');
-      ok('S48 下拉图标跟随当前值', bar.querySelector('[data-align="align"] .alignment-icon').getAttribute('data-icon') === 'align-center');
+      ok('S48 连续文字编辑、对齐和边距操作互不回滚', props.textZh === '已编辑文本' && props.align === 'center' && selectedValue(textAlignGroup) === 'center');
       w.App.select(small.id);
-      ok('S48 小文本也显示文字对齐，且切换选中后回显当前值', !textSelect.closest('[data-align]').hidden && textSelect.value === small.props.align && textSelect.getAttribute('aria-label') === '文字对齐');
-      choose(textSelect, 'right');
+      ok('S48 小文本也显示文字对齐，且切换选中后回显当前值', !textAlignGroup.hidden && selectedValue(textAlignGroup) === small.props.align && textAlignGroup.getAttribute('aria-label') === '文字对齐');
+      textAlignGroup.querySelector('[data-value="right"]').click();
       ok('S48 小文本文字对齐生效', S.findElement(w.App.state, small.id).element.props.align === 'right');
       w.App.select(line.id);
-      var contentSelect = bar.querySelector('[data-align="contentAlign"] select');
-      ok('S48 线路内容对齐保留左/右两档', !!contentSelect && !contentSelect.closest('[data-align]').hidden && contentSelect.options.length === 2 && textSelect.closest('[data-align]').hidden);
-      if (contentSelect) {
-        choose(contentSelect, 'right');
-        ok('S48 线路内容对齐与面板同步', S.findElement(w.App.state, line.id).element.props.align === 'right' && selectedValue($('#right-panel-body [data-align="align"]')) === 'right');
+      var contentGroup = bar.querySelector('[data-align="contentAlign"]');
+      var contentButtons = contentGroup ? Array.prototype.slice.call(contentGroup.querySelectorAll('button')) : [];
+      ok('S48 线路内容对齐保留左/右两枚一键按钮与标准图标', !!contentGroup && !contentGroup.hidden && textAlignGroup.hidden && contentButtons.length === 2 && contentButtons.every(function (btn) {
+        var icon = btn.querySelector('svg');
+        return icon && icon.getAttribute('data-icon') === 'align-' + btn.dataset.value && !!btn.title && !!btn.getAttribute('aria-label');
+      }));
+      if (contentButtons.length === 2) {
+        contentGroup.querySelector('[data-value="right"]').click();
+        ok('S48 线路内容对齐一键生效并与面板同步', S.findElement(w.App.state, line.id).element.props.align === 'right' && selectedValue(contentGroup) === 'right' && selectedValue($('#right-panel-body [data-align="align"]')) === 'right');
       }
       w.App.select(space.id);
       ok('S48 空白占位不显示对齐控件，边距操作禁用', bar.querySelector('.toolbar-alignments').hidden && paddingButtons.every(function (b) { return b.disabled; }));
       w.App.update(function (st) { return S.updateSignSettings(st, { widthMode: 'dynamic' }); });
       w.App.select(small.id);
-      ok('S48 动态宽度仍支持文字对齐', !textSelect.closest('[data-align]').hidden && textSelect.value === 'right');
+      ok('S48 动态宽度仍支持文字对齐', !textAlignGroup.hidden && selectedValue(textAlignGroup) === 'right');
       w.App.select(null);
     }
 
@@ -1640,8 +1666,8 @@
         return S.addElement(st, st.rows[0].id, b);
       });
       w.App.select(a.id);
-      ok('S49 浮动栏通过页面空白取消选择，包含7个操作、2个自定义边距入口与3个元素对齐按钮', !$('#element-toolbar [data-action="deselect"]') &&
-        $$('#element-toolbar button').filter(function (button) { return button.getClientRects().length; }).length === 12);
+      ok('S49 浮动栏通过页面空白取消选择，包含快捷操作、加粗、自定义边距入口、元素对齐与文字对齐按钮', !$('#element-toolbar [data-action="deselect"]') &&
+        $$('#element-toolbar button').filter(function (button) { return button.getClientRects().length; }).length === 16);
       ['#canvas-scroll', '#canvas-area', '#left-panel .panel-body', '#right-panel-body'].forEach(function (selector) {
         w.App.select(a.id);
         $(selector).click();
@@ -1655,7 +1681,7 @@
       $('#right-panel-body .panel-section[data-section="layout"]').click();
       $('#element-toolbar').click();
       $('#element-toolbar [data-action="left-plus"]').click();
-      $('#element-toolbar [data-align="align"] select').click();
+      $('#element-toolbar [data-align="align"] [data-value="center"]').click();
       ok('S49 输入框、标签、排版分组与浮动栏操作保持选择', w.App.selection.elementId === a.id && S.findElement(w.App.state, a.id).element.props.textZh === '保留编辑');
       $('#sign-svg g.element[data-element-id="' + b.id + '"] .hitbox').dispatchEvent(new w.MouseEvent('click', { bubbles: true }));
       ok('S49 点击另一个元素正常切换选择', w.App.selection.elementId === b.id);
@@ -1760,8 +1786,8 @@
       var style = d.createElement('style');
       style.textContent = ':root { color-scheme:dark; --control-bg:#292929; --surface-soft:#282828; --text:#f1f1f1; }';
       d.head.appendChild(style);
-      var options = $$('#element-toolbar [data-align] option, #right-panel-body [data-align] option');
-      ok('S52 深色模式下文字与内容对齐选项使用不透明灰底和亮色文字', options.length === 5 && options.every(function (option) {
+      var options = $$('#right-panel select option');
+      ok('S52 深色模式下拉选项使用不透明灰底和亮色文字', options.length >= 2 && options.every(function (option) {
         var css = w.getComputedStyle(option);
         return css.backgroundColor === 'rgb(41, 41, 41)' && css.color === 'rgb(241, 241, 241)';
       }));
@@ -1999,12 +2025,12 @@
       }
       click(0); click(1, { ctrlKey: true });
       ok('S57 Ctrl单击加选并显示两个选框及批量面板', count() === 2 && $('#right-panel-title').textContent === '批量属性');
-      var align = $('#element-toolbar [data-align="align"] select');
-      ok('S57 对齐不同显示混合值，不擅自写入', align.value === '' && align.options[align.selectedIndex].text === '不同');
+      var align = $('#element-toolbar [data-align="align"]');
+      ok('S57 对齐不同无选中按钮，不擅自写入', !!align && !align.querySelector('[aria-pressed="true"]'));
       var panelAlign = $('#right-panel-body [data-align="align"]');
       ok('S57 右栏混合对齐无选中按钮', !panelAlign.querySelector('[aria-pressed="true"]'));
       var stable = $('#right-panel-body .batch-properties');
-      align.value = 'center'; align.dispatchEvent(new w.Event('change', { bubbles: true }));
+      align.querySelector('[data-value="center"]').click();
       ok('S57 浮动栏批量改文字对齐，面板回显且不重建', els.slice(0, 2).every(function (el) {
         return S.findElement(w.App.state, el.id).element.props.align === 'center';
       }) && panelAlign.querySelector('[data-value="center"]').getAttribute('aria-pressed') === 'true' && stable === $('#right-panel-body .batch-properties') && count() === 2);
@@ -2020,8 +2046,8 @@
       click(0); ok('S57 普通单击恢复单选', count() === 1);
       ok('S57 Ctrl+A全选整牌所有行', key('a') && count() === 5);
       ok('S57 关闭自由移动时批量属性和浮动栏提供元素对齐控件', !!$('#right-panel-body [data-align="elementAlign"]') && !$('#element-toolbar [data-element-align]').hidden);
-      var content = $('#element-toolbar [data-align="contentAlign"] select');
-      content.value = 'right'; content.dispatchEvent(new w.Event('change', { bubbles: true }));
+      var content = $('#element-toolbar [data-align="contentAlign"]');
+      content.querySelector('[data-value="right"]').click();
       ok('S57 混合类型批量内容对齐只作用于线路和出口', [2, 4].every(function (i) {
         return S.findElement(w.App.state, els[i].id).element.props.align === 'right';
       }) && S.findElement(w.App.state, els[0].id).element.props.align === 'left' && !('align' in S.findElement(w.App.state, els[3].id).element.props));
@@ -2065,8 +2091,8 @@
       var after = JSON.stringify(w.App.state);
       w.App.undo(); ok('S58 一步撤销粘贴，恢复粘贴前空选择', !w.App.selectedIds().length && !w.App.state.rows[0].elements.length);
       w.App.redo(); ok('S58 重做粘贴恢复新元素多选', JSON.stringify(w.App.state) === after && JSON.stringify(w.App.selectedIds()) === JSON.stringify(newIds));
-      var alignSelect = $('#element-toolbar [data-align="align"] select');
-      ok('S58 文字对齐下拉框的焦点不阻止元素复制', clip('copy', '', alignSelect).ev.defaultPrevented);
+      var alignBtn = $('#element-toolbar [data-align="contentAlign"] button');
+      ok('S58 内容对齐按钮的焦点不阻止元素复制', clip('copy', '', alignBtn).ev.defaultPrevented);
       var bad = clip('paste', '{"kind":"jr-sign-elements","version":99,"rows":[]}');
       ok('S58 损坏的元素剪贴板不改标识牌', bad.ev.defaultPrevented && JSON.stringify(w.App.state) === after);
       ok('S58 普通文本剪贴板不被误用为元素', !clip('paste', 'ordinary text').ev.defaultPrevented && JSON.stringify(w.App.state) === after);

@@ -208,6 +208,9 @@
     var card = h('button', {
       class: 'palette-card' + (direction ? ' direction-card' : ''), type: 'button',
       draggable: 'true',
+      'data-palette-type': itemTypeOf(item),
+      'data-palette-icon': typeof item === 'string' ? '' : (item.icon || ''),
+      'data-palette-name': itemDisplayName(item),
       title: itemDisplayName(item) + '：点击添加到当前行，或拖入编辑区',
       'aria-label': '添加' + itemDisplayName(item),
     }, [
@@ -285,6 +288,7 @@
       const canDrag = preset.kind !== 'board';
       var card = h('div', {
         class: 'preset-card', role: 'button', tabindex: '0',
+        'data-preset-id': preset.id,
         'aria-label': '预览预设：' + preset.name,
         draggable: String(canDrag),
         title: canDrag ? '点击预览，或拖入空行' : '点击预览整牌',
@@ -454,9 +458,10 @@
 
   function alignmentButtons(options, getValue, onPick, label, key) {
     var group = h('div', { class: 'alignment-buttons', 'data-align': key, role: 'group', 'aria-label': label });
+    var iconPrefix = key === 'elementAlign' ? 'element-align-' : 'align-';
     options.forEach(function (option) {
       var button = h('button', { type: 'button', 'data-value': option.value, title: option.label,
-        'aria-label': label + '：' + option.label }, [toolIcon('align-' + option.value)]);
+        'aria-label': label + '：' + option.label }, [toolIcon(iconPrefix + option.value)]);
       button.addEventListener('click', function () { onPick(option.value); });
       group.appendChild(button);
     });
@@ -1457,5 +1462,31 @@
     buildColorPicker: buildColorPicker,
     syncRightPanel: syncRightPanel,
     sampleElement: sampleElement,
+    selectPaletteTab: selectPaletteTab,
+    getActivePaletteTab: function () { return activePaletteTab; },
+    openPresetPreview: function (identifier) {
+      openPresetPreview(identifier);
+      var preview = document.querySelector('#right-panel-body .guidance-preset-preview');
+      if (preview) global.EditorContextMenu?.highlightTarget?.(preview);
+    },
+    confirmPresetRemoval: confirmPresetRemoval,
+    focusPrimaryControl: function (tab, sectionSelector) {
+      global.EditorPanels?.expand('right-panel');
+      if (propertyTabs) propertyTabs.show(tab || 'edit');
+      var body = document.getElementById('right-panel-body');
+      var section = (sectionSelector && body && body.querySelector(sectionSelector))
+        || (body && body.querySelector('.panel-section:not([hidden])'))
+        || body;
+      if (section) global.EditorContextMenu?.highlightTarget?.(section);
+      var target = section && section.querySelector('input:not([disabled]):not([type="hidden"]), button:not([disabled]), select:not([disabled])');
+      if (target) target.focus({ preventScroll: true });
+    },
+    showPropertyTab: function (tab) {
+      global.EditorPanels?.expand('right-panel');
+      if (propertyTabs) propertyTabs.show(tab);
+      var body = document.getElementById('right-panel-body');
+      var section = body && (body.querySelector('.panel-section:not([hidden])') || body.firstElementChild);
+      if (section) global.EditorContextMenu?.highlightTarget?.(section);
+    },
   };
 })(typeof window !== 'undefined' ? window : globalThis);

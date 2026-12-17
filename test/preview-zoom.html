@@ -183,6 +183,61 @@
           document.getElementById('add-row-btn').click();
           checkCentered();
         });
+
+        await test('导向适应画布开启灰框时，右边和下边不露出 1px 缝隙或底色', async () => {
+          const state = editor.SignState;
+          editor.App.update(() => {
+            let sign = state.updateSignSettings(state.createSign(), {
+              widthMode: 'fixed', width: 2048, rowHeight: 192,
+              backgroundColor: '#FF0000', frameWidth: 10, frameColor: '#4A4A4A',
+            });
+            sign = state.addElement(sign, sign.rows[0].id, state.createElement('bilingual-text', {
+              textZh: '测试', textEn: 'Test', color: '#FFFFFF', backgroundColor: '#FF0000', elementAlign: 'right',
+            }));
+            return sign;
+          });
+          await chooseZoom('fit');
+          await frameReady();
+          const wrap = document.getElementById('canvas-wrap');
+          assert(Number.isInteger(parseFloat(wrap.style.width)) && Number.isInteger(parseFloat(wrap.style.height)),
+            '适应画布时纸面尺寸应为整像素：' + wrap.style.width + ' × ' + wrap.style.height);
+          assert(Number.isInteger(parseFloat(wrap.style.marginLeft)) && Number.isInteger(parseFloat(wrap.style.marginTop)),
+            '适应画布时纸面边距应为整像素：' + wrap.style.marginLeft + ', ' + wrap.style.marginTop);
+          const wrapBounds = wrap.getBoundingClientRect();
+          const frames = [...graphic.querySelectorAll('.sign-frame')].map(node => node.getBoundingClientRect());
+          assert(frames.length === 4, '应渲染四条灰框');
+          near(frames[1].right, wrapBounds.right, '右灰框未贴齐纸面右缘', 0.1);
+          near(frames[3].bottom, wrapBounds.bottom, '下灰框未贴齐纸面底缘', 0.1);
+          // 以非整像素矢量高度光栅化（825×78 视口下 2048×192 映射为 825×77.34375），验证下边缘不透出红色底色
+          const clone = graphic.cloneNode(true);
+          clone.removeAttribute('style');
+          clone.setAttribute('width', '825');
+          clone.setAttribute('height', '78');
+          clone.setAttribute('preserveAspectRatio', 'xMinYMin meet');
+          const blob = new Blob([new XMLSerializer().serializeToString(clone)], { type: 'image/svg+xml;charset=utf-8' });
+          const url = URL.createObjectURL(blob);
+          try {
+            const img = await new Promise((resolve, reject) => {
+              const node = new Image();
+              node.onload = () => resolve(node);
+              node.onerror = reject;
+              node.src = url;
+            });
+            const canvas = document.createElement('canvas');
+            canvas.width = 825;
+            canvas.height = 78;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#111111';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.drawImage(img, 0, 0);
+            const bottomPixel = ctx.getImageData(400, 77, 1, 1).data;
+            const bottomOverElement = ctx.getImageData(810, 77, 1, 1).data;
+            assert(bottomPixel[0] - bottomPixel[1] <= 2, '灰框下外缘透出底色：' + [...bottomPixel].join(','));
+            assert(bottomOverElement[0] - bottomOverElement[1] <= 2, '贴边元素下方灰框外缘透出底色：' + [...bottomOverElement].join(','));
+          } finally {
+            URL.revokeObjectURL(url);
+          }
+        });
       }
       settings.prepare(editor);
 
@@ -471,6 +526,54 @@
           }
         });
       } else if (settings.name === '换乘标识') {
+        await test('换乘标识适应画布开启灰框时，右边和下边不露出 1px 缝隙或底色', async () => {
+          editor.App.update(project => editor.TransferState.settings(project, {
+            width: 696, frameWidth: 12, frameColor: '#4A4A4A',
+          }));
+          await chooseZoom('fit');
+          await frameReady();
+          const paper = graphic.parentElement;
+          assert(Number.isInteger(parseFloat(paper.style.width)) && Number.isInteger(parseFloat(paper.style.height)),
+            '适应画布时换乘纸面尺寸应为整像素：' + paper.style.width + ' × ' + paper.style.height);
+          const paperBounds = paper.getBoundingClientRect();
+          const frames = [...graphic.querySelectorAll('.sign-frame')].map(node => node.getBoundingClientRect());
+          assert(frames.length === 4, '换乘应渲染四条灰框');
+          near(frames[1].right, paperBounds.right, '换乘右灰框未贴齐纸面右缘', 0.1);
+          near(frames[3].bottom, paperBounds.bottom, '换乘下灰框未贴齐纸面底缘', 0.1);
+          // 以非整像素矢量宽度光栅化（544×725 视口下 768×1024 映射为 543.75×725），验证右外缘不透出白底或色带
+          const clone = graphic.cloneNode(true);
+          clone.removeAttribute('style');
+          clone.setAttribute('width', '544');
+          clone.setAttribute('height', '725');
+          clone.setAttribute('preserveAspectRatio', 'xMinYMin meet');
+          const blob = new Blob([new XMLSerializer().serializeToString(clone)], { type: 'image/svg+xml;charset=utf-8' });
+          const url = URL.createObjectURL(blob);
+          try {
+            const img = await new Promise((resolve, reject) => {
+              const node = new Image();
+              node.onload = () => resolve(node);
+              node.onerror = reject;
+              node.src = url;
+            });
+            const canvas = document.createElement('canvas');
+            canvas.width = 544;
+            canvas.height = 725;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#111111';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.drawImage(img, 0, 0);
+            // 检查灰框右外缘（白底区域与色带高度处）都不透出比灰框更亮的白色或色带颜色
+            const rightOverWhite = ctx.getImageData(543, 100, 1, 1).data;
+            const rightOverBand = ctx.getImageData(543, 320, 1, 1).data;
+            assert(rightOverWhite[0] <= 74, '换乘灰框右缘透出白底：' + [...rightOverWhite].join(','));
+            assert(Math.max(rightOverBand[0], rightOverBand[1], rightOverBand[2]) <= 74 &&
+              Math.abs(rightOverBand[0] - rightOverBand[1]) <= 2 && Math.abs(rightOverBand[1] - rightOverBand[2]) <= 2,
+              '换乘灰框右缘透出色带：' + [...rightOverBand].join(','));
+          } finally {
+            URL.revokeObjectURL(url);
+          }
+        });
+
         await test('换乘标识的箭头在两种比例下均可选中和转向，工具栏尺寸不随牌面放大', async () => {
           const selector = '[data-transfer-element="arrow:upper"]';
           const toolbar = document.getElementById('transfer-element-toolbar');

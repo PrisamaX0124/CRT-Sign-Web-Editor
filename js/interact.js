@@ -26,14 +26,13 @@
   var lastSelectionSignature = '';
   var altInspectActive = false;
   var nudgeOverlayTimer = null;
-  var positionMode, positionMovement, resetPositionButton, toolbarElementAlign;
-  var toolbarAlignments = [];
+  var positionMode, positionMovement, resetPositionButton, toolbarElementAlign, toolbarTextAlign, toolbarContentAlign, toolbarMoveGroup, toolbarBoldButton;
   var toolbarPaddingControls = [];
   var toolbarTurnControls;
   var suppressClick = false;
   var suppressPaletteClick = false;
   var pagePointer = null;
-  var selectionControls = 'button, input, select, textarea, label, a, summary, [contenteditable], [role="button"], [role="tab"], .palette-card, .preset-card, .row-handle, .field, .panel-section, .padding-editor, .panel-header, #element-toolbar, .modal-mask, .toast, .ml-topbar, .ml-track, .ml-bottom-bar, .ml-rows-sheet, .ml-export-sheet, .ml-more-sheet, .ml-switcher-menu, .ml-zoom-pill, .ml-sheet-bar';
+  var selectionControls = 'button, input, select, textarea, label, a, summary, [contenteditable], [role="button"], [role="tab"], .palette-card, .preset-card, .row-handle, .field, .panel-section, .padding-editor, .panel-header, #element-toolbar, .context-menu, .modal-mask, .toast, .ml-topbar, .ml-track, .ml-bottom-bar, .ml-rows-sheet, .ml-export-sheet, .ml-more-sheet, .ml-switcher-menu, .ml-zoom-pill, .ml-sheet-bar';
 
   var MIME_NEW = 'application/x-sign-new';
   var MIME_PRESET = 'application/x-sign-preset';
@@ -131,6 +130,7 @@
       palettePayload = null;
       paletteDragActive = paletteDragCancelled = false;
     });
+    registerContextMenus();
   }
 
   // ─── 覆盖层渲染 ────────────────────────────────────────────
@@ -902,6 +902,7 @@
       });
       groups[action.group].appendChild(btn);
     });
+    toolbarMoveGroup = groups['移动元素'];
     resetPositionButton = h('button', { type: 'button', 'data-action': 'reset-position', text: '恢复排版', hidden: '' });
     resetPositionButton.addEventListener('click', function () {
       var identifiers = App.selectedIds();
@@ -910,9 +911,9 @@
     actionRow.appendChild(resetPositionButton);
     toolbarElementAlign = h('div', { class: 'toolbar-group toolbar-element-align', 'data-element-align': '', role: 'group', 'aria-label': '元素对齐', hidden: '' });
     [
-      { value: 'left', label: '元素贴左', icon: 'align-left' },
-      { value: 'center', label: '元素居中', icon: 'align-center' },
-      { value: 'right', label: '元素贴右', icon: 'align-right' },
+      { value: 'left', label: '元素贴左', icon: 'element-align-left' },
+      { value: 'center', label: '元素居中', icon: 'element-align-center' },
+      { value: 'right', label: '元素贴右', icon: 'element-align-right' },
     ].forEach(function (opt) {
       var btn = h('button', { type: 'button', 'data-value': opt.value, title: opt.label, 'aria-label': opt.label, 'aria-pressed': 'false' }, [
         UI.toolIcon(opt.icon),
@@ -926,23 +927,49 @@
     actionRow.appendChild(toolbarElementAlign);
     var alignRow = h('div', { class: 'toolbar-alignments' });
     elementToolbar.appendChild(alignRow);
-    [
-      { key: 'align', label: '文字对齐', labels: ['文字左对齐', '文字居中', '文字右对齐'] },
-      { key: 'contentAlign', label: '内容对齐', labels: ['内容左对齐', '内容右对齐'] },
-    ].forEach(function (config) {
-      var values = config.labels.length === 2 ? ['left', 'right'] : ['left', 'center', 'right'];
-      var control = UI.alignmentControl(values.map(function (value, i) {
-        return { value: value, label: config.labels[i] };
-      }), function () {
-        return App.alignmentValue(config.key);
-      }, function (value) {
-        var id = App.selection.elementId;
-        if (!id || !State.findElement(App.state, id) || control.node.hidden) return;
-        App.setAlignment(config.key, value);
-      }, config.label, config.key);
-      alignRow.appendChild(control.node);
-      toolbarAlignments.push({ config: config, control: control });
+    toolbarBoldButton = h('button', {
+      type: 'button', 'data-action': 'bold', title: '加粗', 'aria-label': '文字加粗', 'aria-pressed': 'false', hidden: '',
+    }, [UI.toolIcon('bold')]);
+    toolbarBoldButton.addEventListener('click', function (ev) {
+      ev.stopPropagation();
+      var targets = App.alignmentTargets('align');
+      if (!targets.length) return;
+      var allBold = targets.every(function (targetId) {
+        return Boolean(State.findElement(App.state, targetId)?.element.props.bold);
+      });
+      App.update(function (st) {
+        return State.updateElementsProps(st, targets, { bold: !allBold });
+      });
     });
+    alignRow.appendChild(toolbarBoldButton);
+    function buildToolbarAlignGroup(key, className, label, options) {
+      var group = h('div', { class: 'toolbar-group ' + className, 'data-align': key, role: 'group', 'aria-label': label, hidden: '' });
+      options.forEach(function (opt) {
+        var btn = h('button', { type: 'button', 'data-value': opt.value, title: opt.label, 'aria-label': opt.label, 'aria-pressed': 'false' }, [
+          UI.toolIcon(opt.icon),
+        ]);
+        btn.addEventListener('click', function (ev) {
+          ev.stopPropagation();
+          var id = App.selection.elementId;
+          if (!id || !State.findElement(App.state, id) || group.hidden) return;
+          App.setAlignment(key, opt.value);
+        });
+        group.appendChild(btn);
+      });
+      return group;
+    }
+
+    toolbarTextAlign = buildToolbarAlignGroup('align', 'toolbar-text-align', '文字对齐', [
+      { value: 'left', label: '文字左对齐', icon: 'align-left' },
+      { value: 'center', label: '文字居中', icon: 'align-center' },
+      { value: 'right', label: '文字右对齐', icon: 'align-right' },
+    ]);
+    alignRow.appendChild(toolbarTextAlign);
+    toolbarContentAlign = buildToolbarAlignGroup('contentAlign', 'toolbar-content-align', '内容对齐', [
+      { value: 'left', label: '内容左对齐', icon: 'align-left' },
+      { value: 'right', label: '内容右对齐', icon: 'align-right' },
+    ]);
+    alignRow.appendChild(toolbarContentAlign);
   }
 
   function syncElementToolbar() {
@@ -952,10 +979,12 @@
     document.getElementById('center-panel').classList.toggle('has-element-selection', !!found);
     global.EditorMotion.setToolbarVisible(elementToolbar, !!found);
     if (!found) return;
+    var free = freeMovementEnabled();
+    if (toolbarMoveGroup) toolbarMoveGroup.hidden = free;
     resetPositionButton.hidden = !App.selectedIds().some(function (identifier) {
       return State.findElement(App.state, identifier).element.props.positionOffset;
     });
-    var showElementAlign = !freeMovementEnabled() && App.state.widthMode === 'fixed' && App.selectedIds().length > 0;
+    var showElementAlign = !free && App.state.widthMode === 'fixed' && App.selectedIds().length > 0;
     toolbarElementAlign.hidden = !showElementAlign;
     if (showElementAlign) {
       var currentElementAlign = App.alignmentValue('elementAlign');
@@ -967,13 +996,36 @@
     }
     toolbarTurnControls.hidden = App.selectedIds().length !== 1 || !Directions.canTurn(arrowDirection(found.element));
     toolbarPaddingControls.forEach(function (sync) { sync(found); });
-    toolbarAlignments.forEach(function (item) {
-      item.control.node.hidden = !App.alignmentTargets(item.config.key).length;
-      item.control.sync();
-    });
-    elementToolbar.querySelector('.toolbar-alignments').hidden = toolbarAlignments.every(function (item) { return item.control.node.hidden; });
-    elementToolbar.querySelector('[data-action="move-left"]').disabled = freeMovementEnabled() || Render.moveVisualElementsBy(App.state, App.layout, App.selectedIds(), -1) === App.state;
-    elementToolbar.querySelector('[data-action="move-right"]').disabled = freeMovementEnabled() || Render.moveVisualElementsBy(App.state, App.layout, App.selectedIds(), 1) === App.state;
+    var textTargets = App.alignmentTargets('align');
+    if (toolbarBoldButton) {
+      toolbarBoldButton.hidden = !textTargets.length;
+      if (textTargets.length) {
+        var allBold = textTargets.every(function (targetId) {
+          return Boolean(State.findElement(App.state, targetId)?.element.props.bold);
+        });
+        toolbarBoldButton.setAttribute('aria-pressed', String(allBold));
+      }
+    }
+    function syncToolbarAlignGroup(group, key) {
+      if (!group) return;
+      var targets = App.alignmentTargets(key);
+      group.hidden = !targets.length;
+      if (!targets.length) return;
+      var currentValue = App.alignmentValue(key);
+      group.querySelectorAll('button').forEach(function (btn) {
+        var active = btn.dataset.value === currentValue;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-pressed', String(active));
+      });
+    }
+    syncToolbarAlignGroup(toolbarTextAlign, 'align');
+    syncToolbarAlignGroup(toolbarContentAlign, 'contentAlign');
+    elementToolbar.querySelector('.toolbar-alignments').hidden =
+      (!toolbarBoldButton || toolbarBoldButton.hidden) &&
+      (!toolbarTextAlign || toolbarTextAlign.hidden) &&
+      (!toolbarContentAlign || toolbarContentAlign.hidden);
+    elementToolbar.querySelector('[data-action="move-left"]').disabled = free || Render.moveVisualElementsBy(App.state, App.layout, App.selectedIds(), -1) === App.state;
+    elementToolbar.querySelector('[data-action="move-right"]').disabled = free || Render.moveVisualElementsBy(App.state, App.layout, App.selectedIds(), 1) === App.state;
     ['left', 'right'].forEach(function (side) {
       var values = App.paddingIds().map(function (paddingId) { return State.findElement(App.state, paddingId).element.props.padding[side]; });
       elementToolbar.querySelector('[data-action="' + side + '-minus"]').disabled = !values.some(function (v) { return v > 0; });
@@ -1931,8 +1983,709 @@
     });
   }
 
+  function registerContextMenus() {
+    var Menu = global.EditorContextMenu;
+    if (!Menu) return;
+    var appRoot = document.getElementById('app');
+    if (!appRoot) return;
+
+    function elementSwatch(el) {
+      if (!el || !el.props) return undefined;
+      if (el.type === 'number-line') return el.props.lines?.[0]?.color;
+      if (el.type === 'text-line' || el.type === 'exit' || el.type === 'divider') return el.props.barColor || el.props.color;
+      if (el.type === 'arrow' || el.type === 'icon') return el.props.color;
+      return el.props.backgroundColor || undefined;
+    }
+
+    function duplicateElementsByIds(ids) {
+      if (!ids || !ids.length) return;
+      var text = State.serializeElements(App.state, ids);
+      var data = State.deserializeElements(text);
+      var primary = State.findElement(App.state, ids[ids.length - 1]);
+      if (!primary) return;
+      App.update(function (st) {
+        return State.pasteElements(st, data, primary.rowId, primary.index + 1);
+      }, null, { selectNew: true });
+      UI.toast('已创建 ' + ids.length + ' 个元素副本', 'success');
+    }
+
+    function turnElementArrow(identifier, step) {
+      App.update(function (state) {
+        var found = State.findElement(state, identifier);
+        if (!found) return state;
+        var direction = Directions.turn(arrowDirection(found.element), step);
+        if (!direction) return state;
+        var patch = found.element.type === 'arrow' ? { direction: direction } : { icon: Directions.identifier(direction) };
+        return State.updateElementProps(state, identifier, patch);
+      });
+    }
+
+    function buildSingleElementMenu(elementId) {
+      return function () {
+        var found = State.findElement(App.state, elementId);
+        if (!found) return null;
+        var el = found.element;
+        var row = App.state.rows[found.rowIndex];
+        var typeName = global.SignPanel?.TYPE_NAMES?.[el.type] || '元素';
+        var dir = arrowDirection(el);
+        var canTurn = Directions.canTurn(dir);
+        var free = freeMovementEnabled();
+        var fixed = App.state.widthMode === 'fixed';
+        var items = [];
+
+        // 按元素类型变化的核心操作
+        if (canTurn) {
+          items.push({
+            type: 'strip',
+            label: '方向旋转',
+            keepOpen: true,
+            items: [
+              { id: 'el-turn-ccw', label: '−45°', controlIcon: 'turn-counterclockwise', title: '逆时针转向 45°', action: function () { turnElementArrow(el.id, -1); } },
+              { id: 'el-turn-180', label: '180°', title: '反向 180°', action: function () { turnElementArrow(el.id, 4); } },
+              { id: 'el-turn-cw', label: '+45°', controlIcon: 'turn-clockwise', title: '顺时针转向 45°', action: function () { turnElementArrow(el.id, 1); } },
+            ],
+          });
+        }
+        if (el.type === 'bilingual-text' || el.type === 'small-bilingual-text') {
+          var currentAlign = el.props.align || 'left';
+          items.push({
+            type: 'strip',
+            label: '文字样式与对齐',
+            keepOpen: true,
+            items: [
+              {
+                id: 'el-text-bold',
+                icon: 'bold',
+                title: '文字加粗',
+                ariaLabel: '文字加粗',
+                active: Boolean(el.props.bold),
+                action: function () {
+                  App.update(function (st) {
+                    var live = State.findElement(st, el.id);
+                    return live ? State.updateElementProps(st, el.id, { bold: !live.element.props.bold }) : st;
+                  });
+                },
+              },
+              { id: 'el-text-left', icon: 'align-left', title: '左对齐', ariaLabel: '文字左对齐', active: currentAlign === 'left', action: function () { App.setAlignment('align', 'left'); } },
+              { id: 'el-text-center', icon: 'align-center', title: '居中', ariaLabel: '文字居中', active: currentAlign === 'center', action: function () { App.setAlignment('align', 'center'); } },
+              { id: 'el-text-right', icon: 'align-right', title: '右对齐', ariaLabel: '文字右对齐', active: currentAlign === 'right', action: function () { App.setAlignment('align', 'right'); } },
+            ],
+          });
+        }
+        if (el.type === 'number-line' || el.type === 'text-line' || el.type === 'exit') {
+          var contentAlign = el.props.align || 'left';
+          items.push({
+            type: 'strip',
+            label: '内容对齐',
+            keepOpen: true,
+            items: [
+              { id: 'el-content-left', icon: 'align-left', title: '内容靠左', ariaLabel: '内容靠左', active: contentAlign === 'left', action: function () { App.setAlignment('contentAlign', 'left'); } },
+              { id: 'el-content-right', icon: 'align-right', title: '内容靠右', ariaLabel: '内容靠右', active: contentAlign === 'right', action: function () { App.setAlignment('contentAlign', 'right'); } },
+            ],
+          });
+        }
+        if (el.type === 'number-line') {
+          items.push({
+            id: 'el-add-line',
+            label: '添加一条线路',
+            icon: 'add',
+            disabled: el.props.align === 'right',
+            action: function () {
+              App.update(function (st) {
+                var live = State.findElement(st, el.id);
+                if (!live || live.element.props.align === 'right') return st;
+                return State.updateElementProps(st, el.id, {
+                  lines: (live.element.props.lines || []).concat([{ number: '', color: '#424A52' }]),
+                });
+              });
+              global.SignPanel?.focusPrimaryControl?.('edit');
+            },
+          });
+        }
+        if (el.type === 'text-line') {
+          items.push({
+            id: 'el-name-sink',
+            label: '线路名下沉',
+            checked: Boolean(el.props.nameSink),
+            keepOpen: true,
+            action: function () {
+              App.update(function (st) {
+                var live = State.findElement(st, el.id);
+                return live ? State.updateElementProps(st, el.id, { nameSink: !live.element.props.nameSink }) : st;
+              });
+            },
+          });
+        }
+
+        items.push({ type: 'separator' });
+
+        // 位置、对齐与跨行操作
+        if (fixed && !free) {
+          var elementAlign = el.props.elementAlign || 'left';
+          items.push({
+            type: 'strip',
+            label: '元素对齐',
+            keepOpen: true,
+            items: [
+              { id: 'el-align-left', icon: 'element-align-left', title: '元素贴左', ariaLabel: '元素贴左', active: elementAlign === 'left', action: function () { App.setAlignment('elementAlign', 'left'); } },
+              { id: 'el-align-center', icon: 'element-align-center', title: '元素居中', ariaLabel: '元素居中', active: elementAlign === 'center', action: function () { App.setAlignment('elementAlign', 'center'); } },
+              { id: 'el-align-right', icon: 'element-align-right', title: '元素贴右', ariaLabel: '元素贴右', active: elementAlign === 'right', action: function () { App.setAlignment('elementAlign', 'right'); } },
+            ],
+          });
+        }
+        if (!free) {
+          var canLeft = Render.moveVisualElementsBy(App.state, App.layout, [el.id], -1) !== App.state;
+          var canRight = Render.moveVisualElementsBy(App.state, App.layout, [el.id], 1) !== App.state;
+          items.push({
+            type: 'strip',
+            label: '行内移位',
+            keepOpen: true,
+            items: [
+              { id: 'el-move-left', label: '左移', icon: 'arrow-left', disabled: !canLeft, action: function () {
+                var moved = Render.moveVisualElementsBy(App.state, App.layout, [el.id], -1);
+                App.update(function () { return moved; });
+              } },
+              { id: 'el-move-right', label: '右移', icon: 'arrow-right', disabled: !canRight, action: function () {
+                var moved = Render.moveVisualElementsBy(App.state, App.layout, [el.id], 1);
+                App.update(function () { return moved; });
+              } },
+            ],
+          });
+        }
+        if (el.props.positionOffset) {
+          items.push({
+            id: 'el-reset-position',
+            label: '恢复排版位置',
+            action: function () {
+              App.update(function (st) { return State.resetElementPositions(st, [el.id]); });
+              UI.toast('已恢复排版位置', 'success');
+            },
+          });
+        }
+        if (App.state.rows.length > 1) {
+          if (found.rowIndex > 0) {
+            items.push({
+              id: 'el-move-row-up',
+              label: '移至上一行（第 ' + found.rowIndex + ' 行）',
+              action: function () {
+                var targetRow = App.state.rows[found.rowIndex - 1];
+                if (!targetRow) return;
+                App.update(function (st) {
+                  var cleaned = State.resetElementPositions(st, [el.id]);
+                  return State.moveElement(cleaned, el.id, targetRow.id, targetRow.elements.length);
+                });
+              },
+            });
+          }
+          if (found.rowIndex < App.state.rows.length - 1) {
+            items.push({
+              id: 'el-move-row-down',
+              label: '移至下一行（第 ' + (found.rowIndex + 2) + ' 行）',
+              action: function () {
+                var targetRow = App.state.rows[found.rowIndex + 1];
+                if (!targetRow) return;
+                App.update(function (st) {
+                  var cleaned = State.resetElementPositions(st, [el.id]);
+                  return State.moveElement(cleaned, el.id, targetRow.id, targetRow.elements.length);
+                });
+              },
+            });
+          }
+        }
+        if (el.type !== 'space' && (el.props.padding?.left || el.props.padding?.right)) {
+          items.push({
+            id: 'el-clear-padding',
+            label: '清除左右内边距',
+            action: function () {
+              App.update(function (st) {
+                return State.updateElementProps(st, el.id, { padding: { left: 0, right: 0 } });
+              });
+            },
+          });
+        }
+
+        items.push({ type: 'separator' });
+        items.push(
+          { id: 'el-copy', label: '复制', controlIcon: 'copy', shortcut: 'Ctrl+C', action: function () { global.SignClipboard?.copy(false); } },
+          { id: 'el-cut', label: '剪切', controlIcon: 'cut', shortcut: 'Ctrl+X', action: function () { global.SignClipboard?.copy(true); } },
+          { id: 'el-duplicate', label: '创建副本', action: function () { duplicateElementsByIds([el.id]); } },
+          { id: 'el-paste', label: '粘贴到右侧', controlIcon: 'paste', shortcut: 'Ctrl+V', action: function () { global.SignClipboard?.paste(); } },
+        );
+        items.push({ type: 'separator' });
+        items.push({
+          id: 'el-delete',
+          label: '删除元素',
+          controlIcon: 'delete',
+          shortcut: 'Del',
+          danger: true,
+          action: function () {
+            App.deleteSelection();
+            UI.toast('选中元素已删除', 'success');
+          },
+        });
+
+        return {
+          title: typeName,
+          subtitle: '第 ' + (found.rowIndex + 1) + ' 行',
+          swatch: elementSwatch(el),
+          items: items,
+        };
+      };
+    }
+
+    function buildMultiSelectionMenu() {
+      return function () {
+        var ids = App.selectedIds();
+        if (ids.length < 2) return ids.length === 1 ? buildSingleElementMenu(ids[0])() : null;
+        var free = freeMovementEnabled();
+        var fixed = App.state.widthMode === 'fixed';
+        var hasTextAlign = App.alignmentTargets('align').length > 0;
+        var hasContentAlign = App.alignmentTargets('contentAlign').length > 0;
+        var hasOffset = ids.some(function (id) { return Boolean(State.findElement(App.state, id)?.element.props.positionOffset); });
+        var items = [];
+
+        if (hasTextAlign) {
+          var textAlign = App.alignmentValue('align');
+          var textIds = App.alignmentTargets('align');
+          var allBold = textIds.every(function (tid) { return Boolean(State.findElement(App.state, tid)?.element.props.bold); });
+          items.push({
+            type: 'strip',
+            label: '文字样式与对齐',
+            keepOpen: true,
+            items: [
+              {
+                id: 'multi-text-bold',
+                icon: 'bold',
+                title: '文字加粗',
+                ariaLabel: '文字加粗',
+                active: allBold,
+                action: function () {
+                  var targets = App.alignmentTargets('align');
+                  var nextBold = !targets.every(function (tid) { return Boolean(State.findElement(App.state, tid)?.element.props.bold); });
+                  App.update(function (st) { return State.updateElementsProps(st, targets, { bold: nextBold }); });
+                },
+              },
+              { id: 'multi-text-left', icon: 'align-left', title: '左对齐', ariaLabel: '文字左对齐', active: textAlign === 'left', action: function () { App.setAlignment('align', 'left'); } },
+              { id: 'multi-text-center', icon: 'align-center', title: '居中', ariaLabel: '文字居中', active: textAlign === 'center', action: function () { App.setAlignment('align', 'center'); } },
+              { id: 'multi-text-right', icon: 'align-right', title: '右对齐', ariaLabel: '文字右对齐', active: textAlign === 'right', action: function () { App.setAlignment('align', 'right'); } },
+            ],
+          });
+        }
+        if (hasContentAlign) {
+          var contentAlign = App.alignmentValue('contentAlign');
+          items.push({
+            type: 'strip',
+            label: '内容对齐',
+            keepOpen: true,
+            items: [
+              { id: 'multi-content-left', icon: 'align-left', title: '内容靠左', ariaLabel: '内容靠左', active: contentAlign === 'left', action: function () { App.setAlignment('contentAlign', 'left'); } },
+              { id: 'multi-content-right', icon: 'align-right', title: '内容靠右', ariaLabel: '内容靠右', active: contentAlign === 'right', action: function () { App.setAlignment('contentAlign', 'right'); } },
+            ],
+          });
+        }
+        if (fixed && !free) {
+          var elemAlign = App.alignmentValue('elementAlign');
+          items.push({
+            type: 'strip',
+            label: '元素对齐',
+            keepOpen: true,
+            items: [
+              { id: 'multi-align-left', icon: 'element-align-left', title: '元素贴左', ariaLabel: '元素贴左', active: elemAlign === 'left', action: function () { App.setAlignment('elementAlign', 'left'); } },
+              { id: 'multi-align-center', icon: 'element-align-center', title: '元素居中', ariaLabel: '元素居中', active: elemAlign === 'center', action: function () { App.setAlignment('elementAlign', 'center'); } },
+              { id: 'multi-align-right', icon: 'element-align-right', title: '元素贴右', ariaLabel: '元素贴右', active: elemAlign === 'right', action: function () { App.setAlignment('elementAlign', 'right'); } },
+            ],
+          });
+        }
+        if (!free) {
+          var canLeft = Render.moveVisualElementsBy(App.state, App.layout, ids, -1) !== App.state;
+          var canRight = Render.moveVisualElementsBy(App.state, App.layout, ids, 1) !== App.state;
+          items.push({
+            type: 'strip',
+            label: '整体移位',
+            keepOpen: true,
+            items: [
+              { id: 'multi-move-left', label: '左移', icon: 'arrow-left', disabled: !canLeft, action: function () {
+                var moved = Render.moveVisualElementsBy(App.state, App.layout, App.selectedIds(), -1);
+                App.update(function () { return moved; });
+              } },
+              { id: 'multi-move-right', label: '右移', icon: 'arrow-right', disabled: !canRight, action: function () {
+                var moved = Render.moveVisualElementsBy(App.state, App.layout, App.selectedIds(), 1);
+                App.update(function () { return moved; });
+              } },
+            ],
+          });
+        }
+        if (hasOffset) {
+          items.push({
+            id: 'multi-reset-position',
+            label: '恢复全部排版位置',
+            action: function () {
+              App.update(function (st) { return State.resetElementPositions(st, App.selectedIds()); });
+              UI.toast('已恢复排版位置', 'success');
+            },
+          });
+        }
+
+        items.push({ type: 'separator' });
+        items.push(
+          { id: 'multi-copy', label: '复制 ' + ids.length + ' 个元素', controlIcon: 'copy', shortcut: 'Ctrl+C', action: function () { global.SignClipboard?.copy(false); } },
+          { id: 'multi-cut', label: '剪切 ' + ids.length + ' 个元素', controlIcon: 'cut', shortcut: 'Ctrl+X', action: function () { global.SignClipboard?.copy(true); } },
+          { id: 'multi-duplicate', label: '创建副本', action: function () { duplicateElementsByIds(App.selectedIds()); } },
+          { id: 'multi-paste', label: '粘贴', controlIcon: 'paste', shortcut: 'Ctrl+V', action: function () { global.SignClipboard?.paste(); } },
+          { id: 'multi-deselect', label: '取消选择', shortcut: 'Esc', action: function () { App.select(null); } },
+          { type: 'separator' },
+          {
+            id: 'multi-delete',
+            label: '删除所选 ' + ids.length + ' 个元素',
+            controlIcon: 'delete',
+            shortcut: 'Del',
+            danger: true,
+            action: function () {
+              App.deleteSelection();
+              UI.toast('选中元素已删除', 'success');
+            },
+          },
+        );
+        return {
+          title: '批量编辑',
+          subtitle: '已选 ' + ids.length + ' 项',
+          items: items,
+        };
+      };
+    }
+
+    function buildRowMenu(rowId) {
+      return function () {
+        var rowIndex = App.state.rows.findIndex(function (r) { return r.id === rowId; });
+        if (rowIndex < 0) return null;
+        var row = App.state.rows[rowIndex];
+        var count = row.elements.length;
+        var items = [
+          {
+            id: 'row-paste',
+            label: '粘贴到此行',
+            controlIcon: 'paste',
+            shortcut: 'Ctrl+V',
+            action: function () {
+              global.SignClipboard?.paste(rowId);
+            },
+          },
+          count > 0 ? {
+            id: 'row-select-all',
+            label: '选中本行全部元素（' + count + '）',
+            action: function () {
+              var ids = row.elements.map(function (el) { return el.id; });
+              App.selectMany(ids, ids[0], ids[0]);
+            },
+          } : null,
+          { type: 'separator' },
+          {
+            id: 'row-insert-above',
+            label: '在上方插入新行',
+            icon: 'add',
+            action: function () {
+              App.update(function (st) { return State.addRow(st, rowIndex); });
+              UI.toast('已在上方插入新行', 'success');
+            },
+          },
+          {
+            id: 'row-insert-below',
+            label: '在下方插入新行',
+            icon: 'add',
+            action: function () {
+              App.update(function (st) { return State.addRow(st, rowIndex + 1); });
+              UI.toast('已在下方插入新行', 'success');
+            },
+          },
+          App.state.rows.length > 1 ? {
+            type: 'strip',
+            label: '调整行序',
+            keepOpen: true,
+            items: [
+              { id: 'row-move-up', label: '上移一行', icon: 'arrow-up', disabled: rowIndex <= 0, action: function () {
+                var idx = App.state.rows.findIndex(function (r) { return r.id === rowId; });
+                if (idx > 0) App.update(function (st) { return State.moveRow(st, idx, idx - 1); });
+              } },
+              { id: 'row-move-down', label: '下移一行', icon: 'arrow-down', disabled: rowIndex >= App.state.rows.length - 1, action: function () {
+                var idx = App.state.rows.findIndex(function (r) { return r.id === rowId; });
+                if (idx >= 0 && idx < App.state.rows.length - 1) App.update(function (st) { return State.moveRow(st, idx, idx + 1); });
+              } },
+            ],
+          } : null,
+          {
+            id: 'row-duplicate',
+            label: '复制此行',
+            action: function () {
+              App.update(function (st) { return State.duplicateRow(st, rowId); });
+              UI.toast('已复制第 ' + (rowIndex + 1) + ' 行', 'success');
+            },
+          },
+          {
+            id: 'row-save-preset',
+            label: '将此行存为预设…',
+            controlIcon: 'preset',
+            disabled: count === 0,
+            action: function () { global.SignPresets?.promptSave(rowId); },
+          },
+          row.backgroundColor ? {
+            id: 'row-clear-bg',
+            label: '清除本行背景色',
+            action: function () {
+              App.update(function (st) { return State.updateRowSettings(st, rowId, { backgroundColor: null }); });
+              UI.toast('已恢复继承牌面背景色', 'success');
+            },
+          } : null,
+          { type: 'separator' },
+          count > 0 ? {
+            id: 'row-clear-elements',
+            label: '清空本行元素',
+            controlIcon: 'clear',
+            danger: true,
+            action: function () {
+              App.update(function (st) { return State.clearRow(st, rowId); });
+              UI.toast('已清空第 ' + (rowIndex + 1) + ' 行', 'success');
+            },
+          } : null,
+          {
+            id: 'row-delete',
+            label: '删除此行',
+            controlIcon: 'delete',
+            disabled: App.state.rows.length <= 1,
+            danger: true,
+            action: function () {
+              var idx = App.state.rows.findIndex(function (r) { return r.id === rowId; });
+              if (idx >= 0) confirmDeleteRow(idx);
+            },
+          },
+        ];
+        return {
+          title: '第 ' + (rowIndex + 1) + ' 行',
+          subtitle: count ? count + ' 个元素' : '空行',
+          swatch: row.backgroundColor || undefined,
+          items: items,
+        };
+      };
+    }
+
+    // 1. 左栏元素卡片
+    Menu.register(function (ctx) {
+      if (appRoot.hidden) return null;
+      var card = ctx.target.closest('#palette .palette-card[data-palette-type]');
+      if (!card) return null;
+      var type = card.dataset.paletteType;
+      var iconName = card.dataset.paletteIcon;
+      var label = card.dataset.paletteName || global.SignPanel?.TYPE_NAMES?.[type] || '元素';
+      var createEl = function () { return State.createElement(type, iconName ? { icon: iconName } : undefined); };
+      var found = App.selection.elementId ? State.findElement(App.state, App.selection.elementId) : null;
+      return {
+        title: label,
+        subtitle: '元素库',
+        items: [
+          {
+            id: 'palette-add-current',
+            label: '添加到当前行',
+            icon: 'add',
+            action: function () { card.click(); },
+          },
+          {
+            id: 'palette-add-new-row',
+            label: '添加到新建行',
+            icon: 'add',
+            action: function () {
+              var created = createEl();
+              App.update(function (st) {
+                var withRow = State.addRow(st);
+                var lastRow = withRow.rows[withRow.rows.length - 1];
+                return State.addElement(withRow, lastRow.id, created);
+              }, null, { selectNew: true });
+              UI.toast('已在新行中添加「' + label + '」', 'success');
+            },
+          },
+          found ? { type: 'separator' } : null,
+          found ? {
+            id: 'palette-insert-before',
+            label: '插入到选中元素左侧',
+            action: function () {
+              var created = createEl();
+              App.update(function (st) {
+                var cur = State.findElement(st, App.selection.elementId);
+                return cur ? State.addElement(st, cur.rowId, created, cur.index) : st;
+              }, null, { selectNew: true });
+              UI.toast('已在左侧插入「' + label + '」', 'success');
+            },
+          } : null,
+          found ? {
+            id: 'palette-insert-after',
+            label: '插入到选中元素右侧',
+            action: function () {
+              var created = createEl();
+              App.update(function (st) {
+                var cur = State.findElement(st, App.selection.elementId);
+                return cur ? State.addElement(st, cur.rowId, created, cur.index + 1) : st;
+              }, null, { selectNew: true });
+              UI.toast('已在右侧插入「' + label + '」', 'success');
+            },
+          } : null,
+        ],
+      };
+    }, 55);
+
+    // 2. 左栏项目预设卡片
+    Menu.register(function (ctx) {
+      if (appRoot.hidden) return null;
+      var card = ctx.target.closest('#palette .preset-card[data-preset-id]');
+      if (!card) return null;
+      var preset = global.SignPresets?.get(card.dataset.presetId);
+      if (!preset) return null;
+      var isBoard = preset.kind === 'board';
+      var emptyRow = !isBoard ? App.state.rows.find(function (r) { return r.elements.length === 0; }) : null;
+      return {
+        title: preset.name,
+        subtitle: isBoard ? '整牌预设' : '单行预设',
+        items: [
+          {
+            id: 'preset-apply',
+            label: isBoard ? '应用整牌预设' : '添加为新行',
+            controlIcon: 'preset',
+            action: function () {
+              if (global.SignPresets?.apply(preset.id)) {
+                if (!isBoard) App.previewPreset(null);
+                UI.toast('已应用预设「' + preset.name + '」', 'success');
+              }
+            },
+          },
+          emptyRow ? {
+            id: 'preset-fill-empty',
+            label: '填入当前空行',
+            action: function () {
+              if (global.SignPresets?.apply(preset.id, emptyRow.id)) {
+                App.previewPreset(null);
+                UI.toast('已将预设填入空行', 'success');
+              }
+            },
+          } : null,
+          {
+            id: 'preset-preview',
+            label: '打开预设预览',
+            icon: 'open',
+            action: function () { global.SignPanel?.openPresetPreview?.(preset.id); },
+          },
+          { type: 'separator' },
+          {
+            id: 'preset-delete',
+            label: '删除预设…',
+            controlIcon: 'delete',
+            danger: true,
+            action: function () { global.SignPanel?.confirmPresetRemoval?.(preset); },
+          },
+        ],
+      };
+    }, 55);
+
+    // 3. 导向标识牌面（元素 / 多选 / 行）
+    Menu.register(function (ctx) {
+      if (appRoot.hidden || !canvasWrap || !canvasWrap.contains(ctx.target)) return null;
+      var hitId = elementIdAtPoint(ctx.event);
+      if (hitId) {
+        var currentIds = App.selectedIds();
+        if (currentIds.indexOf(hitId) < 0) {
+          App.select(hitId);
+        }
+        return App.selectedIds().length > 1 ? buildMultiSelectionMenu() : buildSingleElementMenu(hitId);
+      }
+      var rowBand = ctx.target.closest('.row-band[data-row-index]');
+      var rowIndex = rowBand ? Number(rowBand.dataset.rowIndex) : -1;
+      if (rowIndex < 0) {
+        var pt = toSignPoint(ctx.event);
+        if (pt) rowIndex = rowIndexAt(pt.y);
+      }
+      if (rowIndex >= 0 && App.state.rows[rowIndex]) {
+        return buildRowMenu(App.state.rows[rowIndex].id);
+      }
+      return null;
+    }, 50);
+
+    // 4. 添加行按钮
+    Menu.register(function (ctx) {
+      if (appRoot.hidden || !ctx.target.closest('#add-row-btn')) return null;
+      var lastRow = App.state.rows[App.state.rows.length - 1];
+      return {
+        title: '行操作',
+        subtitle: '共 ' + App.state.rows.length + ' 行',
+        items: [
+          {
+            id: 'add-row-empty',
+            label: '在底部添加空行',
+            icon: 'add',
+            action: function () { App.update(State.addRow); },
+          },
+          lastRow ? {
+            id: 'add-row-duplicate-last',
+            label: '复制末行',
+            action: function () {
+              App.update(function (st) { return State.duplicateRow(st, lastRow.id); });
+              UI.toast('已复制末行', 'success');
+            },
+          } : null,
+        ],
+      };
+    }, 30);
+
+    // 5. 预览工具栏
+    Menu.register(function (ctx) {
+      if (appRoot.hidden || !ctx.target.closest('#center-panel .preview-toolbar')) return null;
+      return function () {
+        var undoBtn = document.getElementById('guidance-undo');
+        var redoBtn = document.getElementById('guidance-redo');
+        var alignBtn = document.getElementById('guidance-alignment');
+        var free = freeMovementEnabled();
+        var snapOn = alignBtn && alignBtn.getAttribute('aria-pressed') === 'true';
+        var hasElements = App.state.rows.some(function (r) { return r.elements.length > 0; });
+        return {
+          title: '编辑工具栏',
+          subtitle: App.layout ? App.layout.width + ' × ' + App.layout.height : undefined,
+          items: [
+            { id: 'tb-undo', label: '撤销', controlIcon: 'undo', shortcut: 'Ctrl+Z', disabled: undoBtn?.disabled, action: function () { App.undo(); } },
+            { id: 'tb-redo', label: '重做', controlIcon: 'redo', shortcut: 'Ctrl+Shift+Z', disabled: redoBtn?.disabled, action: function () { App.redo(); } },
+            { type: 'separator' },
+            { id: 'tb-free-move', label: '自由移动', checked: free, keepOpen: true, action: function () { positionMode?.click(); } },
+            { id: 'tb-snap', label: '吸附对齐', checked: snapOn, disabled: !free, keepOpen: true, action: function () { alignBtn?.click(); } },
+            { type: 'separator' },
+            { id: 'tb-select-all', label: '全选元素', shortcut: 'Ctrl+A', disabled: !hasElements, action: function () { App.selectAll(); } },
+            { id: 'tb-paste', label: '粘贴元素', controlIcon: 'paste', shortcut: 'Ctrl+V', action: function () { global.SignClipboard?.paste(); } },
+          ],
+        };
+      };
+    }, 25);
+
+    // 6. 画布外空白区域（中栏）
+    Menu.register(function (ctx) {
+      if (appRoot.hidden || !ctx.target.closest('#center-panel')) return null;
+      return function () {
+        var undoBtn = document.getElementById('guidance-undo');
+        var redoBtn = document.getElementById('guidance-redo');
+        var hasSelection = App.selectedIds().length > 0;
+        var hasElements = App.state.rows.some(function (r) { return r.elements.length > 0; });
+        return {
+          title: '导向标识画布',
+          subtitle: App.layout ? App.layout.width + ' × ' + App.layout.height : undefined,
+          items: [
+            ...Menu.buildZoomItems(App.previewZoom),
+            { type: 'separator' },
+            { id: 'canvas-undo', label: '撤销', controlIcon: 'undo', shortcut: 'Ctrl+Z', disabled: undoBtn?.disabled, action: function () { App.undo(); } },
+            { id: 'canvas-redo', label: '重做', controlIcon: 'redo', shortcut: 'Ctrl+Shift+Z', disabled: redoBtn?.disabled, action: function () { App.redo(); } },
+            { id: 'canvas-paste', label: '粘贴元素', controlIcon: 'paste', shortcut: 'Ctrl+V', action: function () { global.SignClipboard?.paste(); } },
+            { id: 'canvas-select-all', label: '全选元素', shortcut: 'Ctrl+A', disabled: !hasElements, action: function () { App.selectAll(); } },
+            hasSelection ? { id: 'canvas-deselect', label: '取消选择', shortcut: 'Esc', action: function () { App.select(null); } } : null,
+          ],
+        };
+      };
+    }, 20);
+  }
+
   var paletteDragActive = false, paletteDragCancelled = false;
   function resetProject() {
+    global.EditorContextMenu?.close({ restoreFocus: false });
     stopAltInspect();
     clearNudgeOverlay();
     hoveredElementId = null;

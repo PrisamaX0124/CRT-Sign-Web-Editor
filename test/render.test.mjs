@@ -33,6 +33,16 @@ test('多行灰框：共享分割线总厚度等于外缘，奇数宽度也不�
   assert.equal(single[3].height, 12);
 });
 
+test('灰框底色裁剪框向内缩进半个灰框宽度，避免外缘透色', () => {
+  assert.equal(R.frameBackgroundClipRect(1000, 200, 0), null);
+  assert.deepEqual(R.frameBackgroundClipRect(1000, 200, 10), {
+    x: 5, y: 5, width: 990, height: 190,
+  });
+  assert.deepEqual(R.frameBackgroundClipRect(20, 10, 40), {
+    x: 10, y: 5, width: 0, height: 0,
+  });
+});
+
 const measure = (text, family, weight, size) => Math.ceil(String(text).length * size * 0.9);
 // 假墨区度量：按字体族校准的解剖比例（与渲染层排版解剖常数一致，Node/浏览器同值）
 measure.ascent = (text, family, weight, size) =>

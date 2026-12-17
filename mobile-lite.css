@@ -1056,8 +1056,15 @@
 
 :root[data-layout="mobile-lite"] #station-properties > .section-heading,
 :root[data-layout="mobile-lite"] #station-properties > .field:has(#station-en),
+:root[data-layout="mobile-lite"] #station-properties > #station-unopened-option,
+:root[data-layout="mobile-lite"] #station-properties > #station-unopened-help,
 :root[data-layout="mobile-lite"] #station-properties > #set-current {
   grid-column: 1 / -1;
+}
+
+:root[data-layout="mobile-lite"] #station-unopened-option,
+:root[data-layout="mobile-lite"] #station-unopened-help {
+  margin: 0;
 }
 
 :root[data-layout="mobile-lite"] #station-properties .field {

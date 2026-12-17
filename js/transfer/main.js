@@ -134,7 +134,7 @@
           notice('已删除预设「' + record.name + '」', 'success');
         }
       });
-      return createElement('div', { class: 'platform-preset' }, [load, remove]);
+      return createElement('div', { class: 'platform-preset', 'data-preset-id': record.id }, [load, remove]);
     });
     presetList.replaceChildren(...(cards.length ? cards : [createElement('p', { class: 'preset-empty', text: '在「项目」中保存当前标识牌。' })]));
   }
@@ -912,6 +912,335 @@
   });
   global.addEventListener('sign-palettes-change', () => render());
   previewScroll.addEventListener('scroll', positionToolbar);
+
+  function registerContextMenus() {
+    const Menu = global.EditorContextMenu;
+    if (!Menu) return;
+
+    function swapLines(firstId, secondId) {
+      if (!firstId || !secondId || firstId === secondId) return;
+      const changed = App.update(project => {
+        const a = findLine(project, firstId);
+        const b = findLine(project, secondId);
+        if (!a || !b) return project;
+        const fields = line => ({
+          name: line.name,
+          englishName: line.englishName,
+          largeName: line.largeName,
+          color: line.color,
+          linePattern: global.SignCore.deepClone(line.linePattern),
+        });
+        const next = state.changeLine(project, firstId, fields(b));
+        return state.changeLine(next, secondId, fields(a));
+      });
+      if (changed) notice('已互换两条线路', 'success');
+    }
+
+    function visibleLineIds() {
+      return currentGroups.flatMap(group => group.lines.map(line => line.identifier));
+    }
+
+    function buildGroupPlacementStrips() {
+      const group = selectedEditableGroup();
+      if (!group) return [];
+      const alignIcons = { left: 'align-left', center: 'align-center', right: 'align-right' };
+      return [
+        {
+          type: 'strip',
+          label: '本组对齐',
+          keepOpen: true,
+          items: Object.entries(state.alignmentNames).map(([value, label]) => ({
+            id: 'tf-align-' + value,
+            icon: alignIcons[value],
+            title: label,
+            ariaLabel: label,
+            active: group.alignment === value,
+            action: () => {
+              const liveGroup = selectedEditableGroup();
+              if (liveGroup && App.update(project => state.changeAlignment(project, liveGroup.identifier, value))) {
+                notice('本组已设为' + label, 'success');
+              }
+            },
+          })),
+        },
+        {
+          type: 'strip',
+          label: '箭头位置',
+          keepOpen: true,
+          items: [
+            {
+              id: 'tf-arrow-left',
+              label: '箭头置左',
+              active: group.arrowPosition === 'left',
+              action: () => {
+                const liveGroup = selectedEditableGroup();
+                if (liveGroup && App.update(project => state.changeArrowPosition(project, liveGroup.identifier, 'left'))) {
+                  notice('已将本组箭头移到左侧', 'success');
+                }
+              },
+            },
+            {
+              id: 'tf-arrow-right',
+              label: '箭头置右',
+              active: group.arrowPosition === 'right',
+              action: () => {
+                const liveGroup = selectedEditableGroup();
+                if (liveGroup && App.update(project => state.changeArrowPosition(project, liveGroup.identifier, 'right'))) {
+                  notice('已将本组箭头移到右侧', 'success');
+                }
+              },
+            },
+          ],
+        },
+      ];
+    }
+
+    function buildElementMenu(key) {
+      return () => {
+        const target = scene?.elements.find(entry => entry.key === key);
+        if (!target) return null;
+        if (selected?.key !== key) select(key);
+        const title = targetTitle(target);
+
+        if (target.kind === 'line') {
+          const line = findLine(App.state, target.identifier);
+          if (!line) return null;
+          const display = state.displayLine(App.state, line);
+          const ids = visibleLineIds();
+          const idx = ids.indexOf(line.identifier);
+          const isTextLine = !display.number && Boolean(display.line);
+          return {
+            title,
+            subtitle: '线路色带',
+            swatch: display.color,
+            items: [
+              {
+                id: 'tf-line-pattern-toggle',
+                label: '线路底纹',
+                checked: Boolean(line.linePattern.enabled),
+                keepOpen: true,
+                action: () => {
+                  const current = selectedLine();
+                  if (!current) return;
+                  const enabled = !current.linePattern.enabled;
+                  if (changePattern({ enabled })) notice(enabled ? '已启用线路底纹' : '已关闭线路底纹', 'success');
+                },
+              },
+              isTextLine ? {
+                id: 'tf-line-large-name',
+                label: '放大线路名',
+                checked: Boolean(line.largeName),
+                keepOpen: true,
+                action: () => {
+                  const largeName = !selectedLine()?.largeName;
+                  if (changeLine({ largeName })) notice(largeName ? '已放大线路名' : '已恢复线路名字号', 'success');
+                },
+              } : null,
+              ids.length > 1 ? { type: 'separator' } : null,
+              idx > 0 ? {
+                id: 'tf-line-swap-prev',
+                label: '与上一条线路互换',
+                action: () => swapLines(line.identifier, ids[idx - 1]),
+              } : null,
+              idx >= 0 && idx < ids.length - 1 ? {
+                id: 'tf-line-swap-next',
+                label: '与下一条线路互换',
+                action: () => swapLines(line.identifier, ids[idx + 1]),
+              } : null,
+              { type: 'separator' },
+              {
+                id: 'tf-deselect',
+                label: '取消选择',
+                shortcut: 'Esc',
+                action: () => select(),
+              },
+            ],
+          };
+        }
+
+        if (target.kind === 'arrow') {
+          const direction = state.board(App.state).directions[target.identifier];
+          const canTurn = global.SignDirections.canTurn(direction);
+          const turnBy = step => {
+            const cur = state.board(App.state).directions[target.identifier];
+            const next = global.SignDirections.turn(cur, step);
+            if (next) setDirection(next);
+          };
+          return {
+            title,
+            subtitle: state.directions[direction] || '方向',
+            items: [
+              canTurn ? {
+                type: 'strip',
+                label: '旋转箭头',
+                keepOpen: true,
+                items: [
+                  { id: 'tf-arrow-ccw', label: '−45°', controlIcon: 'turn-counterclockwise', title: '逆时针转向 45°', action: () => turnBy(-1) },
+                  { id: 'tf-arrow-180', label: '180°', title: '反向 180°', action: () => turnBy(4) },
+                  { id: 'tf-arrow-cw', label: '+45°', controlIcon: 'turn-clockwise', title: '顺时针转向 45°', action: () => turnBy(1) },
+                ],
+              } : null,
+              {
+                type: 'strip',
+                label: '常用方向',
+                keepOpen: true,
+                items: [
+                  { id: 'tf-dir-left', label: '←', title: '向左', active: direction === 'left', action: () => setDirection('left') },
+                  { id: 'tf-dir-up', label: '↑', title: '向上', active: direction === 'up', action: () => setDirection('up') },
+                  { id: 'tf-dir-right', label: '→', title: '向右', active: direction === 'right', action: () => setDirection('right') },
+                  { id: 'tf-dir-down', label: '↓', title: '向下', active: direction === 'down', action: () => setDirection('down') },
+                ],
+              },
+              ...buildGroupPlacementStrips(),
+              { type: 'separator' },
+              {
+                id: 'tf-deselect',
+                label: '取消选择',
+                shortcut: 'Esc',
+                action: () => select(),
+              },
+            ],
+          };
+        }
+
+        const group = currentGroups.find(item => item.identifier === target.identifier);
+        return {
+          title,
+          subtitle: '换乘文字',
+          items: [
+            ...(group ? group.lines.map(line => {
+              const display = state.displayLine(App.state, line);
+              return {
+                id: 'tf-label-line-' + line.identifier,
+                label: '选中 ' + lineTitle(display),
+                swatch: display.color,
+                action: () => {
+                  select('line:' + line.identifier);
+                },
+              };
+            }) : []),
+            ...buildGroupPlacementStrips(),
+            { type: 'separator' },
+            {
+              id: 'tf-deselect',
+              label: '取消选择',
+              shortcut: 'Esc',
+              action: () => select(),
+            },
+          ],
+        };
+      };
+    }
+
+    function buildArrangementStrip() {
+      const mode = App.state.mode;
+      const board = state.board(App.state);
+      const arrangementNames = mode === 'separate'
+        ? { '1': '单线', '1+1': '1+1', '1+2': '1+2', '2+1': '2+1' }
+        : { '1': '一条线路', '2': '两条线路' };
+      return {
+        type: 'strip',
+        label: '线路分组',
+        keepOpen: true,
+        items: Object.entries(arrangementNames).map(([value, label]) => ({
+          id: 'tf-arr-' + value,
+          label,
+          active: board.arrangement === value,
+          action: () => {
+            if (changeSettings({ arrangement: value })) notice('已切换线路分组（' + label + '）', 'success');
+          },
+        })),
+      };
+    }
+
+    // 1. 预设卡片
+    Menu.register(({ target }) => {
+      if (workspace.hidden) return null;
+      const card = target.closest('#transfer-preset-list .platform-preset[data-preset-id]');
+      if (!card) return null;
+      const presetId = card.dataset.presetId;
+      const record = (readPresets() || []).find(item => item.id === presetId);
+      if (!record) return null;
+      return {
+        title: record.name,
+        subtitle: '换乘预设',
+        items: [
+          {
+            id: 'tf-preset-load',
+            label: '载入此预设',
+            controlIcon: 'preset',
+            action: () => card.querySelector('.preset-load')?.click(),
+          },
+          { type: 'separator' },
+          {
+            id: 'tf-preset-delete',
+            label: '删除预设…',
+            controlIcon: 'delete',
+            danger: true,
+            action: () => card.querySelector('.preset-remove')?.click(),
+          },
+        ],
+      };
+    }, 55);
+
+    // 2. 换乘元素（画布或左栏/右栏中的线路与箭头项）
+    Menu.register(({ target }) => {
+      if (workspace.hidden) return null;
+      const el = target.closest('[data-transfer-element], [data-select-transfer]');
+      if (!el || !workspace.contains(el)) return null;
+      const key = el.dataset.transferElement || el.dataset.selectTransfer;
+      if (!key) return null;
+      select(key);
+      return buildElementMenu(key);
+    }, 52);
+
+    // 3. 牌面空白处（去掉与页眉重复的版式切换器）
+    Menu.register(({ target }) => {
+      if (workspace.hidden || !paper.contains(target)) return null;
+      return () => ({
+        title: '换乘标识牌面',
+        subtitle: state.modeNames[App.state.mode],
+        items: [
+          buildArrangementStrip(),
+          { type: 'separator' },
+          { id: 'tf-undo', label: '撤销', controlIcon: 'undo', shortcut: 'Ctrl+Z', disabled: undoButton.disabled, action: () => restore('undo', 'redo') },
+          { id: 'tf-redo', label: '重做', controlIcon: 'redo', shortcut: 'Ctrl+Shift+Z', disabled: redoButton.disabled, action: () => restore('redo', 'undo') },
+          selected ? { id: 'tf-back', label: '返回标识牌设置', shortcut: 'Esc', action: () => select() } : null,
+          { id: 'tf-save-preset', label: '存为换乘预设…', controlIcon: 'preset', action: () => savePreset() },
+        ],
+      });
+    }, 45);
+
+    // 4. 预览工具栏
+    Menu.register(({ target }) => {
+      if (workspace.hidden || !target.closest('#transfer-preview .preview-toolbar')) return null;
+      return () => ({
+        title: '换乘预览栏',
+        subtitle: scene ? scene.width + ' × ' + scene.height : undefined,
+        items: [
+          { id: 'tf-tb-undo', label: '撤销', controlIcon: 'undo', shortcut: 'Ctrl+Z', disabled: undoButton.disabled, action: () => restore('undo', 'redo') },
+          { id: 'tf-tb-redo', label: '重做', controlIcon: 'redo', shortcut: 'Ctrl+Shift+Z', disabled: redoButton.disabled, action: () => restore('redo', 'undo') },
+        ],
+      });
+    }, 25);
+
+    // 5. 画布外空白处
+    Menu.register(({ target }) => {
+      if (workspace.hidden || !target.closest('#transfer-preview')) return null;
+      return () => ({
+        title: '换乘标识画布',
+        subtitle: scene ? scene.width + ' × ' + scene.height : undefined,
+        items: [
+          ...Menu.buildZoomItems(previewZoom),
+          { type: 'separator' },
+          { id: 'tf-cv-undo', label: '撤销', controlIcon: 'undo', shortcut: 'Ctrl+Z', disabled: undoButton.disabled, action: () => restore('undo', 'redo') },
+          { id: 'tf-cv-redo', label: '重做', controlIcon: 'redo', shortcut: 'Ctrl+Shift+Z', disabled: redoButton.disabled, action: () => restore('redo', 'undo') },
+          selected ? { id: 'tf-cv-deselect', label: '取消选择', shortcut: 'Esc', action: () => select() } : null,
+        ],
+      });
+    }, 20);
+  }
+  registerContextMenus();
 
   const loader = global.EditorLoader ? global.EditorLoader.createSession({
     editor: 'transfer',

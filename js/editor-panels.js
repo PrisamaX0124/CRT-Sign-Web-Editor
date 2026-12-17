@@ -2,7 +2,7 @@
   'use strict';
 
   const buttons = [...document.querySelectorAll('[data-panel-toggle]')];
-  const openPanels = new Map();
+  const controllers = new Map();
   for (const collapse of buttons) {
     const identifier = collapse.getAttribute('aria-controls');
     const panel = document.getElementById(identifier);
@@ -20,8 +20,11 @@
 
     collapse.addEventListener('click', () => setCollapsed(true));
     expand.addEventListener('click', () => setCollapsed(false));
-    openPanels.set(identifier, () => {
-      if (panel.inert) setCollapsed(false, false);
+    controllers.set(identifier, {
+      expand: () => { if (panel.inert) setCollapsed(false, false); },
+      collapse: () => { if (!panel.inert) setCollapsed(true, false); },
+      toggle: () => setCollapsed(!panel.inert, false),
+      isCollapsed: () => Boolean(panel.inert),
     });
   }
 
@@ -31,7 +34,20 @@
         global.MobileLite.openPanel?.(identifier);
         return;
       }
-      openPanels.get(identifier)?.();
+      controllers.get(identifier)?.expand();
+    },
+    collapse(identifier) {
+      controllers.get(identifier)?.collapse();
+    },
+    toggle(identifier) {
+      if (global.MobileLite?.isActive?.()) {
+        global.MobileLite.openPanel?.(identifier);
+        return;
+      }
+      controllers.get(identifier)?.toggle();
+    },
+    isCollapsed(identifier) {
+      return Boolean(controllers.get(identifier)?.isCollapsed());
     },
   };
 })(window);

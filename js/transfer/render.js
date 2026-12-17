@@ -10,6 +10,21 @@
   const englishCaptionSize = 29;
   const largeLineSize = 116;
   const enlargedNameGap = 14;
+  let frameClipCounter = 0;
+  const frameClipIds = typeof WeakMap === 'function' ? new WeakMap() : null;
+
+  function frameClipIdFor(vector, clean) {
+    if (clean) return 'transfer-frame-bg-clip';
+    if (frameClipIds) {
+      let id = frameClipIds.get(vector);
+      if (!id) {
+        id = 'transfer-frame-bg-clip-' + (++frameClipCounter);
+        frameClipIds.set(vector, id);
+      }
+      return id;
+    }
+    return 'transfer-frame-bg-clip-' + (++frameClipCounter);
+  }
 
   function box(text, role, family, size, measure) {
     const weight = 400;
@@ -202,21 +217,35 @@
       const captionHeight = sharedBands ? 144 : 176;
       addLabel(nodes, group, measure, sharedBands ? 704 : 620, fitLabel(group, measure, captionHeight));
     }
+    let frameClip = null;
     if (frameWidth > 0) {
       // 输出高度会取整，按 SVG 的实际缩放和居中位置换算，确保灰框贴边。
       const scale = Math.min(width / designWidth, height / designHeight);
       const left = (designWidth - width / scale) / 2;
       const top = (designHeight - height / scale) / 2;
       const transform = 'translate(' + left + ' ' + top + ') scale(' + 1 / scale + ')';
-      const strips = global.SignRender.rowFrameRects(width, 0, height, Math.min(frameWidth, width), true, true);
+      const clampedFrameWidth = Math.min(frameWidth, width);
+      const strips = global.SignRender.rowFrameRects(width, 0, height, clampedFrameWidth, true, true);
       for (const strip of strips) {
         nodes.push({ tag: 'rect', attributes: {
           ...strip, transform, class: 'sign-frame', fill: frameColor, 'pointer-events': 'none',
         } });
       }
+      const clip = global.SignRender.frameBackgroundClipRect(width, height, clampedFrameWidth);
+      if (clip) {
+        frameClip = {
+          x: left + clip.x / scale,
+          y: top + clip.y / scale,
+          width: clip.width / scale,
+          height: clip.height / scale,
+        };
+      }
     }
     const usedFonts = { zh400: true, num400: nodes.some(node => node.attributes['font-family'] === core.FONT_NUM) };
-    return { width, height, nodes, elements: selectionBounds(nodes), patterns: linePatterns, usedFonts };
+    return {
+      width, height, nodes, elements: selectionBounds(nodes), patterns: linePatterns, usedFonts,
+      frameClip, frameColor: frameWidth > 0 ? frameColor : '',
+    };
   }
 
   function selectionBounds(nodes) {
@@ -248,6 +277,20 @@
     vector.setAttribute('width', scene.width);
     vector.setAttribute('height', scene.height);
     vector.setAttribute('viewBox', '0 0 ' + designWidth + ' ' + designHeight);
+    let bgClipAttr = null;
+    if (scene.frameClip) {
+      const clipId = frameClipIdFor(vector, clean);
+      const defs = shape('defs', {});
+      const clipPath = shape('clipPath', { id: clipId });
+      const { x, y, width: clipWidth, height: clipHeight } = scene.frameClip;
+      clipPath.append(shape('path', {
+        d: 'M' + x + ' ' + y + ' H' + (x + clipWidth) + ' V' + (y + clipHeight) + ' H' + x + ' Z',
+      }));
+      defs.append(clipPath);
+      vector.append(defs);
+      bgClipAttr = 'url(#' + clipId + ')';
+    }
+    if (!clean && vector.style) vector.style.backgroundColor = scene.frameColor || '';
     const fills = Object.assign({}, ...scene.patterns.map(pattern => patterns.draw(vector, pattern)));
     const graphics = new Map();
     const counts = new Map();
@@ -259,6 +302,9 @@
     }
     scene.nodes.forEach(({ tag, attributes, text, markup, element: target, bounds }, index) => {
       const exportAttributes = { ...attributes };
+      if (bgClipAttr && tag === 'rect' && attributes.class !== 'sign-frame') {
+        exportAttributes['clip-path'] = bgClipAttr;
+      }
       if (clean) {
         delete exportAttributes['data-role'];
         delete exportAttributes['data-line'];

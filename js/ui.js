@@ -298,7 +298,19 @@
     svg.setAttribute('aria-hidden', 'true');
     svg.setAttribute('data-icon', name);
     if (name === 'bold') {
-      svg.innerHTML = '<path d="M7 4h6a5 5 0 0 1 3.3 8.7A5 5 0 0 1 13 21H7V4Zm3 3v4h3a2 2 0 0 0 0-4h-3Zm0 7v4h3a2 2 0 0 0 0-4h-3Z" fill="currentColor"/>';
+      svg.innerHTML = '<path fill-rule="evenodd" d="M4.5 3.5H13c3.5 0 5.4 1.5 5.4 4.1 0 2.1-1.3 3.3-3.5 3.8 2.8.5 4.5 2.1 4.5 4.6 0 3-2.4 4.5-6.2 4.5H4.5v-1.4c1.5-.1 2-.5 2-1.7V6.6c0-1.2-.5-1.6-2-1.7V3.5Zm5.7 1.7v5.5h2.1c1.6 0 2.5-.9 2.5-2.75S13.9 5.2 12.2 5.2h-2Zm0 7.1v6.5h2.4c1.9 0 3-1.1 3-3.25s-1.1-3.25-3.1-3.25h-2.3Z" fill="currentColor"/>';
+    } else if (name === 'element-align-left') {
+      svg.innerHTML = '<rect x="3.6" y="3.5" width="1.8" height="17" rx="0.9" fill="currentColor"/>' +
+        '<rect x="7.8" y="6.5" width="12.6" height="4" rx="1.25" fill="currentColor"/>' +
+        '<rect x="7.8" y="13.5" width="8.2" height="4" rx="1.25" fill="currentColor"/>';
+    } else if (name === 'element-align-center') {
+      svg.innerHTML = '<rect x="11.1" y="3.5" width="1.8" height="17" rx="0.9" fill="currentColor"/>' +
+        '<rect x="4.2" y="6.5" width="15.6" height="4" rx="1.25" fill="currentColor"/>' +
+        '<rect x="7" y="13.5" width="10" height="4" rx="1.25" fill="currentColor"/>';
+    } else if (name === 'element-align-right') {
+      svg.innerHTML = '<rect x="18.6" y="3.5" width="1.8" height="17" rx="0.9" fill="currentColor"/>' +
+        '<rect x="3.6" y="6.5" width="12.6" height="4" rx="1.25" fill="currentColor"/>' +
+        '<rect x="8" y="13.5" width="8.2" height="4" rx="1.25" fill="currentColor"/>';
     } else {
       var starts = name === 'align-right' ? [4, 9, 4, 9] : name === 'align-center' ? [4, 6.5, 4, 6.5] : [4, 4, 4, 4];
       var lengths = [16, 11, 16, 11];

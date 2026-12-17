@@ -407,3 +407,18 @@ test('双击牌面外的空白处重新适应，牌面内和锁定时保持当�
   assert.equal(preview.fitting(), true);
   assert.equal(preview.percent(), '75%');
 });
+
+test('适应画布算出小数尺寸与边距时对齐整像素并铺满图形，不留 1px 边缝', () => {
+  const preview = createPreview({ withRowButton: true });
+  const attrs = {};
+  preview.graphic.setAttribute = (name, value) => { attrs[name] = value; };
+  preview.resize(825, 760);
+  preview.zoom.refresh(2048, 192);
+  assert.equal(preview.paper.style.width, '825px');
+  assert.equal(preview.paper.style.height, '77px');
+  assert.equal(preview.graphic.style.width, '825px');
+  assert.equal(preview.graphic.style.height, '77px');
+  assert.equal(Number.isInteger(parseFloat(preview.paper.style.marginLeft)), true);
+  assert.equal(Number.isInteger(parseFloat(preview.paper.style.marginTop)), true);
+  assert.equal(attrs.preserveAspectRatio, 'none');
+});

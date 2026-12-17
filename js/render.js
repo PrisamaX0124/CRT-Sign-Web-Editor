@@ -827,6 +827,35 @@
     ];
   }
 
+  /** 有灰框时底色裁剪框：缩进至灰框中心线，避免缩放或亚像素抗锯齿时底色从外缘透出。 */
+  function frameBackgroundClipRect(width, height, fw) {
+    if (!(fw > 0)) return null;
+    var insetX = Math.min(fw / 2, width / 2);
+    var insetY = Math.min(fw / 2, height / 2);
+    return {
+      x: insetX,
+      y: insetY,
+      width: Math.max(0, width - insetX * 2),
+      height: Math.max(0, height - insetY * 2),
+    };
+  }
+
+  var frameClipCounter = 0;
+  var frameClipIds = typeof WeakMap === 'function' ? new WeakMap() : null;
+
+  function frameClipIdFor(svg, clean) {
+    if (clean) return 'sign-frame-bg-clip';
+    if (frameClipIds) {
+      var id = frameClipIds.get(svg);
+      if (!id) {
+        id = 'sign-frame-bg-clip-' + (++frameClipCounter);
+        frameClipIds.set(svg, id);
+      }
+      return id;
+    }
+    return 'sign-frame-bg-clip-' + (++frameClipCounter);
+  }
+
   // ══════════════════════════════════════════════════════════
   // SVG DOM 绘制（仅浏览器）
   // ══════════════════════════════════════════════════════════
@@ -1076,10 +1105,19 @@
     // 背景与命中框宽度向上取整：与相邻元素的取整平移相互覆盖，
     // 消除同色背景元素之间的亚像素透明缝
     var boxW = Math.ceil(w);
-    // 元素背景色（含 padding 区，覆盖整个元素盒）
+    // 元素背景色（含 padding 区，覆盖整个元素盒；开启灰框时缩进至灰框中心线以内，避免外缘透色）
     var bg = el.props.backgroundColor;
     if (bg) {
-      g.appendChild(mk('rect', { x: 0, y: 0, width: boxW, height: rowHeight, fill: bg }));
+      var bgX = 0, bgY = 0, bgRight = boxW, bgBottom = rowHeight;
+      if (opts.bgClip) {
+        bgX = Math.max(bgX, opts.bgClip.left);
+        bgY = Math.max(bgY, opts.bgClip.top);
+        bgRight = Math.min(bgRight, opts.bgClip.right);
+        bgBottom = Math.min(bgBottom, opts.bgClip.bottom);
+      }
+      if (bgRight > bgX && bgBottom > bgY) {
+        g.appendChild(mk('rect', { x: bgX, y: bgY, width: bgRight - bgX, height: bgBottom - bgY, fill: bg }));
+      }
     }
     (DRAW_FNS[el.type] || drawSpace)(g, el, mt);
     if (!opts.clean) {
@@ -1112,9 +1150,31 @@
     while (svg.firstChild) svg.removeChild(svg.firstChild);
     svg.setAttribute('viewBox', '0 0 ' + layout.width + ' ' + layout.height);
     svg.setAttribute('xmlns', Core.SVG_NS);
+    var frameColor = sign.frameColor || Core.LEGACY_SIGN_FRAME_COLOR;
+    var clipRect = frameBackgroundClipRect(layout.width, layout.height, sign.frameWidth);
+    var bgClipAttr = null;
+    if (clipRect) {
+      var clipId = frameClipIdFor(svg, options.clean);
+      var defs = mk('defs', {});
+      var clipPath = mk('clipPath', { id: clipId });
+      // 用 path 而非 rect 定义裁剪区，避免影响按 rect 标签查询背景或计数。
+      var clipD = 'M' + clipRect.x + ' ' + clipRect.y +
+        ' H' + (clipRect.x + clipRect.width) +
+        ' V' + (clipRect.y + clipRect.height) +
+        ' H' + clipRect.x + ' Z';
+      clipPath.appendChild(mk('path', { d: clipD }));
+      defs.appendChild(clipPath);
+      svg.appendChild(defs);
+      bgClipAttr = 'url(#' + clipId + ')';
+    }
+    if (!options.clean && svg.style) {
+      // 非整数设备缩放下，SVG 边缘与对齐后的外框之间可能有半像素差，用灰框色托底避免露缝。
+      svg.style.backgroundColor = clipRect ? frameColor : '';
+    }
     svg.appendChild(mk('rect', {
       class: 'sign-bg', x: 0, y: 0,
       width: layout.width, height: layout.height, fill: sign.backgroundColor,
+      'clip-path': bgClipAttr,
     }));
     for (var ri = 0; ri < sign.rows.length; ri++) {
       var row = sign.rows[ri];
@@ -1125,11 +1185,18 @@
         class: 'row-bg', x: 0, y: rowLayout.y,
         width: layout.width, height: sign.rowHeight,
         fill: row.backgroundColor || sign.backgroundColor,
+        'clip-path': bgClipAttr,
       }));
       for (var ei = 0; ei < row.elements.length; ei++) {
         var el = row.elements[ei];
-        var rendered = renderElement(el, sign.rowHeight, measure, { clean: options.clean });
         var slot = rowLayout.elements[ei], box = slot.box;
+        var elementBgClip = clipRect ? {
+          left: (clipRect.x - box.x) / slot.scale,
+          top: (clipRect.y - box.y) / slot.scale,
+          right: (clipRect.x + clipRect.width - box.x) / slot.scale,
+          bottom: (clipRect.y + clipRect.height - box.y) / slot.scale,
+        } : null;
+        var rendered = renderElement(el, sign.rowHeight, measure, { clean: options.clean, bgClip: elementBgClip });
         var transform = 'translate(' + box.x + ',' + box.y + ')';
         if (slot.scale !== 1) transform += ' scale(' + slot.scale + ')';
         rendered.node.setAttribute('transform', transform);
@@ -1145,7 +1212,7 @@
       if (sign.frameWidth > 0) {
         appendFrameRects(rowG, rowFrameRects(layout.width, rowLayout.y, sign.rowHeight, sign.frameWidth,
           ri === 0, ri === sign.rows.length - 1),
-          sign.frameColor || Core.LEGACY_SIGN_FRAME_COLOR);
+          frameColor);
       }
       svg.appendChild(rowG);
     }
@@ -1193,6 +1260,7 @@
     computeSignWidth: computeSignWidth,
     layoutSign: layoutSign,
     rowFrameRects: rowFrameRects,
+    frameBackgroundClipRect: frameBackgroundClipRect,
     renderElement: renderElement,
     renderSignInto: renderSignInto,
     renderElementStandalone: renderElementStandalone,

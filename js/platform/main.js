@@ -26,6 +26,7 @@
       if (App.projects?.busy && !options?.activateProject) return false;
       var next = fn(App.state);
       if (options?.activateProject) {
+        global.EditorContextMenu?.close({ restoreFocus: false });
         finishStationDrag(true, false); stationLanding?.(); pagePointer = null;
         if (options.changedProject) previewZoom.resetForProject();
         else previewZoom.resetInteraction();
@@ -308,8 +309,9 @@
     Array.from(list.children).forEach(function (card, i) {
       var s = App.state.stations[i], isCurrent = s.id === App.state.currentId;
       var button = card.querySelector('.station-select'), currentButton = card.querySelector('.station-current');
+      card.classList.toggle('station-unopened', !!s.unopened);
       button.setAttribute('aria-pressed', String(selected.includes(s.id)));
-      button.setAttribute('aria-label', s.code + ' ' + s.zh + (isCurrent ? ' 本站' : ''));
+      button.setAttribute('aria-label', s.code + ' ' + s.zh + (isCurrent ? ' 本站' : '') + (s.unopened ? ' 暂未开通' : ''));
       card.querySelector('.station-item-code').textContent = s.code;
       card.querySelector('strong').textContent = s.zh || '未命名站点'; card.querySelector('small').textContent = s.en;
       currentButton.disabled = isCurrent;
@@ -634,8 +636,13 @@
     if (syncLinePattern) syncLinePattern(state);
     value('station-code', s.code); value('station-zh', s.zh); value('station-en', s.en);
     value('station-transfers', S.formatTransfers(s.transfers));
-    $('current-station-label').hidden = s.id !== state.currentId;
-    $('set-current').disabled = s.id === state.currentId;
+    var isCurrentStation = s.id === state.currentId;
+    $('current-station-label').hidden = !isCurrentStation;
+    $('set-current').disabled = isCurrentStation;
+    $('station-unopened').setAttribute('aria-checked', String(!!s.unopened));
+    $('station-unopened').disabled = isCurrentStation;
+    $('station-unopened').title = isCurrentStation ? '本站不可设为暂未开通' : (s.unopened ? '恢复开通状态' : '设为暂未开通');
+    $('station-unopened-help').hidden = !isCurrentStation;
     var index = state.stations.findIndex(function (item) { return item.id === s.id; });
     $('station-up').disabled = index === 0; $('station-down').disabled = index === state.stations.length - 1; $('station-delete').disabled = state.stations.length <= 1;
     $('undo').disabled = !undo.length; $('redo').disabled = !redo.length;
@@ -653,7 +660,7 @@
     $('property-heading').focus({ preventScroll: true });
   });
   // Preserve controls and text drag selections while allowing blank clicks anywhere on the page.
-  var selectionControls = 'button, input, select, textarea, label, a, summary, [contenteditable], [role="button"], .field, .station-item, .platform-section, #platform-element-toolbar, dialog, .ml-topbar, .ml-bottom-bar, .ml-export-sheet, .ml-more-sheet, .ml-switcher-menu, .ml-zoom-pill, .ml-sheet-bar';
+  var selectionControls = 'button, input, select, textarea, label, a, summary, [contenteditable], [role="button"], .field, .station-item, .platform-section, #platform-element-toolbar, .context-menu, dialog, .ml-topbar, .ml-bottom-bar, .ml-export-sheet, .ml-more-sheet, .ml-switcher-menu, .ml-zoom-pill, .ml-sheet-bar';
   var pagePointer = null, suppressPageClick = false;
   document.addEventListener('pointerdown', function (event) {
     if (event.button !== 0 || event.isPrimary === false) return;
@@ -734,6 +741,15 @@
     if (set({ direction: Number(event.target.value) })) notice('已更改行车方向', 'success');
   });
   $('show-station-direction').addEventListener('click', function () { set({ showStationDirection: !App.state.showStationDirection }); });
+  $('station-unopened').addEventListener('click', function () {
+    var station = live();
+    if (!station || station.id === App.state.currentId) return;
+    var next = !station.unopened;
+    if (patchStation({ unopened: next })) {
+      var name = station.zh || '未命名站点';
+      notice(next ? '已将「' + name + '」设为暂未开通' : '已恢复「' + name + '」开通状态', 'success');
+    }
+  });
   $('vertical-variant').addEventListener('change', function(event) { App.update(function(state){return S.setVerticalVariant(state,event.target.value);}); });
   $('swap-vertical-columns').addEventListener('click', function () {
     if (App.update(S.swapVerticalColumns)) notice('已交换左右两列', 'success');
@@ -777,10 +793,15 @@
   function setCurrentStation(id) {
     if (id === App.state.currentId) return;
     var stationMode = App.state.mode === 'station', hadSelection = !!App.selectedKey;
-    if (!App.update(function (state) { return S.settings(state, { currentId: id }); }, null, { clearSelection: stationMode })) return;
+    var wasUnopened = !!App.state.stations.find(function (entry) { return entry.id === id; })?.unopened;
+    if (!App.update(function (state) {
+      var next = wasUnopened ? S.patchStation(state, id, { unopened: false }) : state;
+      return S.settings(next, { currentId: id });
+    }, null, { clearSelection: stationMode })) return;
     if (stationMode && hadSelection) App.select(id);
     var station = App.state.stations.find(function (entry) { return entry.id === App.state.currentId; });
-    notice('已将「' + (station.zh || '未命名站点') + '」设为本站', 'success');
+    var name = station.zh || '未命名站点';
+    notice(wasUnopened ? '已将「' + name + '」设为本站，并恢复开通状态' : '已将「' + name + '」设为本站', 'success');
   }
   $('set-current').addEventListener('click', function () { setCurrentStation(App.selectedId); });
   $('tool-current').addEventListener('click', function () { setCurrentStation(App.selectedId); });
@@ -805,15 +826,20 @@
     });
   });
   $('batch-stations').addEventListener('click', function () {
-    $('batch-text').value = App.state.stations.map(function (s) { return [s.code, s.zh, s.en, S.formatTransfers(s.transfers)].join('|'); }).join('\n');
+    $('batch-text').value = App.state.stations.map(function (s) {
+      var cols = [s.code, s.zh, s.en, S.formatTransfers(s.transfers)];
+      if (s.unopened) cols.push('暂未开通');
+      return cols.join('|');
+    }).join('\n');
     $('batch-error').textContent = ''; $('batch-dialog').showModal();
   });
   $('apply-batch').addEventListener('click', function () {
     try {
       var stations = S.parseStations($('batch-text').value, App.state.city), old = S.neighbors(App.state).current;
       App.update(function (state) {
-        var same = stations.find(function (s) { return s.code === old.code; });
-        return S.settings(S.replaceStations(state, stations), { currentId: same ? same.id : stations[0].id });
+        var same = stations.find(function (s) { return s.code === old.code && !s.unopened; });
+        var fallback = stations.find(function (s) { return !s.unopened; }) || stations[0];
+        return S.settings(S.replaceStations(state, stations), { currentId: (same || fallback).id });
       });
       App.select(App.state.currentId); $('batch-dialog').close(); notice('已更新 ' + stations.length + ' 个站点', 'success');
     } catch (err) { $('batch-error').textContent = err.message; }
@@ -1016,6 +1042,356 @@
     global.SignFontManager.watchFontUpdates(refreshAfterFonts);
   }
   global.PlatformBatchDialog.init(App, notice);
+
+  function registerContextMenus() {
+    var Menu = global.EditorContextMenu;
+    if (!Menu) return;
+
+    function hasAdjustment(keys) {
+      return keys.some(function (key) {
+        var offset = App.state.adjustments[key];
+        return offset && (offset.x !== 0 || offset.y !== 0);
+      });
+    }
+
+    function buildNudgeItems(keys) {
+      var visible = keys.filter(findElement);
+      if (!visible.length) return [];
+      var nudge = function (dx, dy) {
+        var current = selectedVisibleKeys();
+        if (current.length) App.update(function (state) { return S.nudgeElements(state, current, dx, dy); });
+      };
+      return [
+        {
+          type: 'strip',
+          label: '位置微调（1px）',
+          keepOpen: true,
+          items: [
+            { id: 'pf-nudge-left', icon: 'arrow-left', title: '左移 1px', ariaLabel: '左移 1px', action: function () { nudge(-1, 0); } },
+            { id: 'pf-nudge-right', icon: 'arrow-right', title: '右移 1px', ariaLabel: '右移 1px', action: function () { nudge(1, 0); } },
+            { id: 'pf-nudge-up', icon: 'arrow-up', title: '上移 1px', ariaLabel: '上移 1px', action: function () { nudge(0, -1); } },
+            { id: 'pf-nudge-down', icon: 'arrow-down', title: '下移 1px', ariaLabel: '下移 1px', action: function () { nudge(0, 1); } },
+          ],
+        },
+        {
+          id: 'pf-reset-offset',
+          label: visible.length > 1 ? '还原全部位置微调' : '还原位置微调',
+          disabled: !hasAdjustment(visible),
+          action: resetElement,
+        },
+      ];
+    }
+
+    function addStationAfter(stationId) {
+      if (App.state.stations.length >= 120) return;
+      var previous = App.state;
+      App.update(function (state) { return S.addStation(state, stationId); });
+      var added = App.state.stations.find(function (s) { return !previous.stations.some(function (old) { return old.id === s.id; }); });
+      if (added) {
+        App.select(added.id);
+        global.EditorPanels.expand('platform-properties');
+        propertyTabs.show('edit');
+        Menu.highlightTarget($('station-properties'));
+        $('station-zh').focus();
+        $('station-zh').select();
+        notice('已添加站点', 'success');
+      }
+    }
+
+    function buildSingleStationMenu(stationId, canvasKey) {
+      return function () {
+        var idx = App.state.stations.findIndex(function (s) { return s.id === stationId; });
+        if (idx < 0) return null;
+        var station = App.state.stations[idx];
+        var isCurrent = station.id === App.state.currentId;
+        var singleOnly = App.state.stations.length <= 1;
+        var title = (station.code ? station.code + ' ' : '') + (station.zh || '未命名站点');
+        var subtitle = isCurrent ? '本站' : (station.unopened ? '暂未开通' : '第 ' + (idx + 1) + ' 站');
+        var items = [
+          {
+            id: 'pf-st-current',
+            label: '设为本站',
+            controlIcon: 'locate',
+            disabled: isCurrent,
+            action: function () { setCurrentStation(station.id); },
+          },
+          {
+            id: 'pf-st-unopened',
+            label: '暂未开通',
+            checked: Boolean(station.unopened),
+            disabled: isCurrent,
+            keepOpen: true,
+            action: function () {
+              var cur = App.state.stations.find(function (s) { return s.id === station.id; });
+              if (!cur || cur.id === App.state.currentId) return;
+              var next = !cur.unopened;
+              if (App.update(function (st) { return S.patchStation(st, cur.id, { unopened: next }); })) {
+                var name = cur.zh || '未命名站点';
+                notice(next ? '已将「' + name + '」设为暂未开通' : '已恢复「' + name + '」开通状态', 'success');
+              }
+            },
+          },
+          { type: 'separator' },
+          {
+            id: 'pf-st-add-after',
+            label: '在此站后添加新站点',
+            icon: 'add',
+            disabled: App.state.stations.length >= 120,
+            action: function () { addStationAfter(station.id); },
+          },
+          App.state.stations.length > 1 ? {
+            type: 'strip',
+            label: '调整站序',
+            keepOpen: true,
+            items: [
+              { id: 'pf-st-up', label: '前移', controlIcon: 'station-up', disabled: idx <= 0, action: function () {
+                changeStationOrder(function (state) { return S.moveStation(state, station.id, -1); });
+              } },
+              { id: 'pf-st-down', label: '后移', controlIcon: 'station-down', disabled: idx >= App.state.stations.length - 1, action: function () {
+                changeStationOrder(function (state) { return S.moveStation(state, station.id, 1); });
+              } },
+            ],
+          } : null,
+        ];
+        if (canvasKey && findElement(canvasKey)) {
+          items.push({ type: 'separator' });
+          items.push(...buildNudgeItems([canvasKey]));
+        }
+        items.push(
+          { type: 'separator' },
+          { id: 'pf-st-copy', label: '复制站点', controlIcon: 'copy', shortcut: 'Ctrl+C', action: function () { global.PlatformClipboard?.copy(false); } },
+          { id: 'pf-st-cut', label: '剪切站点', controlIcon: 'cut', shortcut: 'Ctrl+X', disabled: singleOnly, action: function () { global.PlatformClipboard?.copy(true); } },
+          { id: 'pf-st-paste', label: '粘贴站点', controlIcon: 'paste', shortcut: 'Ctrl+V', action: function () { global.PlatformClipboard?.paste(); } },
+          { type: 'separator' },
+          {
+            id: 'pf-st-delete',
+            label: '删除站点',
+            controlIcon: 'delete',
+            shortcut: 'Del',
+            disabled: singleOnly,
+            danger: true,
+            action: function () { App.deleteSelection(); },
+          },
+        );
+        return {
+          title: title,
+          subtitle: subtitle,
+          swatch: App.state.color,
+          items: items,
+        };
+      };
+    }
+
+    function buildMultiSelectionMenu() {
+      return function () {
+        var keys = App.selectedKeys();
+        var stationIds = App.selectedStationIds();
+        if (!keys.length) return null;
+        var singleOnly = App.state.stations.length <= 1;
+        var items = [];
+        var visible = selectedVisibleKeys();
+        if (visible.length) {
+          items.push(...buildNudgeItems(visible));
+          items.push({ type: 'separator' });
+        }
+        if (stationIds.length) {
+          items.push(
+            { id: 'pf-multi-copy', label: '复制 ' + stationIds.length + ' 个站点', controlIcon: 'copy', shortcut: 'Ctrl+C', action: function () { global.PlatformClipboard?.copy(false); } },
+            { id: 'pf-multi-cut', label: '剪切 ' + stationIds.length + ' 个站点', controlIcon: 'cut', shortcut: 'Ctrl+X', disabled: singleOnly || stationIds.length >= App.state.stations.length, action: function () { global.PlatformClipboard?.copy(true); } },
+            { id: 'pf-multi-paste', label: '粘贴站点', controlIcon: 'paste', shortcut: 'Ctrl+V', action: function () { global.PlatformClipboard?.paste(); } },
+          );
+        }
+        items.push({ id: 'pf-multi-deselect', label: '取消选择', shortcut: 'Esc', action: function () { App.deselect(); } });
+        if (stationIds.length) {
+          items.push(
+            { type: 'separator' },
+            {
+              id: 'pf-multi-delete',
+              label: '删除所选 ' + stationIds.length + ' 个站点',
+              controlIcon: 'delete',
+              shortcut: 'Del',
+              disabled: singleOnly,
+              danger: true,
+              action: function () { App.deleteSelection(); },
+            },
+          );
+        }
+        return {
+          title: '已选 ' + keys.length + ' 项',
+          subtitle: stationIds.length ? stationIds.length + ' 个站点' : '批量微调',
+          items: items,
+        };
+      };
+    }
+
+    function buildNonStationElementMenu(key) {
+      return function () {
+        var item = findElement(key);
+        if (!item) return null;
+        return {
+          title: item.label || '牌面元素',
+          subtitle: '元素微调',
+          items: [
+            ...buildNudgeItems([key]),
+            { type: 'separator' },
+            { id: 'pf-el-deselect', label: '取消选择', shortcut: 'Esc', action: function () { App.deselect(); } },
+          ],
+        };
+      };
+    }
+
+    // 1. 左栏预设卡片
+    Menu.register(function (ctx) {
+      var card = ctx.target.closest('#preset-list .platform-preset[data-preset-id]');
+      if (!card) return null;
+      var preset = presets.find(function (item) { return item.id === card.dataset.presetId; });
+      if (!preset) return null;
+      return {
+        title: preset.name,
+        subtitle: names[preset.state.mode] || '站台预设',
+        items: [
+          { id: 'pf-preset-load', label: '载入此预设', controlIcon: 'preset', action: function () { card.querySelector('.preset-load')?.click(); } },
+          { type: 'separator' },
+          { id: 'pf-preset-delete', label: '删除预设', controlIcon: 'delete', danger: true, action: function () { card.querySelector('.preset-remove')?.click(); } },
+        ],
+      };
+    }, 55);
+
+    // 2. 左栏站点卡片
+    Menu.register(function (ctx) {
+      var card = ctx.target.closest('#station-list .station-item[data-id]');
+      if (!card) return null;
+      var id = card.dataset.id;
+      if (!App.selectedStationIds().includes(id)) App.select(id);
+      return App.selectedStationIds().length > 1 ? buildMultiSelectionMenu() : buildSingleStationMenu(id, null);
+    }, 54);
+
+    // 3. 站台画布元素
+    Menu.register(function (ctx) {
+      var el = ctx.target.closest('#platform-svg [data-element-key]');
+      var st = ctx.target.closest('#platform-svg [data-station-id]');
+      if (!el && !st) return null;
+      var key = el ? el.dataset.elementKey : stationKey(st.dataset.stationId);
+      if (!key) return null;
+      if (!App.selectedKeys().includes(key)) {
+        if (el) App.selectElement(key);
+        else App.select(st.dataset.stationId);
+      }
+      if (App.selectedKeys().length > 1) return buildMultiSelectionMenu();
+      var item = findElement(key);
+      var stationId = item && item.stationId && ['station-name', 'neighbor', 'route-station', 'vertical-station'].includes(item.kind)
+        ? item.stationId
+        : (st && !el ? st.dataset.stationId : null);
+      if (stationId) return buildSingleStationMenu(stationId, key);
+      return buildNonStationElementMenu(key);
+    }, 52);
+
+    // 4. 站台牌面空白处（去掉与页眉重复的版式切换器）
+    Menu.register(function (ctx) {
+      if (!ctx.target.closest('#platform-paper')) return null;
+      return function () {
+        var mode = App.state.mode;
+        var vertical = mode === 'vertical';
+        return {
+          title: '站台标识牌面',
+          subtitle: names[mode],
+          swatch: App.state.color,
+          items: [
+            {
+              type: 'strip',
+              label: '行车方向',
+              keepOpen: true,
+              items: [
+                {
+                  id: 'pf-dir-first',
+                  label: vertical ? '前往首站 ↓' : '前往首站 ←',
+                  active: App.state.direction === -1,
+                  action: function () { if (set({ direction: -1 })) notice('已更改行车方向', 'success'); },
+                },
+                {
+                  id: 'pf-dir-last',
+                  label: vertical ? '前往末站 ↑' : '前往末站 →',
+                  active: App.state.direction === 1,
+                  action: function () { if (set({ direction: 1 })) notice('已更改行车方向', 'success'); },
+                },
+              ],
+            },
+            mode === 'station' ? {
+              id: 'pf-board-show-dir',
+              label: '显示行车方向提示',
+              checked: Boolean(App.state.showStationDirection),
+              keepOpen: true,
+              action: function () { set({ showStationDirection: !App.state.showStationDirection }); },
+            } : null,
+            vertical ? {
+              type: 'strip',
+              label: '纵向版式',
+              keepOpen: true,
+              items: [
+                { id: 'pf-vv-left', label: '单列左', active: App.state.verticalVariant === 'left', action: function () { App.update(function (state) { return S.setVerticalVariant(state, 'left'); }); } },
+                { id: 'pf-vv-right', label: '单列右', active: App.state.verticalVariant === 'right', action: function () { App.update(function (state) { return S.setVerticalVariant(state, 'right'); }); } },
+                { id: 'pf-vv-double', label: '双列', active: App.state.verticalVariant === 'double', action: function () { App.update(function (state) { return S.setVerticalVariant(state, 'double'); }); } },
+              ],
+            } : null,
+            vertical && App.state.verticalVariant === 'double' ? {
+              id: 'pf-board-swap-cols',
+              label: '交换左右两列',
+              keepOpen: true,
+              action: function () { if (App.update(S.swapVerticalColumns)) notice('已交换左右两列', 'success'); },
+            } : null,
+            { type: 'separator' },
+            { id: 'pf-board-undo', label: '撤销', controlIcon: 'undo', shortcut: 'Ctrl+Z', disabled: !undo.length, action: App.undo },
+            { id: 'pf-board-redo', label: '重做', controlIcon: 'redo', shortcut: 'Ctrl+Shift+Z', disabled: !redo.length, action: App.redo },
+            { id: 'pf-board-select-all', label: '全选当前版式元素', shortcut: 'Ctrl+A', action: App.selectAll },
+            { id: 'pf-board-paste', label: '粘贴站点', controlIcon: 'paste', shortcut: 'Ctrl+V', action: function () { global.PlatformClipboard?.paste(); } },
+            { type: 'separator' },
+            { id: 'pf-board-preset', label: '存为站台预设…', controlIcon: 'preset', action: showPresetDialog },
+          ],
+        };
+      };
+    }, 45);
+
+    // 5. 预览工具栏
+    Menu.register(function (ctx) {
+      if (!ctx.target.closest('.platform-preview .preview-toolbar')) return null;
+      return function () {
+        var size = App.state.sizes[App.state.mode];
+        return {
+          title: '站台预览栏',
+          subtitle: size.width + ' × ' + size.height,
+          items: [
+            { id: 'pf-tb-undo', label: '撤销', controlIcon: 'undo', shortcut: 'Ctrl+Z', disabled: !undo.length, action: App.undo },
+            { id: 'pf-tb-redo', label: '重做', controlIcon: 'redo', shortcut: 'Ctrl+Shift+Z', disabled: !redo.length, action: App.redo },
+            { type: 'separator' },
+            { id: 'pf-tb-select-all', label: '全选元素', shortcut: 'Ctrl+A', action: App.selectAll },
+            { id: 'pf-tb-paste', label: '粘贴站点', controlIcon: 'paste', shortcut: 'Ctrl+V', action: function () { global.PlatformClipboard?.paste(); } },
+          ],
+        };
+      };
+    }, 25);
+
+    // 6. 画布外空白处
+    Menu.register(function (ctx) {
+      if (!ctx.target.closest('.platform-preview')) return null;
+      return function () {
+        var size = App.state.sizes[App.state.mode];
+        return {
+          title: '站台标识画布',
+          subtitle: size.width + ' × ' + size.height,
+          items: [
+            ...Menu.buildZoomItems(previewZoom),
+            { type: 'separator' },
+            { id: 'pf-cv-undo', label: '撤销', controlIcon: 'undo', shortcut: 'Ctrl+Z', disabled: !undo.length, action: App.undo },
+            { id: 'pf-cv-redo', label: '重做', controlIcon: 'redo', shortcut: 'Ctrl+Shift+Z', disabled: !redo.length, action: App.redo },
+            { id: 'pf-cv-select-all', label: '全选当前版式元素', shortcut: 'Ctrl+A', action: App.selectAll },
+            { id: 'pf-cv-paste', label: '粘贴站点', controlIcon: 'paste', shortcut: 'Ctrl+V', action: function () { global.PlatformClipboard?.paste(); } },
+            App.selectedKey ? { id: 'pf-cv-deselect', label: '取消选择', shortcut: 'Esc', action: App.deselect } : null,
+          ],
+        };
+      };
+    }, 20);
+  }
+  registerContextMenus();
   if (loader) loader.setStage('projects', 'active', 0.3, '连接本地项目库');
   App.projectStorage = global.SignProjectDialog.init(App, {
     library: global.PlatformProjects,

@@ -56,8 +56,9 @@
   --motion-dismiss-duration: 0ms;
   --motion-panel-duration: 0ms;
 }
-[data-editor-motion="reduced"] :is(.editor-choices, .editor-choices a, .toast, .toast.leaving, .loading-spinner, .loading-card, .loading-dot, .loading-stage-indicator, .custom-select-menu, .custom-select-menu.is-closing, .footer-shortcuts[open] > .shortcut-hints, .project-card-menu[open] > div),
+[data-editor-motion="reduced"] :is(.editor-choices, .editor-choices a, .toast, .toast.leaving, .loading-spinner, .loading-card, .loading-dot, .loading-stage-indicator, .custom-select-menu, .custom-select-menu.is-closing, .context-menu.is-open, .footer-shortcuts[open] > .shortcut-hints, .project-card-menu[open] > div),
 [data-editor-motion="reduced"] .project-save[data-save-state="saving"] > [role="status"]::before { animation: none; }
+[data-editor-motion="reduced"] .context-target-flash { animation: none; }
 [data-editor-motion="reduced"] :where(button, input, select, textarea, .editor-navigation a, .editor-repository, .preset-card, .custom-color),
 [data-editor-motion="reduced"] .has-seg-indicator::before,
 [data-editor-motion="reduced"] .loading-bar,

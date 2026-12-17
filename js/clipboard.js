@@ -27,13 +27,15 @@
     App.update(function (st) { return State.deleteElements(st, ids); });
   }
 
-  function pasteText(text) {
+  function pasteText(text, preferredRowId) {
     if (!text || text.length > 8 * 1024 * 1024) throw new Error('剪贴板中没有有效的标识牌元素');
     var data = State.deserializeElements(text);
+    var preferredRow = preferredRowId && App.state.rows.find(function (row) { return row.id === preferredRowId; });
     var found = State.findElement(App.state, App.selection.elementId);
-    var target = found ? { rowId: found.rowId, gap: found.index + 1 }
-      : cutTarget && App.state.rows.some(function (row) { return row.id === cutTarget.rowId; }) ? cutTarget
-        : { rowId: App.state.rows[App.state.rows.length - 1].id };
+    var target = preferredRow ? { rowId: preferredRow.id, gap: preferredRow.elements.length }
+      : found ? { rowId: found.rowId, gap: found.index + 1 }
+        : cutTarget && App.state.rows.some(function (row) { return row.id === cutTarget.rowId; }) ? cutTarget
+          : { rowId: App.state.rows[App.state.rows.length - 1].id };
     App.update(function (st) { return State.pasteElements(st, data, target.rowId, target.gap); }, null, { selectNew: true });
     cutTarget = null;
     UI.toast('已粘贴 ' + App.selectedIds().length + ' 个元素', 'success');
@@ -87,7 +89,7 @@
     });
   }
 
-  async function pasteButton() {
+  async function pasteButton(preferredRowId) {
     if (blocked()) return false;
     var pastingProject = projectVersion;
     var text = localText;
@@ -95,7 +97,7 @@
     try { if (navigator.clipboard && !localOnly) text = await navigator.clipboard.readText(); }
     catch (e) { /* 无系统剪贴板权限时使用页面内副本。 */ }
     if (pastingProject !== projectVersion || blocked()) return false;
-    try { return pasteText(text); } catch (e) { UI.toast(e.message, 'error'); return false; }
+    try { return pasteText(text, preferredRowId); } catch (e) { UI.toast(e.message, 'error'); return false; }
   }
 
   function sync() {
