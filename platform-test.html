@@ -961,6 +961,43 @@
       assert(A.state.linePattern.source === 'line-6' && !A.state.linePattern.image);
       restore();
     });
+    await test('右行全线吊板：真实字体站名、缺口、换乘支线、换乘圆标、文字换乘与说明统一向右倾斜并与左行镜像对称', async function () {
+      restore();
+      var rich = S.patchStation(S.settings(original, { mode: 'route', direction: 1 }), original.stations[6].id, {
+        transfers: [{ type: 'text', nameZh: '机场线', nameEn: 'Airport Line', color: '#0057B8' }],
+      });
+      A.update(function () { return rich; }); A.deselect();
+      var scene = A.scene, Q = Math.SQRT1_2;
+      scene.nodes.filter(function (n) { return ['name-zh', 'name-en'].includes(n.attrs['data-role']); }).forEach(function (n) {
+        assert(Math.abs(n.matrix[0] - Q) < 1e-6 && Math.abs(n.matrix[1] - Q) < 1e-6 && Math.abs(n.matrix[2] + Q) < 1e-6 && Math.abs(n.matrix[3] - Q) < 1e-6, '右行站名应使用 +45° 旋转');
+        var b = inkBox(n);
+        assert(b.x >= -0.01 && b.x + b.width <= scene.width + 0.01 && b.y >= -0.01 && b.y + b.height <= scene.height + 0.01, '右行真实字体墨区不得越界');
+      });
+      scene.nodes.filter(function (n) { return ['station-notch', 'transfer-clearance', 'transfer-branch'].includes(n.attrs['data-role']); }).forEach(function (n) {
+        var p = n.attrs.points.split(' ').map(function (s) { return s.split(',').map(Number); });
+        assert(p[2][0] > p[1][0] && Math.abs((p[2][0] - p[1][0]) - (p[2][1] - p[1][1])) < 1e-6, n.attrs['data-role'] + ' 应按 +45° 向右下倾斜');
+      });
+      var pair = scene.nodes.filter(function (n) { return n.attrs['data-station-id'] === rich.stations[1].id && n.attrs['data-role'] === 'transfer-circle'; });
+      assert(pair.length === 2 && pair[1].attrs.cx > pair[0].attrs.cx && pair[1].attrs.cy > pair[0].attrs.cy, '右行双线换乘圆标应沿右下错开');
+      var textBadge = scene.nodes.find(function (n) { return n.attrs['data-role'] === 'transfer-text-badge'; });
+      assert(textBadge && Math.abs(textBadge.matrix[1] - Q) < 1e-6 && Math.abs(textBadge.matrix[2] + Q) < 1e-6, '右行文字换乘块应 +45° 旋转');
+      scene.nodes.filter(function (n) { return n.attrs['data-role'] === 'transfer-caption'; }).forEach(function (n) {
+        assert(n.matrix[1] > 0 && n.matrix[2] < 0, '右行换乘说明应 +45° 旋转');
+        var b = inkBox(n);
+        assert(b.x >= -0.01 && b.x + b.width <= scene.width + 0.01 && b.y >= -0.01 && b.y + b.height <= scene.height + 0.01, '右行换乘说明不得裁切');
+      });
+      var reversed = S.settings(S.replaceStations(rich, rich.stations.slice().reverse()), { direction: -1 });
+      var leftScene = R.metrics(reversed, A.measure);
+      rich.stations.forEach(function (s) {
+        var key = 'route:' + s.id, lb = leftScene.elements.find(function (e) { return e.key === key; }).box, rb = scene.elements.find(function (e) { return e.key === key; }).box;
+        assert(Math.abs(lb.x + rb.x + rb.width - scene.width) < 1e-5 && Math.abs(lb.y - rb.y) < 1e-5, '真实字体下左右行全线吊板应严格水平镜像');
+      });
+      var fonts = await w.SignExporters.ensureUsedFontData(scene.usedFonts), svg = w.PlatformExport.buildSVG(rich, A.measure, fonts, scene);
+      var bitmap = await w.createImageBitmap(await w.PlatformExport.pngBlob(svg, scene.output));
+      assert(bitmap.width === scene.output.width && bitmap.height === scene.output.height);
+      bitmap.close();
+      restore();
+    });
     await test('自动保存可恢复完整项目，页面离开前刷盘', async function () {
       restore(); input('station-en', 'Autosave Test'); await A.projects.flush();
       var savedProject = await A.projects.read(A.projects.current.id);

@@ -44,7 +44,7 @@ test('密集线路回归：缺口、白色留边与换乘色支线共用斜切�
       for(let i=0;i<2;i++)for(let axis=0;axis<2;axis++)near(notch[i][axis],white[i][axis],'缺口和换乘白边顶端重合');
       const left=branch[0][0]-white[0][0],right=white[1][0]-branch[1][0];
       near(left,right,'换乘色两侧白边等宽');assert.ok(left>0);
-      near(branch[1][0]-branch[2][0],branch[2][1]-branch[1][1],'斜接边保持45度');
+      near(branch[2][0]-branch[1][0],direction*(branch[2][1]-branch[1][1]),'斜接边按行车方向保持45度');
     }
   }
 });

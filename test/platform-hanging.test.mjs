@@ -93,17 +93,19 @@ test('双语墨区间距与数字墨区中心：缩短中文也不让英文跳�
   assert.ok(digits[0].bounds.y + digits[0].bounds.height < badge.attrs.cy);
   assert.ok(digits[1].bounds.y > badge.attrs.cy);
 });
-test('双线换乘：一条带白色留边的斜接线、两圆沿左下方向错开且不相叠', () => {
-  const scene = R.metrics(createStationProject(S), measure);
-  const circles = scene.nodes.filter(n => n.attrs['data-role'] === 'transfer-circle');
-  assert.ok(circles.length);
-  const pair = circles.filter(n => n.attrs['data-element-key'] === circles[1].attrs['data-element-key']);
-  assert.equal(pair.length, 2);
-  assert.ok(pair[1].attrs.cx < pair[0].attrs.cx && pair[1].attrs.cy > pair[0].attrs.cy);
-  assert.ok(Math.hypot(pair[1].attrs.cx - pair[0].attrs.cx, pair[1].attrs.cy - pair[0].attrs.cy) > pair[0].attrs.r + pair[1].attrs.r);
-  const nodes = scene.nodes.filter(n => n.attrs['data-element-key'] === pair[0].attrs['data-element-key']);
-  assert.equal(nodes.filter(n => n.attrs['data-role'] === 'transfer-branch').length, 1);
-  assert.equal(nodes.filter(n => n.attrs['data-role'] === 'transfer-clearance').length, 1);
+test('双线换乘：一条带白色留边的斜接线、两圆沿行车斜向错开且不相叠', () => {
+  for (const direction of [-1, 1]) {
+    const scene = R.metrics(S.settings(createStationProject(S), { direction }), measure);
+    const circles = scene.nodes.filter(n => n.attrs['data-role'] === 'transfer-circle');
+    assert.ok(circles.length);
+    const pair = circles.filter(n => n.attrs['data-element-key'] === circles[1].attrs['data-element-key']);
+    assert.equal(pair.length, 2);
+    assert.ok((pair[1].attrs.cx - pair[0].attrs.cx) * direction > 0 && pair[1].attrs.cy > pair[0].attrs.cy);
+    assert.ok(Math.hypot(pair[1].attrs.cx - pair[0].attrs.cx, pair[1].attrs.cy - pair[0].attrs.cy) > pair[0].attrs.r + pair[1].attrs.r);
+    const nodes = scene.nodes.filter(n => n.attrs['data-element-key'] === pair[0].attrs['data-element-key']);
+    assert.equal(nodes.filter(n => n.attrs['data-role'] === 'transfer-branch').length, 1);
+    assert.equal(nodes.filter(n => n.attrs['data-role'] === 'transfer-clearance').length, 1);
+  }
 });
 test('本站吊板：邻站双语与方向提示之间保留明确墨区间距', () => {
   for (const height of [192, 256]) for (const fontScale of [1, 1.4]) for (const direction of [-1, 1]) {
@@ -117,16 +119,16 @@ test('本站吊板：邻站双语与方向提示之间保留明确墨区间距',
     }
   }
 });
-test('右行吊板右端斜切，左行吊板左端斜切；换乘本站保留参考接合', () => {
+test('右行吊板右端斜切，左行吊板左端斜切；换乘本站按镜像接合', () => {
   for (const direction of [-1, 1]) {
     const state=createStationProject(S),scene = R.metrics(S.settings(S.patchStation(state,state.currentId,{transfers:[{number:'2',color:'#009B77'}]}), { direction }), measure);
     const active = scene.nodes.find(n => n.attrs['data-role'] === 'active-line');
     assert.equal(active.tag, 'polygon');
     assert.ok(active.attrs.points.includes(','));
     const passed = scene.nodes.find(n => n.attrs['data-role'] === 'passed-line'), badge = scene.nodes.find(n => n.attrs['data-role'] === 'current-badge');
-    assert.equal(passed.attrs.x,(direction===-1?122:112)*scene.height/384,'保留参考里色条底层的灰色矩形，避免叠合边缘抗锯齿变色');
+    assert.equal(passed.attrs.x,(direction===-1?122:86)*scene.height/384,'保留色条底层的灰色矩形并左右对称镜像，避免叠合边缘抗锯齿变色');
     const core=scene.nodes.find(n=>n.attrs['data-role']==='active-line-core');
-    assert.ok(Math.abs((direction===-1?core.attrs.x+core.attrs.width:core.attrs.x)-(badge.attrs.cx-(direction===-1?25:26)*scene.height/384))<1e-8,'活动色条在本站圆标内按参考偏移接合');
+    assert.ok(Math.abs((direction===-1?core.attrs.x+core.attrs.width:core.attrs.x)-(badge.attrs.cx+direction*25*scene.height/384))<1e-8,'活动色条在本站圆标内按行车方向对称偏移接合');
   }
 });
 test('元素微调是不可变状态，几何与命中范围一起移动；竖版不受影响', () => {

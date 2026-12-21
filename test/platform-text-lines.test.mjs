@@ -57,7 +57,7 @@ test('主线路名称使用MiSans Regular，文字换乘预设往返保留全部
   }
 });
 test('吊板文字换乘复用数字的换乘/Transfer轮廓、角度与墨区间距，首末站不裁切',()=>{
-  function projection(n,cx,cy){const b=n.bounds,m=n.matrix;return [[b.x,b.y],[b.x+b.width,b.y],[b.x+b.width,b.y+b.height],[b.x,b.y+b.height]].map(([x,y])=>{const px=m[0]*x+m[2]*y+m[4],py=m[1]*x+m[3]*y+m[5];return {x:px,y:py,u:Math.SQRT1_2*(px-cx-py+cy)};});}
+  function projection(n,cx,cy,dir){const b=n.bounds,m=n.matrix;return [[b.x,b.y],[b.x+b.width,b.y],[b.x+b.width,b.y+b.height],[b.x,b.y+b.height]].map(([x,y])=>{const px=m[0]*x+m[2]*y+m[4],py=m[1]*x+m[3]*y+m[5];return {x:px,y:py,out:Math.SQRT1_2*(dir*(px-cx)+(py-cy))};});}
   for(const direction of [-1,1])for(const height of [192,256])for(const index of [0,2]){
     const stations=Array.from({length:3},(_,i)=>({id:'caption-'+i,code:String(i+1).padStart(2,'0'),zh:'站点',en:'Station',transfers:[]}));
     let state=S.settings(S.replaceStations(createStationProject(S),stations),{direction});state=S.setHangingHeight(state,height);const id=stations[index].id;
@@ -67,8 +67,8 @@ test('吊板文字换乘复用数字的换乘/Transfer轮廓、角度与墨区�
     assert.equal(ts.length,2);assert.deepEqual(ts.map(n=>n.label),['换乘','Transfer']);
     ts.forEach((n,i)=>{
       assert.equal(n.tag,'path');assert.equal(n.attrs.d,ns[i].attrs.d);assert.deepEqual(n.matrix.slice(0,4),ns[i].matrix.slice(0,4));
-      const p=projection(n,tc.x+tc.width/2,tc.y+tc.height/2),q=projection(ns[i],nc.cx,nc.cy);
-      assert.ok(Math.abs((-tc.width/2-Math.max(...p.map(p=>p.u)))-(-nc.r-Math.max(...q.map(p=>p.u))))<1e-7,'间距按墨区与标识边缘匹配');
+      const p=projection(n,tc.x+tc.width/2,tc.y+tc.height/2,direction),q=projection(ns[i],nc.cx,nc.cy,direction);
+      assert.ok(Math.abs((Math.min(...p.map(p=>p.out))-tc.width/2)-(Math.min(...q.map(p=>p.out))-nc.r))<1e-7,'间距按墨区与标识边缘匹配');
       p.forEach(p=>assert.ok(p.x>=0&&p.x<=named.width&&p.y>=0&&p.y<=named.height,'说明文字不裁切'));
     });
   }
