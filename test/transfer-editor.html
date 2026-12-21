@@ -2,6 +2,7 @@
 <html lang="zh-CN">
 <meta charset="UTF-8">
 <title>换乘标识编辑器测试</title>
+<link rel="icon" type="image/svg+xml" href="../assets/editor-icons/transfer.svg">
 <style>
   body { font: 14px system-ui; }
   iframe { display: block; width: 1280px; height: 850px; border: 1px solid #bbb; }
@@ -586,8 +587,8 @@
         assert(properties.scrollTop > 0, '右栏属性应能单独滚动');
         editor.scrollTo(page.documentElement.scrollWidth, 0);
         const exportButton = element('#transfer-export-image').getBoundingClientRect();
-        assert(editor.scrollX > 0 && exportButton.left >= 0 && exportButton.right <= editor.innerWidth &&
-          exportButton.bottom <= editor.innerHeight, '横向滚动后应能看到导出按钮');
+        assert(editor.scrollX === 0 && exportButton.left >= 0 && exportButton.right <= editor.innerWidth &&
+          exportButton.bottom <= editor.innerHeight, '收起左栏后应能直接看到导出按钮');
       } finally {
         frame.style.width = originalWidth;
         frame.style.height = originalHeight;
@@ -885,7 +886,8 @@
         assert(guidance.lines[0].englishName === 'Airport Line' && guidance.lines[0].color === '#13579B' &&
           guidance.lines[0].linePattern.image && guidance.lines[0].linePattern.opacity === 46, '版式 A 的线路颜色、文字或底纹未恢复');
         mode('separate');
-        await waitFor(() => localStorage.getItem('public-transfer-sign-project-v1') === source);
+        await editor.App.projects.flush();
+        assert((await editor.App.projects.read(editor.App.projects.current.id)).data === source, '换乘项目没有保存');
         await navigate(() => editor.location.reload());
         await editor.App.ready;
         assert(editor.TransferState.serialize(editor.App.state) === source, '刷新后没有恢复导入结果');
@@ -977,6 +979,7 @@
       input('.modal .modal-input', '换乘测试预设');
       click('.modal [data-act="ok"]');
       await waitFor(() => page.querySelector('#transfer-preset-list [aria-label="载入预设 换乘测试预设"]'));
+      await editor.App.projects.flush();
       await navigate(() => { frame.src = '../index.html?editor=transfer&reload=presets'; });
       await editor.App.ready;
       state = editor.TransferState;
@@ -984,7 +987,7 @@
       const edited = state.serialize(editor.App.state);
       click('[data-transfer-library="presets"]');
       click('#transfer-preset-list [aria-label="载入预设 换乘测试预设"]');
-      assert(state.serialize(editor.App.state) === project, '预设应恢复两个版式和当前版式');
+      assert(editor.App.state.presets.length === 1 && state.serialize(editor.SignCore.applyProjectPreset({}, editor.App.state)) === project, '预设应恢复两个版式和当前版式');
       click('#transfer-undo');
       assert(state.serialize(editor.App.state) === edited, '载入预设应可一步撤销');
       click('#transfer-preset-list [aria-label="删除预设 换乘测试预设"]');

@@ -3,7 +3,8 @@
   'use strict';
   var Core = global.SignCore;
   function metrics(state, measure) {
-    var scene = state.mode === 'vertical' ? global.PlatformVertical.metrics(state, measure) : global.PlatformHanging.metrics(state, measure);
+    var scene = state.mode === 'information' ? global.PlatformInformation.metrics(state, measure)
+      : state.mode === 'vertical' ? global.PlatformVertical.metrics(state, measure) : global.PlatformHanging.metrics(state, measure);
     var patterns = global.PlatformPatterns && global.PlatformPatterns.metrics(state, scene);
     if (patterns) scene.patterns = patterns;
     return scene;

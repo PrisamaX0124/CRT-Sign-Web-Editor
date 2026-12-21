@@ -2,6 +2,7 @@
 <html lang="zh-CN">
 <meta charset="UTF-8">
 <title>多窗口项目保存测试</title>
+<link rel="icon" type="image/svg+xml" href="../assets/editor-icons/guidance.svg">
 <style>body { font: 14px system-ui; } iframe { width: 1280px; height: 850px; } .pass { color: #087338; } .fail { color: #bd2222; }</style>
 <h1>多窗口项目保存测试</h1>
 <p id="summary">运行中…</p>
@@ -66,10 +67,10 @@
         const latest = settings.serialize(first.editor);
         const indicator = () => second.editor.document.getElementById(settings.indicator);
         await waitFor(() => indicator().dataset.saveState === 'conflict');
-        assert(localStorage.getItem(settings.key) === latest, '其他窗口保存内容有误');
+        assert((await second.editor.App.projects.read(second.editor.App.projects.current.id)).data === latest, '其他窗口保存内容有误');
         settings.edit(second.editor, 52);
         second.editor.dispatchEvent(new second.editor.Event('pagehide'));
-        assert(localStorage.getItem(settings.key) === latest, '冲突后覆盖了其他窗口的存档');
+        assert((await second.editor.App.projects.read(second.editor.App.projects.current.id)).data === latest, '冲突后覆盖了其他窗口的存档');
         assert(indicator().textContent.includes('其他窗口') && !indicator().querySelector('button').hidden, '缺少冲突提示或备份入口');
         const downloads = [];
         first.editor.SignStorage.download = (file, filename) => downloads.push({ file, filename });
@@ -77,10 +78,9 @@
         second.editor.App.download = second.editor.SignStorage.download;
         indicator().querySelector('button').click();
         assert(downloads.length === 1 && await downloads[0].file.text() === settings.serialize(second.editor), '备份不是本页最新内容');
-        const loaded = new Promise(resolve => second.frame.addEventListener('load', resolve, { once: true }));
-        [...indicator().querySelectorAll('button')].find(button => button.textContent === '重新加载').click();
-        await loaded;
-        second.editor = await ready(second.frame);
+        second.editor.confirm = () => true;
+        second.editor.document.getElementById('transfer-project-reload').click();
+        await waitFor(() => indicator().dataset.saveState === 'saved');
         assert(settings.serialize(second.editor) === latest, '重新加载未恢复其他窗口保存的内容');
       });
     }
@@ -90,6 +90,7 @@
       editors[1].edit(platform.editor, 65);
       editors[2].edit(transfer.editor, 65);
       await waitFor(() => platform.editor.document.getElementById('platform-save').dataset.saveState === 'saved');
+      await transfer.editor.App.projects.flush();
       assert(transfer.editor.document.getElementById('transfer-save').dataset.saveState === 'saved', '不同类型编辑器发生冲突');
     });
   } finally {

@@ -2,6 +2,7 @@
 <html lang="zh-CN">
 <meta charset="UTF-8">
 <title>编辑器设置与入门教程测试</title>
+<link rel="icon" type="image/svg+xml" href="../assets/editor-icons/guidance.svg">
 <style>
   body { font: 14px system-ui; }
   .pass { color: #087338; }
@@ -13,7 +14,7 @@
 <script>
 (async function () {
   const editors = [
-    ['guidance', '导向标识', '../index.html', '#add-row-btn'],
+    ['guidance', '导向标识', '../index.html?editor=guidance', '#add-row-btn'],
     ['transfer', '换乘标识', '../index.html?editor=transfer', '[data-transfer-mode="separate"]'],
     ['platform', '站台标识', '../platform.html', '#add-station'],
   ];
@@ -383,7 +384,7 @@
       const settings = opened[1];
       find(settings, '[name="showTutorial"]').click();
       localStorage.removeItem('public-editor-tutorial-guidance');
-      const tab = open('../index.html');
+      const tab = open('../index.html?editor=guidance');
       await checkInterface(tab, 'guidance');
       assert(!find(tab, '.tutorial-welcome[open]'), '关闭首次教程后仍自动弹出');
       find(tab, '.palette-card').click();

@@ -34,7 +34,7 @@
   background-size: 24px 24px;
 }
 [data-canvas-background="plain"] .preview-zoom-viewport { background-image: none; }
-.editor-footer-controls { display: flex; align-items: center; gap: 8px; }
+.editor-footer-controls { display: flex; flex-wrap: nowrap; align-items: center; gap: 6px; }
 .editor-footer .preview-zoom { gap: 2px; padding: 2px; border: 1px solid var(--border); border-radius: 8px; background: var(--tab-surface); }
 .editor-footer .preview-zoom > :is(button, select) { height: 26px; border: 1px solid transparent; border-radius: 6px; background: transparent; }
 .editor-footer .preview-zoom > button { width: 26px; font-size: 16px; line-height: 1; }

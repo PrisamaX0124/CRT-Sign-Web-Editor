@@ -351,7 +351,7 @@
     },
     platform: {
       name: '站台标识',
-      subtitle: '跟着动手操作 5 步，用一套站点数据驱动三种站台版式并全线批量出图。',
+      subtitle: '试着添加站点、切换版式，再批量导出全线标识牌。',
       steps: [
         {
           id: 'add-station',
@@ -363,7 +363,7 @@
           interactive: true,
           autoAdvance: true,
           task: '点击「＋ 添加站点」新增一站（拖动列表卡片可调站序）',
-          doneText: '新站点已加入线路！再看看三种版式如何共用数据。',
+          doneText: '已添加站点。接下来试试切换版式。',
           prepare() {
             window.EditorPanels?.expand('platform-content');
             const tab = document.querySelector('[data-library="stations"]');
@@ -377,11 +377,11 @@
           shortLabel: '切换版式',
           selector: '.editor-header .mode-tabs',
           preferredSide: 'below',
-          title: '一套站点，三种站台版式',
-          description: '全线吊板、本站吊板和纵向线路图共用同一套线路数据，切换版式无需重录。',
+          title: '四种版式共用同一份站点资料',
+          description: '选择「本站信息」后，可切换横向和纵向，纵向可调高度。',
           interactive: true,
           autoAdvance: true,
-          task: '点击页眉中的其他版式（如「本站吊板」或「纵向线路图」）',
+          task: '点顶部的其他版式',
           doneText: '版式已切换！所有站点和换乘信息都已自动同步。',
           snapshot: () => window.App?.state?.mode,
           check: before => window.App?.state?.mode !== before,

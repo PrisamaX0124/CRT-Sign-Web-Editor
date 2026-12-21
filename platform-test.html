@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
-<head><meta charset="UTF-8"><title>站台标识测试</title><style>body{font:14px system-ui;padding:20px;background:#f5f5f6;color:#222}h1{font-size:20px}.pass{color:#15803d}.fail{color:#dc2626}#results>div{padding:6px}iframe{width:1280px;height:860px;border:1px solid #ccc;background:white}pre{white-space:pre-wrap}</style></head>
+<head><meta charset="UTF-8"><title>站台标识测试</title><link rel="icon" type="image/svg+xml" href="assets/editor-icons/platform.svg"><style>body{font:14px system-ui;padding:20px;background:#f5f5f6;color:#222}h1{font-size:20px}.pass{color:#15803d}.fail{color:#dc2626}#results>div{padding:6px}iframe{width:1280px;height:860px;border:1px solid #ccc;background:white}pre{white-space:pre-wrap}</style></head>
 <body><h1>站台标识 — 真实字体与交互测试</h1><p id="summary">运行中…</p><div id="results"></div><iframe id="frame" title="站台标识测试应用"></iframe>
 <script>
 (async function () {
@@ -112,7 +112,7 @@
         centered();
         var toolbar = $('platform-edit-actions').getBoundingClientRect();
         var preview = d.querySelector('.platform-preview').getBoundingClientRect();
-        assert(d.documentElement.scrollWidth >= 1100 && toolbar.left >= preview.left && toolbar.right <= preview.right);
+        assert(d.documentElement.scrollWidth <= 770 && toolbar.left >= preview.left && toolbar.right <= preview.right);
       } finally {
         frame.style.width=oldWidth;w.dispatchEvent(new w.Event('resize'));restore();
       }
@@ -467,9 +467,9 @@
     await test('预设保存完整快照、缩略图载入、删除与本地持久化', function () {
       restore(); A.selectElement('route:' + A.state.currentId); d.querySelector('[data-nudge-x="1"]').click(); var snapshot = S.serialize(A.state);
       $('return-to-settings').click(); $('save-preset-shortcut').click(); input('preset-name', '吊板回归预设'); $('save-preset-confirm').click(); assert(!$('preset-dialog').open && !$('preset-library').hidden);
-      var list = w.PlatformPresets.deserialize(localStorage.getItem(presetKey)); assert(list.length === 1 && S.serialize(list[0].state) === snapshot); assert($('preset-list').querySelector('svg') && !$('preset-list').querySelector('.platform-hitbox'));
-      A.update(function (state) { return S.settings(state, { mode: 'station', direction: 1, line: '99' }); }); $('preset-list').querySelector('.preset-load').click(); assert(S.serialize(A.state) === snapshot && !$('property-settings').hidden);
-      $('preset-list').querySelector('.preset-remove').click(); assert(w.PlatformPresets.deserialize(localStorage.getItem(presetKey)).length === 0);
+      var list = A.state.presets; assert(list.length === 1 && S.serialize(list[0].state) === snapshot); assert($('preset-list').querySelector('svg') && !$('preset-list').querySelector('.platform-hitbox'));
+      A.update(function (state) { return S.settings(state, { mode: 'station', direction: 1, line: '99' }); }); $('preset-list').querySelector('.preset-load').click(); assert(S.serialize(w.SignCore.applyProjectPreset({}, A.state)) === snapshot && A.state.presets.length === 1 && !$('property-settings').hidden);
+      $('preset-list').querySelector('.preset-remove').click(); assert(!A.state.presets && w.PlatformPresets.deserialize(localStorage.getItem(presetKey)).length === 0);
       d.querySelector('[data-library="stations"]').click();
     });
     await test('三种版式通过真实选项卡切换，同一本站与线路号保留', function () {
@@ -636,6 +636,8 @@
       try {
         await waitFor(function () { return w.innerWidth === 769 && w.innerHeight === 420; });
         w.scrollTo(0, 0);
+        await waitFor(() => $('platform-content').inert);
+        w.EditorPanels.expand('platform-content');
         var list = $('station-list');
         var first = A.state.stations[0].id;
         list.scrollTop = 0;
@@ -887,11 +889,11 @@
       chooseFile('line-pattern-file', new w.File([picture], '白色纹样.png', { type: 'image/png' }));
       await waitFor(function () { return A.state.linePattern.image !== image; });
       image = A.state.linePattern.image;
-      var project = S.serialize(A.state);
       d.querySelector('[data-property-tab-button="project"]').click();
       $('save-preset-shortcut').click();
       $('preset-name').value = '试用底纹';
       $('save-preset-confirm').click();
+      var project = S.serialize(A.state);
       var preview = $('platform-svg').querySelector('pattern');
       var thumbnail = $('preset-list').querySelector('pattern');
       assert(preview && thumbnail && preview.id !== thumbnail.id, '同页预览和预设应有各自的纹样');
@@ -917,20 +919,21 @@
       d.querySelector('[data-library="stations"]').click();
       restore();
     });
-    await test('桌面窄窗口可从右栏选择底纹，切换版式后保留设置和上传入口', function () {
+    await test('桌面窄窗口可从右栏选择底纹，切换版式后保留设置和上传入口', async function () {
       restore(); A.deselect();
       d.querySelector('[data-property-tab-button="appearance"]').click();
       var oldWidth = frame.style.width;
       try {
         frame.style.width = '769px';
         w.dispatchEvent(new w.Event('resize'));
+        await waitFor(() => $('platform-content').inert);
         $('line-pattern-enabled').click();
         input('line-pattern-source', 'line-0', 'change');
         d.querySelector('[data-mode="vertical"]').click();
         assert(A.state.linePattern.source === 'line-0');
         $('line-pattern-import').scrollIntoView({ block: 'nearest', inline: 'nearest' });
         var button = $('line-pattern-import').getBoundingClientRect();
-        assert(w.scrollX > 0 && button.width > 0 && button.right <= w.innerWidth + 1);
+        assert(w.scrollX === 0 && button.width > 0 && button.right <= w.innerWidth + 1);
         assert($('platform-svg').querySelector('pattern path'));
       } finally {
         frame.style.width = oldWidth;

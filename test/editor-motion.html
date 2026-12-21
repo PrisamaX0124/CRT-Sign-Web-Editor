@@ -2,6 +2,7 @@
 <html lang="zh-CN">
 <meta charset="UTF-8">
 <title>编辑器页眉和动画测试</title>
+<link rel="icon" type="image/svg+xml" href="../assets/editor-icons/guidance.svg">
 <style>
   body { font: 14px system-ui; }
   iframe { display: block; width: 1280px; height: 860px; border: 1px solid #bbb; }
@@ -188,7 +189,7 @@
         });
       }
 
-      await test(layout.name + '：桌面窄窗口继续使用桌面三栏，横向滚动可到达右栏', async function () {
+      await test(layout.name + '：桌面窄窗口自动收起左栏并保留右栏', async function () {
         for (const width of [960, 769]) {
           frame.style.width = width + 'px';
           await repaint(window);
@@ -200,10 +201,9 @@
           assert(content.top === 0 && properties.top === 0 && header.top === 0 &&
             content.right === header.left && header.right === properties.left && header.bottom === preview.top &&
             preview.left === header.left && preview.right === header.right && preview.width > 400,
-            width + ' 像素宽时仍应显示完整的桌面三栏');
-          assert(document.documentElement.scrollWidth >= 1100, '桌面布局应保留至少 1100 像素宽');
-          window.scrollTo(document.documentElement.scrollWidth, 0);
-          assert(window.scrollX > 0 && bounds(layout.right).right <= width + 1, '应能横向滚动到右栏');
+            width + ' 像素宽时应保留画布和属性栏');
+          assert(content.width === 0 && properties.width > 0 && properties.right <= width + 1, '左栏应自动收起，右栏应可见');
+          assert(document.documentElement.scrollWidth <= width + 1, '不应横向溢出');
         }
       });
       await load('about:blank');
@@ -388,6 +388,23 @@
         }
         frame.style.width = '1280px';
         await repaint(window);
+      });
+
+      await test(editor.name + '：网页图标与切换器左侧图标对应当前编辑器且清晰显示', async function () {
+        const expected = editor.path.includes('transfer') ? 'transfer.svg'
+          : editor.path === 'platform.html' ? 'platform.svg' : 'guidance.svg';
+        const favicon = document.querySelector('link[rel="icon"]');
+        assert(favicon && favicon.getAttribute('href').includes('assets/editor-icons/' + expected),
+          '网页标签图标应指向 ' + expected);
+        const icon = document.querySelector('.editor-switch .editor-switch-icon');
+        const label = document.querySelector('.editor-switch span');
+        assert(icon && label, '切换器内应有图标和名称');
+        await icon.decode();
+        assert(icon.src.includes('assets/editor-icons/' + expected), '切换器图标应指向 ' + expected);
+        const iconRect = icon.getBoundingClientRect();
+        const labelRect = label.getBoundingClientRect();
+        assert(iconRect.width >= 20 && Math.abs(iconRect.width - iconRect.height) <= 1, '切换器图标应保持正方比例');
+        assert(iconRect.right <= labelRect.left + 1, '切换器图标应显示在名称左侧');
       });
 
       await test(editor.name + '：菜单右侧显示三种标识的示例，展开时菜单和选项依次出现', async function () {

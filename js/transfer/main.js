@@ -73,16 +73,14 @@
   let previousOutlineKey;
   let previousPanelSelection;
 
-  function loadProject() {
-    try {
-      const saved = localStorage.getItem(storageKey);
-      if (saved) return state.deserialize(saved);
-    } catch {
-      notice('未能恢复本地项目，已打开默认标识牌', 'warning');
-    }
+  let renderedPresets;
+  function readPresets() {
+    const records = App.state.presets || [];
+    const shared = readLegacyPresets() || [];
+    return [...records, ...shared.map(item => ({ ...item, id: 'legacy:' + item.id, legacy: true }))];
   }
 
-  function readPresets() {
+  function readLegacyPresets() {
     try {
       const records = JSON.parse(localStorage.getItem(presetKey) || '[]');
       if (!Array.isArray(records)) throw new Error();
@@ -104,9 +102,10 @@
   }
 
   function renderPresets() {
-    const cards = (readPresets() || []).map(record => {
+    renderedPresets = App.state.presets;
+    const cards = readPresets().map(record => {
       let project;
-      try { project = state.deserialize(record.project); }
+      try { project = record.state || state.deserialize(record.project); }
       catch { /* 保留删除入口，便于清理无法载入的旧预设。 */ }
       const load = createElement('button', { type: 'button', class: 'preset-load', 'aria-label': '载入预设 ' + record.name });
       if (project) {
@@ -120,15 +119,18 @@
       load.append(createElement('strong', { text: record.name }));
       load.addEventListener('click', () => {
         if (!project) { notice('无法载入此换乘预设', 'error'); return; }
-        App.update(() => project, null, { replaceProject: true });
+        App.update(current => global.SignCore.applyProjectPreset(current, project), null, { replaceProject: true });
         propertyTabs.show('edit');
         notice('已载入预设「' + record.name + '」', 'success');
       });
       const remove = createElement('button', { type: 'button', class: 'preset-remove', 'data-control-icon': 'delete', 'aria-label': '删除预设 ' + record.name });
       remove.addEventListener('click', async () => {
         if (!await global.SignUI.confirmDialog('确定要删除预设「' + record.name + '」吗？', '删除预设', '删除', 'delete')) return;
-        const records = readPresets();
-        if (records?.some(item => item.id === record.id) && writePresets(records.filter(item => item.id !== record.id))) {
+        const records = record.legacy ? readLegacyPresets() : App.state.presets;
+        const removed = record.legacy
+          ? records && writePresets(records.filter(item => 'legacy:' + item.id !== record.id))
+          : records?.includes(record) && App.update(current => global.SignCore.removeProjectPreset(current, record.id), null, { replaceProject: true });
+        if (removed) {
           renderPresets();
           workspace.querySelector('[data-transfer-library="presets"]').focus();
           notice('已删除预设「' + record.name + '」', 'success');
@@ -136,6 +138,14 @@
       });
       return createElement('div', { class: 'platform-preset', 'data-preset-id': record.id }, [load, remove]);
     });
+    const count = renderedPresets?.length || 0;
+    if (cards.length > count) {
+      const heading = createElement('div', { class: 'preset-group-heading' }, [
+        createElement('span', { text: '旧版共用预设' }),
+        createElement('small', { text: '载入后可另存到当前项目' }),
+      ]);
+      cards.splice(count, 0, heading);
+    }
     presetList.replaceChildren(...(cards.length ? cards : [createElement('p', { class: 'preset-empty', text: '在「项目」中保存当前标识牌。' })]));
   }
 
@@ -151,22 +161,33 @@
   }
 
   async function savePreset() {
-    const project = state.serialize(App.state);
+    const project = App.state;
     const name = await global.SignUI.promptDialog('为这个换乘标识预设起个名字：', '保存为预设', '', '如：贴柱式换乘牌');
-    if (name === null) return;
-    const records = readPresets();
-    if (records && writePresets(records.concat({ id: global.SignCore.uuid(), name: name.slice(0, 80), project }))) {
+    if (!name?.trim() || project !== App.state) return;
+    if (App.update(current => global.SignCore.saveProjectPreset(current, name), null, { replaceProject: true })) {
       selectLibrary('presets');
       notice('预设「' + name.slice(0, 80) + '」已保存', 'success');
     }
   }
 
-  const restoredProject = loadProject();
   const App = global.App = {
-    state: restoredProject || state.create(),
+    state: state.create(),
     measure: global.SignCore.createCanvasMeasurer(),
     update(change, group, options) {
+      if (App.projects?.busy && !options?.activateProject) return false;
       const next = change(App.state);
+      if (options?.activateProject) {
+        global.EditorContextMenu?.close({ restoreFocus: false });
+        if (options.changedProject) previewZoom.resetForProject();
+        else previewZoom.resetInteraction();
+        history.undo = [];
+        history.redo = [];
+        previousGroup = selected = hoveredKey = undefined;
+        propertyScroll.scrollTop = 0;
+        App.state = next;
+        render();
+        return true;
+      }
       const saved = state.serialize(next);
       if (saved === state.serialize(App.state)) return false;
       if (options?.replaceProject) {
@@ -192,14 +213,7 @@
     },
   };
 
-  const autosave = global.SignStorage.createAutosave({
-    storageKey,
-    indicator: element('transfer-save'),
-    serializeProject: () => state.serialize(App.state),
-    exportProject,
-    notice,
-    restored: Boolean(restoredProject),
-  });
+  let autosave;
   const previewZoom = global.PreviewZoom.create({
     viewport: previewScroll,
     stage: previewScroll.firstElementChild,
@@ -654,6 +668,7 @@
   }
 
   function render(selection = selected?.key) {
+    if (!presetList.hidden && renderedPresets !== App.state.presets) renderPresets();
     const project = App.state;
     const board = state.board(project);
     const groups = state.groups(project);
@@ -671,6 +686,7 @@
     drawnArrangement = board.arrangement;
     currentGroups = groups;
     scene = drawing.layout(project, App.measure);
+    global.EditorWorkflow.review('transfer', project);
     const focused = document.activeElement?.dataset.transferElement;
     drawnGraphics = drawing.draw(vector, scene);
     if (positions) moveGraphics(positions, rearranged);
@@ -708,8 +724,9 @@
 
   async function readProject(source) {
     const project = state.deserializeProject(source);
-    const images = new Set(Object.values(project.boards).flatMap(board => board.lines.map(line => line.linePattern.image)));
-    await Promise.all(Array.from(images, patterns.validateImage));
+    const snapshots = [project, ...(project.presets || []).map(item => item.state)];
+    const images = new Set(snapshots.flatMap(item => Object.values(item.boards).flatMap(board => board.lines.map(line => line.linePattern.image))));
+    for (const image of images) await patterns.validateImage(image);
     return project;
   }
 
@@ -829,7 +846,7 @@
     return Boolean(target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)));
   }
   document.addEventListener('keydown', event => {
-    if (event.defaultPrevented || event.isComposing || document.querySelector('dialog[open], .modal-mask')) return;
+    if (App.projects?.busy || event.defaultPrevented || event.isComposing || document.querySelector('dialog[open], .modal-mask')) return;
     if (event.key === 'Escape') {
       if (selected) select();
       return;
@@ -906,7 +923,12 @@
   global.addEventListener('storage', event => { if (event.key === presetKey && !presetList.hidden) renderPresets(); });
   global.SignStorage.bindProjectImport({
     input: projectFile,
-    deserialize: readProject,
+    deserialize: async source => {
+      const activation = App.projects?.activation;
+      const project = await readProject(source);
+      if (activation !== App.projects?.activation || App.projects?.busy) throw new Error('当前项目已切换，请重新选择文件');
+      return project;
+    },
     applyProject: project => App.update(() => project, null, { replaceProject: true }),
     notice,
   });
@@ -1036,6 +1058,10 @@
                   if (changeLine({ largeName })) notice(largeName ? '已放大线路名' : '已恢复线路名字号', 'success');
                 },
               } : null,
+              { type: 'separator' },
+              ...global.EditorWorkflow.styleItems('transfer', line, values =>
+                App.update(project => state.changeLine(project, line.identifier, values)),
+              ),
               ids.length > 1 ? { type: 'separator' } : null,
               idx > 0 ? {
                 id: 'tf-line-swap-prev',
@@ -1262,7 +1288,80 @@
       render();
     });
   }
-  App.ready = (loader
+  autosave = App.autosave = global.SignProjectDialog.init(App, {
+    editor: 'transfer', graphic: vector, notice, exportProject,
+    fileInput: element('transfer-project-import-file'), deserialize: readProject,
+    library: global.SignProjects.createLibrary({
+      databaseName: 'public-transfer-projects', legacyKey: storageKey, legacyName: '原有换乘项目',
+      createDefault: state.create, serialize: state.serialize, deserialize: state.deserialize,
+      describe: project => {
+        const firstLine = state.groups(project)[0]?.lines[0];
+        return {
+          mode: project.mode,
+          arrangement: state.board(project).arrangement,
+          color: firstLine ? state.displayLine(project, firstLine).color : undefined,
+        };
+      },
+    }),
+    formatDetails: project => {
+      const arrangementLabels = project.mode === 'separate'
+        ? { '1': '单线路', '1+1': '1 + 1', '1+2': '1 + 2', '2+1': '2 + 1' }
+        : { '1': '一条线路', '2': '两条线路' };
+      const modeLabel = state.modeNames?.[project.mode] || descriptions[project.mode] || '';
+      return modeLabel + ' · ' + (arrangementLabels[project.arrangement] || project.arrangement);
+    },
+    drawThumbnail: async (project, signal) => {
+      await App.ready;
+      signal.throwIfAborted();
+      const graphic = document.createElementNS(global.SignCore.SVG_NS, 'svg');
+      const layout = drawing.layout(project, App.measure);
+      drawing.draw(graphic, layout, true);
+      return { drawing: graphic, size: layout, usedFonts: layout.usedFonts, fontOptions: { scene: layout } };
+    },
+  });
+  // 刷新或切换编辑器时，浏览器可能在数据库事务完成前关闭页面。
+  const recoveryKey = 'transfer-project-pending';
+  global.addEventListener('pagehide', () => {
+    const manager = App.projects;
+    if (!manager?.current || !manager.pending || element('transfer-save').dataset.saveState === 'conflict') return;
+    try {
+      const { id, revision } = manager.current;
+      global.sessionStorage.setItem(recoveryKey, JSON.stringify({ id, revision, data: state.serialize(App.state) }));
+    } catch {
+      notice('无法暂存未保存的修改，请先备份项目', 'warning');
+    }
+  });
+  async function recoverProject() {
+    await autosave.ready;
+    const manager = App.projects;
+    if (!manager?.current) return;
+    let source;
+    try { source = global.sessionStorage.getItem(recoveryKey); } catch { return; }
+    if (!source) return;
+    workspace.inert = true;
+    try {
+      const saved = JSON.parse(source);
+      if (!saved) return;
+      const previous = await manager.read(saved.id);
+      if (previous?.data !== saved.data) {
+        const project = state.deserialize(saved.data);
+        if (previous?.revision === saved.revision && manager.current.id === saved.id) {
+          App.update(() => project, null, { activateProject: true });
+          manager.schedule();
+          await manager.flush();
+        } else {
+          await manager.create('恢复的换乘项目', project);
+          notice('原项目已更改，已将未保存的内容恢复为副本', 'warning');
+        }
+      }
+      global.sessionStorage.removeItem(recoveryKey);
+    } catch {
+      notice('未能恢复上次暂存的换乘项目，请检查浏览器存储空间', 'warning');
+    } finally {
+      workspace.inert = false;
+    }
+  }
+  const fonts = (loader
     ? loader.loadFonts(transferFontSpecs, {
         sampleText: transferSampleText,
         stageId: 'fonts',
@@ -1276,7 +1375,8 @@
         document.fonts.load('400 20px MiSans', transferSampleText),
         document.fonts.load('400 20px Frutiger', '0123456789/'),
       ]).then(() => true)
-  ).then(fontsReady => {
+  );
+  App.ready = Promise.all([fonts, recoverProject()]).then(([fontsReady]) => {
     if (loader) loader.setStage('workspace', 'active', 0.6, '重新测量并绘制', '正在渲染换乘标识…');
     App.measure = global.SignCore.createCanvasMeasurer();
     render();

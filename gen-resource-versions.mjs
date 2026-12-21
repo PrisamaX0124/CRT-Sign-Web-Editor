@@ -14,7 +14,7 @@ function blobHash(file) {
 for (const html of ['index.html', 'platform.html']) {
   const url = new URL('./' + html, import.meta.url);
   const original = readFileSync(url, 'utf8');
-  const updated = original.replace(/((?:src|href)=")([^"]+?)\?v=[^"]+(")/g, (match, prefix, path, suffix) => {
+  const updated = original.replace(/((?:src|href|data-transfer-href)=")([^"]+?)\?v=[^"]+(")/g, (match, prefix, path, suffix) => {
     if (path.startsWith('vendor/') || !existsSync(new URL('./' + path, import.meta.url))) return match;
     if (/\.(png|jpg|jpeg|webp)$/i.test(path)) return match;
     return `${prefix}${path}?v=${blobHash(path)}${suffix}`;

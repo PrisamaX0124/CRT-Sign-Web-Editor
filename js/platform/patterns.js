@@ -66,7 +66,10 @@
     scene.nodes.forEach(function (node, index) {
       var role = node.attrs['data-role'];
       var thickness;
-      if (role === 'active-line-core' || (role === 'active-line' && node.tag === 'polygon')) {
+      if (role === 'information-band') {
+        // 上下色带宽度相同，底纹也要保持相同的疏密。
+        thickness = 80;
+      } else if (role === 'active-line-core' || (role === 'active-line' && node.tag === 'polygon')) {
         thickness = horizontalBand.attrs.height;
       } else if (role === 'vertical-current-band') {
         thickness = node.attrs.height;

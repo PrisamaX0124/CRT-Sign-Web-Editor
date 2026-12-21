@@ -206,7 +206,7 @@
     if (value?.kind !== 'transfer-sign' || ![1, 2].includes(value.version)) {
       throw new Error('无法读取换乘标识项目');
     }
-    return restoreProject(value);
+    return core.restoreProjectPresets(restoreProject(value), value.presets, item => deserialize(JSON.stringify(item)));
   }
 
   function restoreProject(value) {
@@ -303,7 +303,7 @@
       value.lines.forEach((line, index) => validateLine(line, '旧版项目第 ' + (index + 1) + ' 条线路', true));
       if (Object.hasOwn(value, 'linePattern') && !validPattern(value.linePattern)) throw new Error('旧版项目的底纹有误');
     }
-    return restoreProject(value);
+    return core.restoreProjectPresets(restoreProject(value), value.presets, item => deserializeProject(JSON.stringify(item)));
   }
 
   global.TransferState = {

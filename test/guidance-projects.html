@@ -2,6 +2,7 @@
 <html lang="zh-CN">
 <meta charset="UTF-8">
 <title>导向本地多项目测试</title>
+<link rel="icon" type="image/svg+xml" href="../assets/editor-icons/guidance.svg">
 <style>body{font:14px system-ui}iframe{width:1280px;height:850px}.fail{color:#bd2222}</style>
 <h1>导向本地多项目测试</h1>
 <p id="summary">运行中…</p><ol id="results"></ol>
@@ -219,7 +220,7 @@
         if (oldGuard === null) localStorage.removeItem('public-sign-instance'); else localStorage.setItem('public-sign-instance', oldGuard);
       }
     });
-    await test('站台沿用自己的工程，换乘没有项目入口，两种工程不能混用', async () => {
+    await test('三个编辑器的项目入口和存档彼此独立', async () => {
       const guidance = app.projects.current.id, current = app.state;
       const extra = document.createElement('iframe'); document.body.append(extra);
       try {
@@ -231,7 +232,11 @@
         let rejected = false; try { editor.SignState.deserializeSign(station.data); } catch { rejected = true; }
         assert(rejected && app.state === current, '站台工程被导入导向编辑器');
         const transfer = await open('../index.html?editor=transfer', extra);
-        assert(transfer.document.getElementById('guidance-project-open').hidden && !transfer.document.querySelector('dialog.project-dialog') && !transfer.App.projects, '换乘显示了项目管理');
+        assert(transfer.document.getElementById('guidance-project-open').hidden && !transfer.document.getElementById('transfer-project-open').hidden, '换乘项目入口不正确');
+        await transfer.App.ready;
+        const projects = transfer.App.projects;
+        assert(projects.current && !(await projects.read(station.id)) && !(await projects.read(guidance)), '换乘列表混入了其他项目');
+        assert(!(await app.projects.read(projects.current.id)), '导向列表混入换乘项目');
       } finally { extra.remove(); }
     });
   } finally {

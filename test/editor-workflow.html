@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><title>制牌流程测试</title><link rel="icon" type="image/svg+xml" href="../assets/editor-icons/guidance.svg">
+<p id="summary"></p><ol></ol><iframe width="1350" height="850"></iframe>
+<script>
+(async () => {
+  const frame = document.querySelector('iframe');
+  let editor, page, passed = 0;
+  function assert(value, reason) { if (!value) throw new Error(reason); }
+  async function wait(check) {
+    const start = Date.now();
+    while (!check()) {
+      assert(Date.now() - start < 8000, '等待界面更新超时');
+      await new Promise(resolve => setTimeout(resolve, 40));
+    }
+  }
+  async function open(address) {
+    await new Promise(resolve => { frame.onload = resolve; frame.src = '../' + address; });
+    editor = frame.contentWindow;
+    page = editor.document;
+    await wait(() => editor.App?.ready);
+    await editor.App.ready;
+  }
+  function menu(target, action) {
+    target.dispatchEvent(new editor.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 200, clientY: 200 }));
+    const button = page.querySelector('[data-menu-action="' + action + '"]');
+    assert(button && !button.disabled, '菜单不可用 ' + action);
+    button.click();
+  }
+  async function check(name, action) {
+    const result = document.createElement('li');
+    document.querySelector('ol').append(result);
+    result.textContent = name;
+    try { await action(); passed++; }
+    catch (error) { result.className = 'fail'; result.textContent += '。' + error.message; }
+  }
+  const keys = ['guidance','platform','transfer','mobile-transfer'].map(name => 'public-editor-tutorial-' + name);
+  const previous = keys.map(key => localStorage.getItem(key));
+  keys.forEach(key => localStorage.setItem(key, 'seen'));
+  await check('导向双语文本复制样式后仍保留站名，支持撤销', async () => {
+    await open('index.html');
+    const { App, SignState } = editor;
+    App.update(() => {
+      let sign = SignState.createSign();
+      for (const textZh of ['甲', '乙']) sign = SignState.addElement(sign, sign.rows[0].id, SignState.createElement('bilingual-text', { textZh, bold: textZh === '甲' }));
+      return sign;
+    });
+    const elements = () => page.querySelectorAll('#sign-svg g.element');
+    menu(elements()[0], 'copy-style');
+    menu(elements()[1], 'paste-style');
+    const target = () => App.state.rows[0].elements[1].props;
+    assert(target().bold && target().textZh === '乙', '未保留目标站名或粗体');
+    App.undo();
+    assert(!target().bold, '没有撤销样式');
+    await App.projects.flush();
+  });
+  await check('站台表格粘贴、实时校验、导出检查点击定位和整牌样式', async () => {
+    await open('platform.html');
+    const { App, PlatformState } = editor;
+    page.getElementById('batch-stations').click();
+    const batchText = page.getElementById('batch-text');
+    batchText.value = '编号\t站名\t英文站名\n01\t甲\tA\n01\t乙\tB';
+    batchText.dispatchEvent(new editor.Event('input', { bubbles: true }));
+    assert(page.getElementById('batch-status').textContent.includes('2 个站点'), '缺少实时识别站点统计');
+    page.getElementById('apply-batch').click();
+    assert(App.state.stations.length === 2, '表格未生效');
+    page.getElementById('platform-review').click();
+    const dialog = page.querySelector('.export-review-dialog');
+    assert(dialog.open && dialog.textContent.includes('编号相同'), '漏报重复编号');
+    const firstItem = dialog.querySelector('button.export-review-item');
+    assert(firstItem, '检查条目应支持点击定位');
+    firstItem.click();
+    assert(!page.querySelector('.export-review-dialog'), '点击定位后应关闭检查弹窗');
+    assert(App.selectedId === App.state.stations[1].id, '点击定位应选中对应站点');
+    const paper = page.getElementById('platform-paper');
+    const color = App.state.color;
+    menu(paper, 'copy-style');
+    App.update(project => PlatformState.settings(project, { color: '#123456', direction: 1 }));
+    menu(paper, 'paste-style');
+    assert(App.state.color === color && App.state.direction === 1, '站台样式不正确');
+    await App.projects.flush();
+  });
+  await check('旧换乘存档只迁移一次，保留原文', async () => {
+    const key = 'public-transfer-sign-project-v1';
+    const original = localStorage.getItem(key);
+    const source = JSON.stringify({ kind: 'transfer-sign', version: 1, lineCount: 1, lines: [{ name: '机场快线' }] });
+    try {
+      localStorage.setItem(key, source);
+      await open('index.html?editor=transfer');
+      const id = editor.App.projects.current.id;
+      assert(editor.TransferState.board(editor.App.state).lines[0].name === '机场快线', '旧线路没有迁移');
+      await open('index.html?editor=transfer');
+      assert(editor.App.projects.current.id === id && (await editor.App.projects.list()).length === 1, '重复迁移');
+      assert(localStorage.getItem(key) === source, '改写了旧存档');
+    } finally {
+      if (original === null) localStorage.removeItem(key);
+      else localStorage.setItem(key, original);
+    }
+  });
+  await check('换乘项目新建、切换、复制、重命名、删除和撤销隔离', async () => {
+    await open('index.html?editor=transfer');
+    const { App, TransferState } = editor;
+    const manager = App.projects;
+    const first = manager.current.id;
+    App.update(project => TransferState.settings(project, { width: 611 }));
+    page.getElementById('transfer-project-open').click();
+    await wait(() => page.getElementById('transfer-project-dialog').open);
+    await wait(() => page.querySelector('#transfer-project-list [data-thumbnail-state="ready"]'));
+    page.getElementById('transfer-project-new').click();
+    page.getElementById('transfer-project-name').value = '北口换乘';
+    page.querySelector('#transfer-project-name-dialog button[type=submit]').click();
+    await wait(() => manager.current.id !== first && !manager.busy);
+    assert(page.getElementById('transfer-undo').disabled, '撤销历史跨项目');
+    const second = manager.current.id;
+    await manager.rename(second, '南口换乘');
+    await manager.duplicate(second, '副本');
+    assert(manager.current.name === '副本', '没有创建副本');
+    const copy = manager.current.id;
+    await manager.open(first);
+    assert(TransferState.board(App.state).width === 611, '切换后未恢复原项目');
+    await manager.remove(copy);
+    assert(!(await manager.read(copy)), '副本未删除');
+  });
+  await check('换乘复制色带样式并检查当前可见线路', async () => {
+    const { App, TransferState } = editor;
+    App.update(project => TransferState.changeLine(TransferState.settings(project, { mode: 'guidance', arrangement: '2' }), 'first', { color: '#123456', englishName: 'Airport Express' }));
+    const lines = () => page.querySelectorAll('#transfer-groups [data-select-transfer^="line:"]');
+    const name = TransferState.board(App.state).lines[1].name;
+    menu(lines()[0], 'copy-style');
+    menu(lines()[1], 'paste-style');
+    const line = TransferState.board(App.state).lines[1];
+    assert(line.name === name && line.color === '#123456', '粘贴样式后线路不正确');
+    App.update(project => TransferState.changeLine(project, 'second', { name: '', englishName: '' }));
+    assert(page.getElementById('transfer-review').textContent.includes('1 处'), '缺少线路名称提示');
+    await App.projects.flush();
+  });
+  await check('窄窗口收起左栏，手动展开后恢复宽屏', async () => {
+    frame.width = '900';
+    const left = page.getElementById('transfer-content');
+    await wait(() => left.inert);
+    assert(page.documentElement.scrollWidth <= 900, '窄窗口溢出');
+    page.querySelector('.expander[aria-controls="transfer-content"]').click();
+    assert(!left.inert, '不能手动展开');
+    frame.width = '1350';
+    await wait(() => editor.innerWidth === 1350);
+    assert(!left.inert, '宽屏没有恢复');
+  });
+  await check('手机端换乘项目和导出检查可以打开', async () => {
+    frame.width = '390';
+    await wait(() => page.documentElement.dataset.layout === 'mobile-lite');
+    page.querySelector('[data-ml-tab="projects"]').click();
+    await wait(() => page.getElementById('transfer-project-dialog').open);
+    page.getElementById('transfer-project-close').click();
+    await wait(() => !page.getElementById('transfer-project-dialog').open);
+    page.querySelector('[data-ml-action="export"]').click();
+    page.querySelector('[data-ml-review]').click();
+    assert(page.querySelector('.export-review-dialog')?.open, '手机端无法打开检查列表');
+  });
+  keys.forEach((key, index) => previous[index] === null ? localStorage.removeItem(key) : localStorage.setItem(key, previous[index]));
+  const failed = document.querySelectorAll('.fail').length;
+  document.getElementById('summary').textContent = passed + ' 通过 / ' + failed + ' 失败';
+  document.title = (failed ? '✖' : '✔') + ' 制牌流程测试';
+})();
+</script></html>

@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><title>本站信息测试</title><link rel="icon" type="image/svg+xml" href="../assets/editor-icons/platform.svg">
+<p id="summary"></p><ol></ol><iframe width="1366" height="850"></iframe>
+<script>
+(async () => {
+  const frame = document.querySelector('iframe');
+  const keys = ['public-editor-tutorial-platform', 'public-editor-tutorial-mobile-platform'];
+  const previous = keys.map(key => localStorage.getItem(key));
+  let editor, page, passed = 0;
+  const find = selector => page.querySelector(selector);
+  const click = selector => find(selector).click();
+  const assert = (value, reason) => { if (!value) throw new Error(reason); };
+  async function wait(check) {
+    const start = Date.now();
+    while (!check()) {
+      assert(Date.now() - start < 10000, '界面更新超时');
+      await new Promise(resolve => setTimeout(resolve, 40));
+    }
+  }
+  async function open() {
+    await new Promise(resolve => { frame.onload = resolve; frame.src = '../platform.html'; });
+    editor = frame.contentWindow;
+    page = editor.document;
+    await editor.App.ready;
+  }
+  async function test(name, action) {
+    const result = document.createElement('li');
+    result.textContent = name;
+    document.querySelector('ol').append(result);
+    try { await action(); passed++; }
+    catch (error) { result.className = 'fail'; result.textContent += '。' + error.message; }
+  }
+  keys.forEach(key => localStorage.setItem(key, 'seen'));
+  await test('整牌设置提供两款，隐藏吊板和行车方向控件', async () => {
+    await open();
+    click('[data-mode="information"]');
+    assert(find('#platform-svg').getAttribute('viewBox') === '0 0 512 640', '横向尺寸不符');
+    assert(!find('#information-controls').hidden && find('#vertical-layout-controls').hidden, '版式控件不正确');
+    assert(find('#travel-direction').closest('.field').hidden && find('#hanging-height').hidden, '显示了无关控件');
+    assert(!find('#platform-svg pattern'), '不应默认显示底纹');
+  });
+  await test('选择其他站点编辑不改变本站，设为本站后更新站名站号', async () => {
+    const { App, PlatformState } = editor;
+    App.update(state => PlatformState.applyStationTable(state, '01|南门|South Gate\n07|北广场|North Square'));
+    App.select(App.state.stations[1].id);
+    assert(find('[data-role="information-code"]').textContent === '01', '误改了本站');
+    click('#set-current');
+    assert(find('[data-role="information-code"]').textContent === '07', '编号未切换');
+    assert(find('[data-role="information-chinese"]').textContent === '北广场', '名称未切换');
+    App.deselect();
+  });
+  await test('切换款式可以撤销重做，英文旋转后选框仍在牌面内', async () => {
+    click('[data-information-variant="narrow"]');
+    click('#undo');
+    assert(editor.App.scene.width === 512, '撤销失败');
+    click('#redo');
+    assert(editor.App.scene.height === 1280, '重做失败');
+    const english = find('[data-role="information-english"]');
+    assert(english.getAttribute('transform').startsWith('rotate(90'), '英文方向错误');
+    english.dispatchEvent(new editor.MouseEvent('click', { bubbles: true }));
+    const title = editor.App.scene.elements.find(item => item.key === 'information:narrow:title');
+    assert(title.box.x >= 0 && title.box.x + title.box.width <= 192, '选框越界');
+    editor.App.deselect();
+  });
+  await test('调整纵向高度及快捷预设后可撤销和重做，横向不显示高度输入框', async () => {
+    const buttons = [...page.querySelectorAll('[data-information-variant]')];
+    assert(buttons.map(button => button.textContent.trim()).join('/') === '横向/纵向', '款式名称不正确');
+    const field = find('#output-height');
+    assert(field.getClientRects().length && field.value === '1280', '纵向高度不可见或初始值不正确');
+    assert(!find('#information-height-presets').hidden && find('[data-info-height="1280"]').getAttribute('aria-pressed') === 'true', '纵向快捷高度预设状态有误');
+    click('[data-info-height="1024"]');
+    assert(field.value === '1024' && find('#platform-svg').getAttribute('viewBox') === '0 0 192 1024', '快捷高度预设未生效');
+    field.value = '896';
+    field.dispatchEvent(new editor.Event('change', { bubbles: true }));
+    assert(find('#platform-svg').getAttribute('viewBox') === '0 0 192 896', '画布未调整');
+    click('#undo');
+    assert(field.value === '1024', '撤销后高度没有恢复');
+    click('#redo');
+    assert(field.value === '896', '重做后高度不正确');
+    buttons[0].click();
+    assert(!field.getClientRects().length && find('#information-height-presets').hidden && editor.App.scene.height === 640, '横向尺寸受影响');
+    buttons[1].click();
+    assert(field.value === '896', '切换款式后丢失纵向高度');
+  });
+  await test('保存项目再打开后恢复纵向和底纹，导出两款矢量图与位图', async () => {
+    editor.App.update(state => editor.PlatformState.settings(state, { linePattern: { enabled: true, source: 'line-1' } }));
+    await editor.App.projects.flush();
+    await open();
+    assert(editor.App.state.informationVariant === 'narrow' && find('#platform-svg pattern'), '未恢复底纹或款式');
+    for (const [variant, width, height] of [['narrow', 192, 896], ['wall', 512, 640]]) {
+      const state = editor.PlatformState.settings(editor.App.state, { informationVariant: variant });
+      const prepared = await editor.PlatformExport.prepare(state);
+      assert(prepared.source.includes('@font-face') && !prepared.source.includes('data-element-key'), '字体或选框不正确');
+      const bitmap = await createImageBitmap(await editor.PlatformExport.pngBlob(prepared.drawing, prepared.size, 2));
+      assert(bitmap.width === width * 2 && bitmap.height === height * 2, '导出尺寸错误');
+      bitmap.close();
+    }
+  });
+  await test('批量预览每站一张，不提供反向操作', async () => {
+    click('#open-batch-generation');
+    assert(find('#batch-generation-direction').closest('.field').hidden, '方向选项仍可见');
+    click('#batch-generation-preview');
+    await wait(() => page.querySelectorAll('#batch-generation-previews svg[viewBox="0 0 192 896"]').length === 2);
+    assert(!find('.batch-generation-reverse'), '本站信息不需要反向');
+    find('#batch-generation-dialog').close();
+  });
+  await test('恢复本站吊板设置，手机宽度下能放下四个版式按钮', async () => {
+    click('[data-mode="station"]');
+    assert(find('#information-controls').hidden && !find('#hanging-length').hidden, '未恢复吊板控件');
+    frame.width = '320';
+    await wait(() => editor.innerWidth === 320 && page.documentElement.dataset.layout === 'mobile-lite');
+    for (const button of page.querySelectorAll('.mode-tabs button')) assert(button.scrollWidth <= button.clientWidth + 1, '版式文字超出按钮');
+    click('[data-mode="information"]');
+    assert(editor.App.state.informationVariant === 'narrow', '切换版面后丢失款式');
+    await editor.App.projects.flush();
+  });
+  keys.forEach((key, index) => previous[index] === null ? localStorage.removeItem(key) : localStorage.setItem(key, previous[index]));
+  const failed = document.querySelectorAll('.fail').length;
+  document.getElementById('summary').textContent = passed + ' 通过 / ' + failed + ' 失败';
+  document.title = (failed ? '✖' : '✔') + ' 本站信息测试';
+})();
+</script></html>

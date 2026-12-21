@@ -3,7 +3,7 @@
   var S = global.PlatformState, R = global.PlatformRender, Core = global.SignCore, P = global.PlatformPresets;
   var KEY = 'public-platform-sign-project-v1', undo = [], redo = [], groupKey = null, groupTime = 0;
   var HISTORY_LIMIT = 50;
-  var PRESET_KEY = 'public-platform-sign-presets-v1', presets = [], presetSignature = '', library = 'stations';
+  var PRESET_KEY = 'public-platform-sign-presets-v1', legacyPresets = [], presets = [], renderedPresets, presetSignature = '', library = 'stations';
   var listSignature = '', transferSignature = '', layoutMode = '', busy = false;
   var previousPanelSelection = '';
   var renderedCurrentId;
@@ -11,14 +11,14 @@
   var propertyTabs = global.PropertyTabs.create($('property-scroll'));
   var basePickers = [], transferRows = [], paletteRevision = -1;
   var syncLinePattern;
-  var names = { route: '全线吊板', station: '本站吊板', vertical: '纵向线路图' };
+  var names = { route: '全线吊板', station: '本站吊板', information: '本站信息', vertical: '纵向线路图' };
   function $(id) { return document.getElementById(id); }
   var notice = global.EditorNotifications.show;
   var restoredProject;
   try { var saved = localStorage.getItem(KEY); if (saved) restoredProject = S.deserialize(saved); }
   catch (err) { notice('未能恢复本地项目：' + err.message, 'warning'); }
   var initial = restoredProject || S.create();
-  try { presets = P.deserialize(localStorage.getItem(PRESET_KEY) || '[]'); }
+  try { legacyPresets = P.deserialize(localStorage.getItem(PRESET_KEY) || '[]'); }
   catch (err) { notice('未能恢复预设：' + err.message, 'error'); }
   var App = global.App = {
     state: initial, selectedId: initial.currentId, selectedKey: null, selectionKeys: [], anchorKey: null, hoverKey: null, measure: Core.createCanvasMeasurer(), scene: null,
@@ -79,7 +79,7 @@
         App.selectMany(keys, index >= 0 ? keys[keys.length - 1] : key);
       } else App.selectMany([key], key);
     },
-    selectedKeys: function () { return App.selectionKeys.filter(function (key, i, keys) { return keys.indexOf(key) === i && S.validElementKey(key, App.state.stations) && (findElement(key) || (App.state.mode === 'station' && key === 'route:' + stationIdFromKey(key))); }); },
+    selectedKeys: function () { return App.selectionKeys.filter(function (key, i, keys) { return keys.indexOf(key) === i && S.validElementKey(key, App.state.stations) && (findElement(key) || (['station', 'information'].includes(App.state.mode) && key === 'route:' + stationIdFromKey(key))); }); },
     selectedStationIds: function () {
       var keys = App.selectedKeys();
       return App.state.stations.filter(function (s) { return keys.some(function (key) {
@@ -137,6 +137,7 @@
     state = state || App.state;
     if (state.mode === 'route') return 'route:' + id;
     if (state.mode === 'vertical') return 'vertical:' + (state.verticalVariant === 'right' ? 'right:' : 'left:') + id;
+    if (state.mode === 'information') return id === state.currentId ? 'information:' + state.informationVariant + ':title' : 'route:' + id;
     if (id === state.currentId) return 'station:title';
     var near = S.neighbors(state), left = state.direction === -1 ? near.next : near.previous, right = state.direction === 1 ? near.next : near.previous;
     return left && left.id === id ? 'station:left' : right && right.id === id ? 'station:right' : 'route:' + id;
@@ -156,14 +157,17 @@
     if (App.update(change)) notice('已调整站点顺序', 'success');
   }
   function render() {
+    if (library === 'presets' && renderedPresets !== App.state.presets) syncPresets();
     var currentChanged = renderedCurrentId && renderedCurrentId !== App.state.currentId;
     renderedCurrentId = App.state.currentId;
     var graphic = $('platform-svg'), previous = App.scene;
-    var layout = App.state.mode === 'vertical' ? App.state.mode + ':' + App.state.verticalVariant : App.state.mode;
+    var layout = App.state.mode === 'information' ? 'information:' + App.state.informationVariant
+      : App.state.mode === 'vertical' ? App.state.mode + ':' + App.state.verticalVariant : App.state.mode;
     var finishCrossfade = previous && renderedLayout && layout !== renderedLayout ? global.EditorMotion.prepareGraphicCrossfade(graphic, function (old) {
       R.draw(old, previous, { clean: true });
     }) : null;
     renderedLayout = layout;
+    global.EditorWorkflow.review('platform', App.state);
     App.scene = R.metrics(App.state, App.measure); R.draw(graphic, App.scene);
     App.selectionKeys = App.selectedKeys();
     if (App.selectionKeys.indexOf(App.selectedKey) < 0) App.selectedKey = App.selectionKeys[App.selectionKeys.length - 1] || null;
@@ -586,13 +590,38 @@
     }
   }
   function syncSizeSettings(state, size) {
-    var hanging = state.mode !== 'vertical';
+    const information = state.mode === 'information';
+    const hanging = !information && state.mode !== 'vertical';
+    $('information-controls').hidden = !information;
+    $('travel-direction').closest('.field').hidden = information;
+    $('muted-color-picker').closest('.field').hidden = information;
+    $('platform-line-heading').textContent = information ? '线路' : '线路与行车方向';
+    $('output-width').closest('.size-field').hidden = information;
+    $('output-height').closest('.size-field').hidden = information && state.informationVariant !== 'narrow';
+    const infoHeightPresets = $('information-height-presets');
+    if (infoHeightPresets) {
+      infoHeightPresets.hidden = !(information && state.informationVariant === 'narrow');
+      for (const chip of infoHeightPresets.querySelectorAll('[data-info-height]')) {
+        const matched = Number(chip.dataset.infoHeight) === size.height;
+        chip.classList.toggle('active', matched);
+        chip.setAttribute('aria-pressed', String(matched));
+      }
+    }
+    if (information) {
+      $('information-size').textContent = state.informationVariant === 'narrow'
+        ? '固定宽 192 px · 高度 128–8192 px' : '固定尺寸 ' + size.width + ' × ' + size.height + ' px';
+      for (const button of $('information-controls').querySelectorAll('button')) {
+        const active = button.dataset.informationVariant === state.informationVariant;
+        button.classList.toggle('active', active);
+        button.setAttribute('aria-pressed', String(active));
+      }
+    }
     var widthInGrids = size.width / Core.SIGN_GRID_SIZE;
     var standardLength = Number.isInteger(widthInGrids) && widthInGrids >= 1 && widthInGrids <= 15;
     var standardHeight = size.height === 192 || size.height === 256;
     if (layoutMode !== state.mode) {
       $('output-width-label').textContent = hanging ? '吊板长度' : '固定宽度';
-      $('output-height-label').textContent = hanging ? '吊板短边' : '高度';
+      $('output-height-label').textContent = hanging ? '吊板短边' : information ? '牌面高度' : '高度';
       ['hanging-length', 'hanging-height', 'hanging-length-labels', 'hanging-height-labels'].forEach(function (id) {
         $(id).hidden = !hanging;
       });
@@ -601,7 +630,7 @@
       layoutMode = state.mode;
     }
     $('output-width').readOnly = !hanging;
-    $('vertical-layout-controls').hidden = hanging;
+    $('vertical-layout-controls').hidden = state.mode !== 'vertical';
     $('swap-vertical-columns').hidden = state.verticalVariant !== 'double';
     $('travel-direction-label').textContent = !hanging && state.verticalVariant === 'double' ? '基准行车方向（与吊板共用）' : '列车行驶方向';
     var lengthDescription = standardLength ? widthInGrids + ' 格' : '自定义';
@@ -750,6 +779,20 @@
       notice(next ? '已将「' + name + '」设为暂未开通' : '已恢复「' + name + '」开通状态', 'success');
     }
   });
+  $('information-controls').addEventListener('click', event => {
+    const button = event.target.closest('[data-information-variant]');
+    if (button && set({ informationVariant: button.dataset.informationVariant })) {
+      notice('已切换到' + button.textContent.trim(), 'information');
+    }
+  });
+  $('information-height-presets')?.addEventListener('click', event => {
+    const chip = event.target.closest('[data-info-height]');
+    if (!chip) return;
+    const pixels = Number(chip.dataset.infoHeight);
+    if (Number.isFinite(pixels) && setSize({ height: pixels })) {
+      notice('牌面高度已设为 ' + pixels + ' px', 'information');
+    }
+  });
   $('vertical-variant').addEventListener('change', function(event) { App.update(function(state){return S.setVerticalVariant(state,event.target.value);}); });
   $('swap-vertical-columns').addEventListener('click', function () {
     if (App.update(S.swapVerticalColumns)) notice('已交换左右两列', 'success');
@@ -787,12 +830,14 @@
       if(App.state.mode==='vertical'&&key==='width'){event.target.value=App.state.sizes.vertical.width;return;}
       var n = Number(event.target.value);
       if (!Number.isFinite(n) || n < 128 || n > 8192) { event.target.value = App.state.sizes[App.state.mode][key]; notice('尺寸须为 128–8192 像素', 'warning'); return; }
-      var patch = {}; patch[key] = Math.round(n); setSize(patch);
+      const pixels = Math.round(n);
+      event.target.value = pixels;
+      setSize({ [key]: pixels });
     });
   });
   function setCurrentStation(id) {
     if (id === App.state.currentId) return;
-    var stationMode = App.state.mode === 'station', hadSelection = !!App.selectedKey;
+    var stationMode = ['station', 'information'].includes(App.state.mode), hadSelection = !!App.selectedKey;
     var wasUnopened = !!App.state.stations.find(function (entry) { return entry.id === id; })?.unopened;
     if (!App.update(function (state) {
       var next = wasUnopened ? S.patchStation(state, id, { unopened: false }) : state;
@@ -825,28 +870,81 @@
       changeStationOrder(function (state) { return S.moveStation(state, App.selectedId, distance); });
     });
   });
+  function updateBatchPreview(showError) {
+    var status = $('batch-status');
+    var errorEl = $('batch-error');
+    var raw = $('batch-text').value;
+    if (!raw.trim()) {
+      if (status) { status.dataset.state = 'empty'; status.textContent = '等待输入'; }
+      if (showError) errorEl.textContent = '请至少填写一个站点';
+      else errorEl.textContent = '';
+      return;
+    }
+    try {
+      var parsed = S.parseStations(raw, App.state.city);
+      var unopenedCount = parsed.filter(function (station) { return station.unopened; }).length;
+      var summary = '已识别 ' + parsed.length + ' 个站点';
+      if (unopenedCount) summary += ' · ' + unopenedCount + ' 站暂未开通';
+      if (raw.includes('\t')) summary += ' · 表格格式';
+      if (status) { status.dataset.state = 'valid'; status.textContent = summary; }
+      errorEl.textContent = '';
+    } catch (err) {
+      if (status) { status.dataset.state = 'invalid'; status.textContent = '格式待修正'; }
+      if (showError) errorEl.textContent = err.message;
+    }
+  }
+  $('batch-text').addEventListener('input', function () { updateBatchPreview(true); });
+  $('batch-dialog').addEventListener('click', function (event) {
+    if (event.target === $('batch-dialog')) $('batch-dialog').close();
+  });
+  $('batch-copy-tsv').addEventListener('click', function () {
+    var header = '编号\t中文站名\t英文站名\t换乘线路\t状态';
+    var source;
+    try {
+      source = S.parseStations($('batch-text').value, App.state.city);
+    } catch {
+      source = App.state.stations;
+    }
+    var tsv = [header].concat(source.map(function (s) {
+      return [s.code, s.zh, s.en, S.formatTransfers(s.transfers), s.unopened ? '暂未开通' : ''].join('\t');
+    })).join('\n');
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(tsv).then(function () {
+        notice('已复制为表格格式，可直接粘贴到 Excel', 'success');
+      }, function () {
+        notice('复制失败，请手动选中文本框内容复制', 'warning');
+      });
+    } else {
+      notice('当前浏览器不支持自动复制，请手动复制文本', 'warning');
+    }
+  });
   $('batch-stations').addEventListener('click', function () {
     $('batch-text').value = App.state.stations.map(function (s) {
       var cols = [s.code, s.zh, s.en, S.formatTransfers(s.transfers)];
       if (s.unopened) cols.push('暂未开通');
       return cols.join('|');
     }).join('\n');
-    $('batch-error').textContent = ''; $('batch-dialog').showModal();
+    $('batch-error').textContent = '';
+    updateBatchPreview(false);
+    $('batch-dialog').showModal();
   });
   $('apply-batch').addEventListener('click', function () {
     try {
-      var stations = S.parseStations($('batch-text').value, App.state.city), old = S.neighbors(App.state).current;
-      App.update(function (state) {
-        var same = stations.find(function (s) { return s.code === old.code && !s.unopened; });
-        var fallback = stations.find(function (s) { return !s.unopened; }) || stations[0];
-        return S.settings(S.replaceStations(state, stations), { currentId: (same || fallback).id });
-      });
-      App.select(App.state.currentId); $('batch-dialog').close(); notice('已更新 ' + stations.length + ' 个站点', 'success');
-    } catch (err) { $('batch-error').textContent = err.message; }
+      App.update(state => S.applyStationTable(state, $('batch-text').value));
+      App.select(App.state.currentId); $('batch-dialog').close(); notice('已更新 ' + App.state.stations.length + ' 个站点', 'success');
+    } catch (err) {
+      $('batch-error').textContent = err.message;
+      var status = $('batch-status');
+      if (status) { status.dataset.state = 'invalid'; status.textContent = '格式待修正'; }
+    }
   });
   function filename(ext, state) {
     var projectTitle = App.projects && App.projects.current && App.projects.current.name;
     var baseName = (projectTitle || state.lineName || state.line || 'platform') + '-' + (names[state.mode] || state.mode);
+    if (state.mode === 'information') {
+      const station = S.neighbors(state).current;
+      baseName += '-' + (state.informationVariant === 'narrow' ? '纵向' : '横向') + '-' + (station.zh || station.en || station.code);
+    }
     var safe = global.SignStorage && typeof global.SignStorage.safeFilename === 'function'
       ? global.SignStorage.safeFilename(baseName, 'platform-' + state.mode)
       : ('platform-' + state.mode);
@@ -873,14 +971,27 @@
   function persistPresets(next) {
     try { localStorage.setItem(PRESET_KEY, P.serialize(next)); }
     catch (err) { notice('预设保存失败：本地空间不足，请保存项目 JSON', 'error'); return false; }
-    presets = next; syncPresets(); return true;
+    legacyPresets = next; syncPresets(); return true;
   }
   function syncPresets() {
+    if (renderedPresets !== App.state.presets) presetSignature = null;
+    renderedPresets = App.state.presets;
+    presets = [...(renderedPresets || []), ...legacyPresets.map(item => ({ ...item, id: 'legacy:' + item.id, legacy: true }))];
     var signature = presets.map(function (preset) { return preset.id; }).join('|');
     if (signature === presetSignature && $('preset-list').children.length) return;
     presetSignature = signature; var list = $('preset-list'), scroll = list.scrollTop; list.replaceChildren();
-    if (!presets.length) { var empty = document.createElement('p'); empty.className = 'preset-empty'; empty.textContent = '保存常用标识牌，之后一键载入。预设保存在当前浏览器。'; list.appendChild(empty); }
+    if (!presets.length) { var empty = document.createElement('p'); empty.className = 'preset-empty'; empty.textContent = '保存常用标识牌，之后一键载入。预设随当前项目保存。'; list.appendChild(empty); }
     presets.forEach(function (preset) {
+      if (preset.legacy && preset === presets[renderedPresets?.length || 0]) {
+        var heading = document.createElement('div');
+        heading.className = 'preset-group-heading';
+        var headingLabel = document.createElement('span');
+        headingLabel.textContent = '旧版共用预设';
+        var headingHint = document.createElement('small');
+        headingHint.textContent = '载入后可另存到当前项目';
+        heading.append(headingLabel, headingHint);
+        list.appendChild(heading);
+      }
       var card = document.createElement('div'); card.className = 'platform-preset'; card.dataset.presetId = preset.id;
       var load = document.createElement('button'); load.className = 'preset-load'; load.setAttribute('aria-label', '载入预设 ' + preset.name);
       var svg = document.createElementNS(Core.SVG_NS, 'svg'); R.draw(svg, R.metrics(preset.state, App.measure), { clean: true }); svg.removeAttribute('width'); svg.removeAttribute('height'); svg.setAttribute('aria-hidden', 'true');
@@ -888,25 +999,35 @@
       var meta = document.createElement('small'), size = preset.state.sizes[preset.state.mode]; meta.textContent = names[preset.state.mode] + ' · ' + size.width + ' × ' + size.height;
       load.append(svg, title, meta); load.addEventListener('click', function () {
         var current = presets.find(function (item) { return item.id === card.dataset.presetId; }); if (!current) return;
-        var state = S.deserialize(S.serialize(current.state)); App.update(function () { return state; }); App.selectedId = state.currentId; App.deselect(); notice('已载入预设：' + current.name, 'success');
+        var state = S.deserialize(S.serialize(current.state)); App.update(project => Core.applyProjectPreset(project, state)); App.selectedId = state.currentId; App.deselect(); notice('已载入预设：' + current.name, 'success');
       });
       var remove = document.createElement('button'); remove.className = 'preset-remove'; remove.dataset.controlIcon = 'delete'; remove.setAttribute('aria-label', '删除预设 ' + preset.name);
       remove.addEventListener('click', function () {
-        var remaining = presets.filter(function (item) { return item.id !== preset.id; });
-        if (remaining.length !== presets.length && persistPresets(remaining)) notice('已删除预设「' + preset.name + '」', 'success');
+        const removed = preset.legacy
+          ? persistPresets(legacyPresets.filter(item => 'legacy:' + item.id !== preset.id))
+          : App.update(project => Core.removeProjectPreset(project, preset.id));
+        if (removed) notice('已删除预设「' + preset.name + '」', 'success');
       });
       card.append(load, remove); list.appendChild(card);
     });
     list.scrollTop = scroll;
   }
   function showPresetDialog() {
-    if (presets.length >= 30) { notice('最多保存 30 个预设，请先删除不需要的预设', 'warning'); return; }
+    if (App.state.presets?.length >= 30) { notice('最多保存 30 个预设，请先删除不需要的预设', 'warning'); return; }
     $('preset-name').value = App.state.lineName + ' · ' + names[App.state.mode]; $('preset-error').textContent = ''; $('preset-dialog').showModal(); $('preset-name').select();
   }
   document.querySelectorAll('[data-library]').forEach(function (button) { button.addEventListener('click', function () { selectLibrary(button.dataset.library); }); });
   $('save-preset').addEventListener('click', showPresetDialog); $('save-preset-shortcut').addEventListener('click', showPresetDialog);
   function savePreset() {
-    try { var preset = P.create(App.state, $('preset-name').value); if (persistPresets(presets.concat([preset]))) { $('preset-dialog').close(); selectLibrary('presets'); notice('预设已保存到本机', 'success'); } }
+    try {
+      const name = $('preset-name').value.trim();
+      if (!name) throw new Error('请填写预设名称');
+      if (App.update(project => Core.saveProjectPreset(project, name))) {
+        $('preset-dialog').close();
+        selectLibrary('presets');
+        notice('预设已保存到当前项目', 'success');
+      }
+    }
     catch (err) { $('preset-error').textContent = err.message; }
   }
   $('preset-dialog').querySelector('.dialog-close').addEventListener('click', function () { $('preset-dialog').close(); });
@@ -1012,7 +1133,7 @@
     ],
   }) : null;
   render();
-  var platformUsedFonts = Object.assign({ zh400: true, num400: true }, App.scene && App.scene.usedFonts);
+  var platformUsedFonts = Object.assign({ zh400: true, zh600: true, zh700: true, num400: true }, App.scene && App.scene.usedFonts);
   var platformSpecs = global.SignFontManager
     ? global.SignFontManager.specsForUsedFonts(platformUsedFonts, Core.FONT_LOAD_SPECS)
     : Core.FONT_LOAD_SPECS;
@@ -1297,7 +1418,7 @@
           subtitle: names[mode],
           swatch: App.state.color,
           items: [
-            {
+            mode === 'information' ? null : {
               type: 'strip',
               label: '行车方向',
               keepOpen: true,
@@ -1339,6 +1460,10 @@
               keepOpen: true,
               action: function () { if (App.update(S.swapVerticalColumns)) notice('已交换左右两列', 'success'); },
             } : null,
+            { type: 'separator' },
+            ...global.EditorWorkflow.styleItems('platform', App.state, values =>
+              App.update(project => S.settings(project, values)),
+            ),
             { type: 'separator' },
             { id: 'pf-board-undo', label: '撤销', controlIcon: 'undo', shortcut: 'Ctrl+Z', disabled: !undo.length, action: App.undo },
             { id: 'pf-board-redo', label: '重做', controlIcon: 'redo', shortcut: 'Ctrl+Shift+Z', disabled: !redo.length, action: App.redo },
@@ -1402,14 +1527,15 @@
     exportProject: exportProject,
     deserialize: async function (source) {
       var project = S.deserialize(source);
-      await global.PlatformPatterns.validateImage(project.linePattern.image);
+      const images = new Set([project.linePattern.image, ...(project.presets || []).map(item => item.state.linePattern.image)]);
+      for (const image of images) await global.PlatformPatterns.validateImage(image);
       return project;
     },
     drawThumbnail: async function (state, signal) {
       await App.ready;
       signal.throwIfAborted();
       const scene = R.metrics(state, App.measure);
-      return { drawing: drawExportSVG(scene), size: scene.output, usedFonts: scene.usedFonts, fontOptions: { scene: scene }, cropVertical: state.mode === 'vertical' };
+      return { drawing: drawExportSVG(scene), size: scene.output, usedFonts: scene.usedFonts, fontOptions: { scene: scene }, cropVertical: state.mode === 'vertical' || (state.mode === 'information' && state.informationVariant === 'narrow') };
     },
     formatDetails: function (project) { return (project.lineName || '未命名线路') + ' · ' + (project.stationCount || 0) + ' 站'; },
   });

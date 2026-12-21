@@ -34,11 +34,12 @@ function setup(...identifiers) {
     const collapse = button(identifier);
     const expand = button(identifier);
     expand.hidden = true;
-    const classes = new Set();
+    const classes = new Set([identifier === 'content' ? 'editor-left' : 'editor-right']);
     panels.set(identifier, {
       collapse, expand, classes, inert: false,
       contains(element) { return element === collapse; },
       classList: {
+        contains: name => classes.has(name),
         toggle(name, present) { if (present) classes.add(name); else classes.delete(name); },
       },
     });
@@ -47,9 +48,10 @@ function setup(...identifiers) {
     querySelectorAll() { return buttons; },
     getElementById(identifier) { return panels.get(identifier); },
   };
-  const window = { document };
+  const narrow = Object.assign(new EventTarget(), { matches: false });
+  const window = { document, matchMedia: () => narrow };
   runInNewContext(source, { window, document }, { filename });
-  return { panels, focused: () => focused, expand: window.EditorPanels?.expand };
+  return { narrow, panels, focused: () => focused, expand: window.EditorPanels?.expand };
 }
 
 test('收起和展开时更新侧栏状态，并把焦点移到对应按钮', () => {
@@ -103,4 +105,24 @@ test('需要编辑内容时可展开目标侧栏，把焦点交给调用方安�
   assert.equal(focused(), content.expand);
   assert.equal(content.inert, true);
   expand('unknown');
+});
+
+test('窄窗口只收起左栏，返回宽屏后恢复之前的选择', () => {
+  const { narrow, panels, focused } = setup('content', 'properties');
+  const left = panels.get('content');
+  const resize = matches => {
+    narrow.matches = matches;
+    narrow.dispatchEvent(new Event('change'));
+  };
+  resize(true);
+  assert.equal(left.inert, true);
+  assert.equal(panels.get('properties').inert, false);
+  assert.equal(focused(), undefined);
+  resize(false);
+  assert.equal(left.inert, false);
+  left.collapse.click();
+  resize(true);
+  left.expand.click();
+  resize(false);
+  assert.equal(left.inert, true);
 });

@@ -3,7 +3,7 @@
 (function (global) {
   'use strict';
   var Core = global.SignCore;
-  var MODES = ['route', 'station', 'vertical'];
+  var MODES = ['route', 'station', 'vertical', 'information'];
   var DEFAULT_SIZES = { route: { width: 768, height: 192 }, station: { width: 512, height: 192 } };
   function verticalGeometry(count, variant, height) {
     var width=variant==='double'?640:384; height=Math.round(number(height,768,128,8192));
@@ -57,8 +57,17 @@
       }
       return station(record, index, city, ids);
     });
+    const informationVariant = value.informationVariant === 'narrow' ? 'narrow' : 'wall';
+    // 横向尺寸固定，切换款式时仍要保留上次设置的纵向高度。
+    const informationSize = value.sizes?.information;
+    const savedHeight = informationSize?.width === 192 ? informationSize.height : value.informationVerticalHeight;
+    const informationVerticalHeight = Math.round(number(savedHeight, 1280, 128, 8192));
     var sizes = {};
     MODES.forEach(function (mode) {
+      if (mode === 'information') {
+        sizes.information = informationVariant === 'narrow' ? { width: 192, height: informationVerticalHeight } : { width: 512, height: 640 };
+        return;
+      }
       if(mode==='vertical') {var verticalSize=value.sizes&&value.sizes.vertical||{},geometry=verticalGeometry(stations.length,value.verticalVariant,value.verticalHeightAuto===true?768:verticalSize.height);sizes.vertical={width:geometry.width,height:geometry.height};return;}
       var size = value.sizes && value.sizes[mode] || {};
       if (value.version === 1 && ((mode === 'route' && size.width === 3072 && size.height === 768) || (mode === 'station' && size.width === 1536 && size.height === 768))) size = DEFAULT_SIZES[mode];
@@ -76,6 +85,7 @@
     });
     return {
       kind: 'platform-sign', version: 3,
+      informationVariant, informationVerticalHeight,
       mode: MODES.indexOf(value.mode) >= 0 ? value.mode : 'route', city: city,
       line: str(value.line, '10', 40), lineName: str(value.lineName, '10号线', 40),
       color: Core.normalizeHex(value.color) || '#5F249F',
@@ -102,7 +112,7 @@
       stations: [{ id: id, code: '01', zh: '新站点', en: 'New Station', transfers: [] }] });
   }
   function validElementKey(key, stations) {
-    return ['station:title', 'station:badge', 'station:left', 'station:right', 'station:direction', 'vertical:title', 'vertical:direction:left', 'vertical:direction:right'].indexOf(key) >= 0 || stations.some(function (s) { return key === 'route:' + s.id || key === 'vertical:left:' + s.id || key === 'vertical:right:' + s.id || key === 'vertical:transfer:' + s.id; });
+    return /^information:(wall|narrow):(title|badge)$/.test(key) || ['station:title', 'station:badge', 'station:left', 'station:right', 'station:direction', 'vertical:title', 'vertical:direction:left', 'vertical:direction:right'].indexOf(key) >= 0 || stations.some(function (s) { return key === 'route:' + s.id || key === 'vertical:left:' + s.id || key === 'vertical:right:' + s.id || key === 'vertical:transfer:' + s.id; });
   }
   function setVerticalVariant(state, variant) {
     if (['left','right','double'].indexOf(variant) < 0 || variant === state.verticalVariant) return state;
@@ -112,11 +122,12 @@
     return state.verticalVariant === 'double' ? settings(state,{verticalSwapped:!state.verticalSwapped}) : state;
   }
   function setHangingLength(state, units) {
-    if (state.mode === 'vertical' || !Number.isInteger(units) || units < 1 || units > 15) return state;
+    if (state.mode === 'information' || state.mode === 'vertical' || !Number.isInteger(units) || units < 1 || units > 15) return state;
     var sizes = Object.assign({}, state.sizes); sizes[state.mode] = Object.assign({}, sizes[state.mode], { width: units * Core.SIGN_GRID_SIZE });
     return settings(state, Object.assign({ sizes: sizes }, state.mode === 'route' ? { routeLengthAuto: false, routeLayout: 'responsive' } : {}));
   }
   function setHangingHeight(state, height) {
+    if (state.mode === 'information') return state;
     if (height !== 192 && height !== 256) return state;
     var route = Object.assign({}, state.sizes.route, { height: height });
     if (state.routeLengthAuto) route.width = height === 256 ? 1280 : 768;
@@ -155,7 +166,7 @@
     var next = Object.assign({}, state, patch), route = patch.sizes && patch.sizes.route;
     if (patch.stations && patch.stations.map(function(s){return s.id;}).join('|') !== state.stations.map(function(s){return s.id;}).join('|')) next.verticalLayout = 'responsive';
     if (route && (route.width !== state.sizes.route.width || route.height !== state.sizes.route.height)) next.routeLayout = 'responsive';
-    return sanitize(next);
+    return next.presets ? { ...sanitize(next), presets: next.presets } : sanitize(next);
   }
   function patchStation(state, id, patch) {
     if (!state.stations.some(function (s) { return s.id === id; })) return state;
@@ -260,7 +271,7 @@
   function parseTransfers(text, city) {
     if (!text.trim()) return [];
     var items = text.split(/[,，]/).map(function (part) {
-      var bits = part.trim().split(':');
+      var bits = part.split(':').map(value => value.trim());
       var names=bits[0].split('~');
       if (!names[0] || names[0].length > 40 || (names[1] && names[1].length > 80) || names.length>2 || bits.length > 2 || (bits[1] && !Core.isHexColor(bits[1])) || (/^\d+$/.test(names[0]) && names[0].length>8)) throw new Error('换乘格式：1,5 或 碧桐线~Bitong Line:#0057B8');
       return names.length>1 || !/^\d+$/.test(names[0]) ? transfer({type:'text',nameZh:names[0],nameEn:names[1]||'',color:bits[1]},city) : transfer({ number: bits[0], color: bits[1] }, city);
@@ -278,13 +289,44 @@
     throw new Error('第 ' + lineNumber + ' 行站点状态有误：留空表示已开通，或填「暂未开通」');
   }
   function parseStations(text, city) {
-    var lines = text.split(/\r?\n/).filter(function (l) { return l.trim(); });
-    if (!lines.length || lines.length > 120) throw new Error('请填写 1–120 行站点');
-    return lines.map(function (line, index) {
-      var parts = line.split('|').map(function (p) { return p.trim(); });
-      if (parts.length < 2 || parts.length > 5 || !parts[1]) throw new Error('第 ' + (index + 1) + ' 行格式不正确：编号|中文站名|英文站名|换乘');
-      return { id: Core.uuid(), code: parts[0] || String(index + 1).padStart(2, '0'), zh: parts[1], en: parts[2] || '', unopened: parseStationStatus(parts[4], index + 1), transfers: parseTransfers(parts[3] || '', city) };
-    });
+    const stations = [];
+    for (const [index, line] of text.split(/\r\n?|\n/).entries()) {
+      if (!line.trim()) continue;
+      const parts = line.split(line.includes('\t') ? '\t' : '|').map(value => value.trim());
+      const [code, zh, en = '', transfers = '', status] = parts;
+      if (!stations.length && /^(站点编号|车站编号|编号|站号)$/.test(code) && /^(中文站名|站名|中文名|车站名称)$/.test(zh)) continue;
+      const prefix = '第 ' + (index + 1) + ' 行';
+      if (!zh || parts.length > 5) throw new Error(prefix + '请按编号、中文站名、英文站名、换乘线路、状态填写，中文站名必填');
+      if (code.length > 8) throw new Error(prefix + '编号不能超过 8 个字符');
+      if (zh.length > 80 || en.length > 160) throw new Error(prefix + '中文站名最多 80 个字符，英文站名最多 160 个字符');
+      const unopened = parseStationStatus(status, index + 1);
+      try {
+        stations.push({ id: Core.uuid(), code: code || String(stations.length + 1).padStart(2, '0'), zh, en, unopened, transfers: parseTransfers(transfers, city) });
+      } catch (error) { throw new Error(prefix + error.message); }
+      if (stations.length > 120) throw new Error('请填写 1–120 行站点');
+    }
+    if (!stations.length) throw new Error('请填写 1–120 行站点');
+    return stations;
+  }
+
+  function applyStationTable(state, text) {
+    const stations = parseStations(text, state.city);
+    const remaining = new Set(state.stations);
+    const matched = new Set();
+    // 先匹配站名，避免同号线路中改名的站点占用其他站的位置记录。
+    for (const requireName of [true, false]) {
+      for (const station of stations) {
+        if (matched.has(station)) continue;
+        const previous = [...remaining].find(item => item.code === station.code && (!requireName || station.zh === item.zh));
+        if (!previous) continue;
+        station.id = previous.id;
+        matched.add(station);
+        remaining.delete(previous);
+      }
+    }
+    const current = stations.find(item => item.id === state.currentId && !item.unopened)
+      || stations.find(item => !item.unopened) || stations[0];
+    return settings(state, { stations, currentId: current.id, routeLayout: 'responsive' });
   }
   global.PlatformState = {
     create: create, settings: settings, patchStation: patchStation, addStation: addStation,
@@ -293,11 +335,14 @@
     removeStation: removeStation, removeStations: removeStations, moveStation: moveStation, replaceStations: replaceStations,
     serializeStations: serializeStations, deserializeStations: deserializeStations, pasteStations: pasteStations,
     reorderStation: reorderStation, reverseStations: reverseStations,
-    neighbors: neighbors, parseTransfers: parseTransfers, formatTransfers: formatTransfers, parseStations: parseStations,
+    neighbors: neighbors, parseTransfers: parseTransfers, formatTransfers: formatTransfers, parseStations: parseStations, applyStationTable,
     setHangingLength: setHangingLength, setHangingHeight: setHangingHeight,
     setElementOffset: setElementOffset, nudgeElement: nudgeElement, resetElement: resetElement,
     nudgeElements: nudgeElements, resetElements: resetElements, validElementKey: validElementKey,
     serialize: function (state) { return JSON.stringify(state, null, 2); },
-    deserialize: function (text) { return sanitize(JSON.parse(text)); },
+    deserialize: function (text) {
+      const value = JSON.parse(text);
+      return Core.restoreProjectPresets(sanitize(value), value.presets, sanitize);
+    },
   };
 })(typeof window !== 'undefined' ? window : globalThis);

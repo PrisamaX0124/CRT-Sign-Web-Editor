@@ -5,16 +5,23 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>CRT标识编辑器 - 导向标识</title>
+  <link id="editor-favicon" rel="icon" type="image/svg+xml" href="assets/editor-icons/guidance.svg?v=1d12a7543a47" data-transfer-href="assets/editor-icons/transfer.svg?v=d2558a8a95ad">
+  <script>
+    if (new URLSearchParams(location.search).get('editor') === 'transfer') {
+      const favicon = document.getElementById('editor-favicon');
+      if (favicon?.dataset.transferHref) favicon.href = favicon.dataset.transferHref;
+    }
+  </script>
   <script src="js/editor-preferences.js?v=a5dec62c88ac"></script>
   <link rel="preload" href="fonts-subsets/MiSans-Regular/00.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="fonts.css?v=fdf72247cc96">
-  <link rel="stylesheet" href="style.css?v=bea0630c2a5c">
-  <link rel="stylesheet" href="platform.css?v=1bad54693ab3">
+  <link rel="stylesheet" href="style.css?v=7a0ef8114075">
+  <link rel="stylesheet" href="platform.css?v=d6cc8efacb92">
   <link rel="stylesheet" href="transfer.css?v=4d9979c26e96">
-  <link rel="stylesheet" href="project-dialog.css?v=3b4e278b2f9c">
+  <link rel="stylesheet" href="project-dialog.css?v=95fecd011ee2">
   <link rel="stylesheet" href="image-upload.css?v=acaca4cf84e1">
-  <link rel="stylesheet" href="editor-interface.css?v=c5a3b78f06d1">
-  <link rel="stylesheet" href="mobile-lite.css?v=375eb34874cc">
+  <link rel="stylesheet" href="editor-interface.css?v=f1acf8d60a06">
+  <link rel="stylesheet" href="mobile-lite.css?v=7ee2a7a1ccf5">
 </head>
 <body class="editor-page" data-editor="guidance">
 
@@ -26,6 +33,7 @@
       <div class="editor-heading-actions">
         <nav class="editor-navigation" aria-label="切换编辑器">
           <button type="button" class="editor-switch" aria-expanded="false" aria-controls="editor-choices">
+            <img class="editor-switch-icon" src="assets/editor-icons/guidance.svg?v=1d12a7543a47" width="22" height="22" alt="" aria-hidden="true">
             <span>导向标识编辑器</span>
             <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
           </button>
@@ -45,6 +53,7 @@
           </div>
         </nav>
         <button type="button" class="btn project-entry" id="guidance-project-open" data-control-icon="property-project" aria-haspopup="dialog" aria-controls="guidance-project-dialog">我的项目</button>
+        <button hidden type="button" class="btn project-entry" id="transfer-project-open" data-control-icon="property-project" aria-haspopup="dialog" aria-controls="transfer-project-dialog">我的项目</button>
       </div>
       <div class="project-header-actions">
         <div class="editor-help-actions">
@@ -142,6 +151,7 @@
           <span id="selection-status" class="selection-status" role="status"></span>
         </div>
         <div class="editor-footer-controls">
+          <button type="button" class="export-review" id="guidance-review">导出前检查</button>
           <details class="footer-shortcuts">
             <summary>快捷键</summary>
             <div class="shortcut-hints" aria-label="快捷操作说明">
@@ -226,7 +236,7 @@
     <main class="platform-preview editor-center" id="transfer-preview" aria-label="换乘标识预览">
       <div class="preview-toolbar">
         <div class="preview-heading">
-          <strong id="transfer-preview-title"></strong>
+          <strong class="project-preview-title"><button type="button" id="transfer-project-current" class="project-title-button" data-control-icon="property-edit" aria-haspopup="dialog" disabled>未命名项目</button><span aria-hidden="true"> / </span><span id="transfer-preview-title"></span></strong>
           <span id="transfer-dimensions" class="preview-dimensions"></span>
         </div>
         <div class="preview-toolbar-actions">
@@ -269,6 +279,7 @@
           </div>
         </div>
         <div class="editor-footer-controls">
+          <button type="button" class="export-review" id="transfer-review">导出前检查</button>
           <details class="footer-shortcuts">
             <summary>快捷键</summary>
             <div class="shortcut-hints" aria-label="快捷操作说明">
@@ -386,6 +397,7 @@
           <button type="button" class="btn" id="transfer-export-vector">导出 SVG</button>
         </div>
       </div>
+      <input type="file" id="transfer-project-import-file" accept=".json,application/json" hidden>
       <input type="file" id="transfer-project-file" accept=".json,application/json" hidden>
     </aside>
   </div>
@@ -393,7 +405,7 @@
   <!-- 通知与对话框 -->
   <div id="modal-root"></div>
 
-  <script src="js/core.js?v=04cb2f8c587d"></script>
+  <script src="js/core.js?v=5826b0329a23"></script>
   <script src="fonts-subsets/manifest.js?v=3c910ad57ca3"></script>
   <script src="js/font-manager.js?v=35c145161a91"></script>
   <script src="js/palettes.js?v=6b78e06411fb"></script>
@@ -405,13 +417,14 @@
   <script src="js/editor-motion.js?v=4f0a9a2097e5"></script>
   <script src="js/editor-loader.js?v=5a05ea5478cf"></script>
   <script src="js/editor-controls.js?v=31b0aedcc35e"></script>
-  <script src="js/context-menu.js?v=32fdedac5de5"></script>
+  <script src="js/context-menu.js?v=2bf64d2dee30"></script>
   <script src="js/notifications.js?v=b1c6888661ad"></script>
-  <script src="js/editor-panels.js?v=dd317fd4f034"></script>
+  <script src="js/editor-workflow.js?v=bb23e101672a"></script>
+  <script src="js/editor-panels.js?v=9bcdebbfe14f"></script>
   <script src="js/property-tabs.js?v=3bf1ec5addf4"></script>
   <script src="js/preview-zoom.js?v=9b53a302b314"></script>
   <script src="js/element-alignment.js?v=a31b896e9f69"></script>
-  <script src="js/ui.js?v=99384df08fa8"></script>
+  <script src="js/ui.js?v=f569355b711e"></script>
   <script src="js/clipboard.js?v=db53737a7543"></script>
   <script src="js/presets.js?v=c27f1656b2a2"></script>
   <script src="js/storage.js?v=b763d0e4a1b0"></script>
@@ -420,14 +433,21 @@
   <script src="js/image-upload-dialog.js?v=c2c10b20959b"></script>
   <script src="js/color-picker.js?v=ff9a1681fc76"></script>
   <script src="js/panel.js?v=273a75da3595"></script>
-  <script src="js/interact.js?v=86c8c1202742"></script>
+  <script src="js/interact.js?v=0194b92bed73"></script>
   <script>
     if (new URLSearchParams(location.search).get('editor') === 'transfer') {
       document.title = 'CRT标识编辑器 - 换乘标识';
+      const favicon = document.getElementById('editor-favicon');
+      const switchIcon = document.querySelector('.editor-switch-icon');
+      if (favicon?.dataset.transferHref) {
+        favicon.href = favicon.dataset.transferHref;
+        if (switchIcon) switchIcon.src = favicon.dataset.transferHref;
+      }
       document.body.classList.add('platform-page');
       document.body.dataset.editor = 'transfer';
       document.getElementById('app').hidden = true;
       document.getElementById('guidance-project-open').hidden = true;
+      document.getElementById('transfer-project-open').hidden = false;
       document.getElementById('transfer-editor').hidden = false;
       document.getElementById('transfer-modes').hidden = false;
       document.querySelector('.editor-navigation [aria-current]').removeAttribute('aria-current');
@@ -438,15 +458,15 @@
   <script src="js/projects/manager.js?v=7644031e9e31"></script>
   <script src="js/projects/store.js?v=8bc6b7a5edc7"></script>
   <script src="js/projects/thumbnails.js?v=13161802f345"></script>
-  <script src="js/projects/dialog.js?v=4544deb226d8"></script>
+  <script src="js/projects/dialog.js?v=2a8e720a5be3"></script>
   <script src="js/main.js?v=1997b327f679"></script>
   <script src="assets/platform-patterns.js?v=0939027aeb7c"></script>
-  <script src="js/platform/patterns.js?v=69d5f1917d7b"></script>
-  <script src="js/transfer/state.js?v=5cb8ba75907e"></script>
+  <script src="js/platform/patterns.js?v=aa029c6c971b"></script>
+  <script src="js/transfer/state.js?v=a7fcd6608db0"></script>
   <script src="js/transfer/render.js?v=74cf76bb31c9"></script>
-  <script src="js/transfer/main.js?v=b4b4034599c8"></script>
+  <script src="js/transfer/main.js?v=ee4f928eb980"></script>
   <script src="js/editor-settings.js?v=b75c29247902"></script>
-  <script src="js/mobile-lite.js?v=df7226d98426"></script>
-  <script src="js/editor-tutorial.js?v=41836e624993"></script>
+  <script src="js/mobile-lite.js?v=7bd3059550ca"></script>
+  <script src="js/editor-tutorial.js?v=cc84f8a3d1b6"></script>
 </body>
 </html>

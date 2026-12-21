@@ -38,7 +38,7 @@
 .project-title-button:focus-visible { outline-offset: -1px; }
 .project-preview-title > span { flex: none; }
 .project-preview-title > :nth-child(2) { color: var(--text-dim); font-weight: 400; }
-#guidance-save, #platform-save { flex-wrap: wrap; }
+#guidance-save, #platform-save, #transfer-save { flex-wrap: wrap; }
 :is(.project-dialog, .editor-settings-dialog) {
   width: min(860px, calc(100vw - 36px));
   max-height: calc(100dvh - 48px);

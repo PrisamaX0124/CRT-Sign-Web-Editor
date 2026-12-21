@@ -381,6 +381,40 @@
     return measure;
   }
 
+  function saveProjectPreset(project, name, source = project) {
+    // 预设只保存牌面，避免每次保存时重复包含以前的预设。
+    if (!name.trim()) throw new Error('请填写预设名称');
+    const { presets, ...state } = source;
+    const preset = { id: uuid(), name: name.trim().slice(0, 80), state };
+    return { ...project, presets: [...(project.presets || []), preset] };
+  }
+
+  function removeProjectPreset(project, id) {
+    const { presets, ...state } = project;
+    const remaining = presets.filter(item => item.id !== id);
+    return remaining.length ? { ...state, presets: remaining } : state;
+  }
+
+  function applyProjectPreset(project, snapshot) {
+    const { presets, ...state } = snapshot;
+    return project.presets ? { ...state, presets: project.presets } : state;
+  }
+
+  function restoreProjectPresets(project, records, restore) {
+    if (records === undefined) return project;
+    if (!Array.isArray(records)) throw new Error('项目预设列表有误');
+    const identifiers = new Set();
+    const presets = records.map(record => {
+      if (!record || typeof record.id !== 'string' || !record.id || identifiers.has(record.id)
+          || typeof record.name !== 'string' || !record.name.trim() || !record.state || typeof record.state !== 'object' || Object.hasOwn(record.state, 'presets')) {
+        throw new Error('项目预设有误');
+      }
+      identifiers.add(record.id);
+      return { id: record.id, name: record.name.trim().slice(0, 80), state: restore(record.state) };
+    });
+    return presets.length ? { ...project, presets } : project;
+  }
+
   global.SignCore = {
     SVG_NS: SVG_NS,
     EXIT_COLOR: EXIT_COLOR,
@@ -402,6 +436,7 @@
     FONT_NUM_CONDENSED: FONT_NUM_CONDENSED,
     FONT_METRICS: FONT_METRICS,
     FONT_LOAD_SPECS: FONT_LOAD_SPECS,
+    saveProjectPreset, removeProjectPreset, applyProjectPreset, restoreProjectPresets,
     uuid: uuid,
     clamp: clamp,
     deepClone: deepClone,

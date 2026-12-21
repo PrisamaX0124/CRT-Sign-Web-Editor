@@ -128,6 +128,7 @@
         selectedElementId: App.selection.elementId,
         selectedElementIds: App.selectedIds(),
       });
+      global.EditorWorkflow?.review('guidance', App.state, App.layout);
       var dimensions = document.getElementById('guidance-preview-dimensions');
       if (dimensions) dimensions.textContent = App.layout.width + ' × ' + App.layout.height + ' 像素';
       document.getElementById('guidance-undo').disabled = !undoStack.length;

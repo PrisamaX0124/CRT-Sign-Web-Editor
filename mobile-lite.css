@@ -131,16 +131,24 @@
 .ml-brand-btn {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   min-width: 0;
   max-width: 100%;
   min-height: 36px;
-  padding: 4px 8px;
+  padding: 4px 8px 4px 6px;
   border-radius: 8px;
   font-size: 15px;
   font-weight: 650;
   letter-spacing: -0.02em;
   color: var(--text);
+}
+
+.ml-brand-icon {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  display: block;
+  border-radius: 5px;
 }
 
 .ml-brand-btn:active,
@@ -337,6 +345,25 @@
 .ml-switcher-menu a[aria-current="page"] {
   background: var(--accent-soft);
 }
+
+.ml-switcher-menu a span {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ml-switcher-menu a span::before {
+  content: '';
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 4.5px;
+  background: center / contain no-repeat;
+}
+
+.ml-switcher-menu a[href="index.html"] span::before { background-image: url("assets/editor-icons/guidance.svg"); }
+.ml-switcher-menu a[href="index.html?editor=transfer"] span::before { background-image: url("assets/editor-icons/transfer.svg"); }
+.ml-switcher-menu a[href="platform.html"] span::before { background-image: url("assets/editor-icons/platform.svg"); }
 
 .ml-switcher-menu img {
   width: 124px;
@@ -1519,6 +1546,44 @@
   color: var(--text-dim);
   font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
   font-variant-numeric: tabular-nums;
+}
+
+.ml-export-sheet .export-review {
+  display: flex;
+  width: 100%;
+  min-height: 42px;
+  padding: 9px 12px;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  background: var(--surface-soft);
+  color: var(--text);
+  gap: 8px;
+}
+
+.ml-export-sheet .export-review .export-review-icon {
+  width: 16px;
+  height: 16px;
+}
+
+.ml-export-sheet .export-review .export-review-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.ml-export-sheet .export-review .export-review-badge {
+  font-size: 11.5px;
+  padding: 2px 8px;
+}
+
+.ml-export-sheet .export-review.has-warnings {
+  border-color: color-mix(in srgb, var(--review-warn) 34%, var(--border));
+  background: color-mix(in srgb, var(--review-warn) 10%, var(--surface-soft));
+}
+
+.ml-export-sheet .export-review:active {
+  transform: scale(0.985);
 }
 
 .ml-scale-group {

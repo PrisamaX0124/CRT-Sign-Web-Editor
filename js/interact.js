@@ -2212,6 +2212,12 @@
           { id: 'el-paste', label: '粘贴到右侧', controlIcon: 'paste', shortcut: 'Ctrl+V', action: function () { global.SignClipboard?.paste(); } },
         );
         items.push({ type: 'separator' });
+        items.push(
+          ...global.EditorWorkflow.styleItems('guidance', el, values =>
+            App.update(project => State.updateElementProps(project, elementId, values)),
+          ),
+        );
+        items.push({ type: 'separator' });
         items.push({
           id: 'el-delete',
           label: '删除元素',

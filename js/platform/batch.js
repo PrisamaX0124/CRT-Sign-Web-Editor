@@ -1,7 +1,7 @@
 (function (global) {
   'use strict';
 
-  const layoutNames = { route: '全线吊板', station: '本站吊板', vertical: '纵向线路图' };
+  const layoutNames = { route: '全线吊板', station: '本站吊板', information: '本站信息', vertical: '纵向线路图' };
   const encoder = new TextEncoder();
 
   function stationName(station) {
@@ -21,6 +21,10 @@
   }
 
   function orientation(project, mode, direction, verticalSwapped) {
+    if (mode === 'information') {
+      const label = project.informationVariant === 'narrow' ? '纵向' : '横向';
+      return { filename: label, label };
+    }
     const name = directionName(direction);
     if (mode !== 'vertical') return { filename: name, label: name + ' · 前往' + terminalName(project, direction) };
     const variant = verticalName(project.verticalVariant);
@@ -57,8 +61,9 @@
     const selected = new Set(stationIds);
     const filenames = new Set();
     const double = mode === 'vertical' && project.verticalVariant === 'double';
-    const both = !double && directionChoice === 'both';
-    const direction = !double && directionChoice === 'reverse' ? -project.direction : project.direction;
+    const directional = mode !== 'information' && !double;
+    const both = directional && directionChoice === 'both';
+    const direction = directional && directionChoice === 'reverse' ? -project.direction : project.direction;
     const results = [];
     const opposites = new Map();
     for (const station of project.stations) {
@@ -75,8 +80,9 @@
         return { station, direction, verticalSwapped, filename, description: layout + ' · ' + details.label };
       }
       const first = resultFor(direction, project.verticalSwapped);
-      const second = double ? resultFor(direction, !project.verticalSwapped) : resultFor(-direction, project.verticalSwapped);
       results.push(first);
+      if (mode === 'information') continue;
+      const second = double ? resultFor(direction, !project.verticalSwapped) : resultFor(-direction, project.verticalSwapped);
       if (both) results.push(second);
       else opposites.set(first, second);
     }

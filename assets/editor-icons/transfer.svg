@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <defs>
+    <linearGradient id="transfer-bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#283956"/>
+      <stop offset="100%" stop-color="#162134"/>
+    </linearGradient>
+    <linearGradient id="transfer-sheen" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.16"/>
+      <stop offset="50%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <rect width="32" height="32" rx="8" fill="url(#transfer-bg)"/>
+  <rect width="32" height="32" rx="8" fill="url(#transfer-sheen)"/>
+  <rect x="0.75" y="0.75" width="30.5" height="30.5" rx="7.25" fill="none" stroke="#FFFFFF" stroke-opacity="0.16" stroke-width="1.5"/>
+  <path d="M11.2 10 16 5.2 20.8 10M16 6.8v6.8" fill="none" stroke="#FFFFFF" stroke-width="2.9" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="5" y="16" width="22" height="4" rx="2" fill="#FA3E5A"/>
+  <rect x="5" y="22" width="22" height="4" rx="2" fill="#3B8BFF"/>
+</svg>

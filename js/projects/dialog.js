@@ -82,6 +82,8 @@
     function controlsBusy() { return manager?.busy || submittingName || deletingProject; }
 
     function showStatus(state, message) {
+      // 重试完成前仍需保留备份入口。
+      if (state === 'saving' && indicator.dataset.saveState === 'failed') return;
       indicator.dataset.saveState = state;
       indicator.querySelector('[role="status"]').textContent = message;
       const failed = state === 'failed' || state === 'conflict';

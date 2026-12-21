@@ -2,6 +2,7 @@
 <html lang="zh-CN">
 <meta charset="UTF-8">
 <title>站台属性面板测试</title>
+<link rel="icon" type="image/svg+xml" href="../assets/editor-icons/platform.svg">
 <style>
   body { font: 14px system-ui; }
   iframe { display: block; width: 1280px; height: 860px; border: 1px solid #bbb; }
@@ -244,7 +245,7 @@
       element('batch-dialog').close();
     });
 
-    await test('桌面窄窗口横向滚动到右栏后，可使用色板、文字换乘、导出和删除控件', async function () {
+    await test('桌面窄窗口自动收起左栏后，可使用色板、文字换乘、导出和删除控件', async function () {
       frame.style.width = '769px';
       frame.style.height = '720px';
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
@@ -257,8 +258,8 @@
       frame.contentWindow.scrollTo(editor.documentElement.scrollWidth, 0);
       const panel = element('property-scroll').getBoundingClientRect();
       const deleteButton = element('station-delete').getBoundingClientRect();
-      assert(frame.contentWindow.scrollX > 0 && panel.left >= 0 && panel.right <= 770 &&
-        element('property-scroll').scrollWidth <= element('property-scroll').clientWidth, '应能横向滚动到右栏且显示完整控件');
+      assert(frame.contentWindow.scrollX === 0 && panel.left >= 0 && panel.right <= 770 &&
+        element('property-scroll').scrollWidth <= element('property-scroll').clientWidth, '应直接显示完整的右栏控件');
       assert(deleteButton.left >= panel.left && deleteButton.right <= panel.right && deleteButton.bottom <= frame.contentWindow.innerHeight + 1,
         '删除站点应可滚动到且完整显示，按钮底边为 ' + deleteButton.bottom + '，窗口高度为 ' + frame.contentWindow.innerHeight);
       const returnButton = element('return-to-settings').getBoundingClientRect();

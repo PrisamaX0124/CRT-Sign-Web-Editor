@@ -20,8 +20,8 @@
       },
       platform: {
         name: '站台标识',
-        editTitle: '站点管理与三种版式',
-        editDesc: '在底部「站点」抽屉增删站点、拖动排序或一键设为本站，支持批量文本编辑；顶部随时切换全线吊板、本站吊板和纵向线路图。',
+        editTitle: '站点管理与四种版式',
+        editDesc: '点底部「站点」可增删站点、调整站序或设为本站。顶部可切换全线吊板、本站吊板、本站信息和纵向线路图。',
         editTips: ['一键设为本站', '保留批量编辑站点', '一步直点圆形色带'],
         editVisual: 'edit-platform',
       },
@@ -273,11 +273,12 @@
         pngScaleId: 'transfer-png-scale',
         dimensionsId: 'transfer-dimensions',
         viewportId: 'transfer-preview-scroll',
-        projectOpenId: null,
+        projectOpenId: 'transfer-project-open',
         tabs: [
           { id: 'elements', label: '元素', icon: 'line' },
           { id: 'board', label: '牌面', icon: 'board' },
           { id: 'palettes', label: '色板', icon: 'palette' },
+          { id: 'projects', label: '我的项目', icon: 'project' },
         ],
       },
       platform: {
@@ -368,6 +369,7 @@
     topbar.innerHTML = `
       <div class="ml-topbar-left">
         <button type="button" class="ml-brand-btn" data-ml-action="switcher" aria-expanded="false" aria-label="切换编辑器，当前为${config.shortTitle}">
+          <img class="ml-brand-icon" src="assets/editor-icons/${editor}.svg" width="20" height="20" alt="" aria-hidden="true">
           <span class="ml-brand-label">${config.shortTitle}</span>
           <span class="ml-brand-badge">Lite</span>
           ${iconSvg('chevron')}
@@ -704,7 +706,10 @@
       }
 
       if (editor === 'transfer') {
-        if (tabId === 'elements') {
+        if (tabId === 'projects') {
+          closeSheets();
+          projectOpenBtn?.click();
+        } else if (tabId === 'elements') {
           openSheet('left', 'elements');
         } else if (tabId === 'palettes') {
           closeSheets();
@@ -750,6 +755,7 @@
         </div>
         <button type="button" class="dialog-close ml-sheet-close" data-control-icon="close" aria-label="关闭导出"></button>
       </div>
+      <button type="button" class="export-review" data-ml-review>导出前检查</button>
       <div class="ml-scale-group" role="group" aria-label="选择 PNG 倍率">
         <button type="button" data-ml-scale="1" aria-pressed="false">1× 标准</button>
         <button type="button" data-ml-scale="2" aria-pressed="true">2× 高清</button>
@@ -770,7 +776,18 @@
       return { width: Number(match[1]), height: Number(match[2]) };
     }
 
+    const reviewButton = exportSheet.querySelector('[data-ml-review]');
+    const desktopReview = document.getElementById(editor + '-review');
+    reviewButton.addEventListener('click', () => desktopReview?.click());
+
     function syncExportSheet() {
+      const reviewCount = Number(desktopReview?.dataset.reviewCount || 0);
+      if (global.EditorWorkflow?.syncTrigger) {
+        global.EditorWorkflow.syncTrigger(reviewButton, reviewCount);
+      } else {
+        reviewButton.textContent = desktopReview?.textContent || '导出前检查';
+        reviewButton.classList.toggle('has-warnings', desktopReview?.classList.contains('has-warnings'));
+      }
       for (const btn of scaleBtns) {
         btn.setAttribute('aria-pressed', String(Number(btn.dataset.mlScale) === selectedScale));
       }

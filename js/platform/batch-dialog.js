@@ -31,7 +31,8 @@
       const vertical = control('layout').value === 'vertical';
       const double = vertical && project.verticalVariant === 'double';
       const direction = control('direction');
-      direction.closest('.field').hidden = double;
+      const information = control('layout').value === 'information';
+      direction.closest('.field').hidden = double || information;
       function directionHint(value) {
         const arrow = vertical ? (value === 1 ? ' ↑' : ' ↓') : '';
         return '（' + batch.directionName(value) + '，前往' + batch.terminalName(project, value) + arrow + '）';
@@ -39,7 +40,11 @@
       direction.options[0].textContent = '当前行车方向' + directionHint(project.direction);
       direction.options[1].textContent = '反向行车方向' + directionHint(-project.direction);
       const help = control('layout-help');
-      help.hidden = !vertical;
+      help.hidden = !vertical && !information;
+      if (information) {
+        const name = project.informationVariant === 'narrow' ? '纵向' : '横向';
+        help.textContent = '按' + name + '生成，每站一张。可在本站信息的排版设置中切换款式。';
+      }
       if (!vertical) return;
       if (double) {
         const columns = global.PlatformState.verticalColumnDirections(project);

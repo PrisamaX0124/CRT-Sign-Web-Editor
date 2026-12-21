@@ -34,6 +34,8 @@
     'arrow-up': { d: 'M12 19V5m-6 6 6-6 6 6' },
     'arrow-down': { d: 'M12 5v14m-6-6 6 6 6-6' },
     'download': { d: 'M12 4v11m-4-4 4 4 4-4M5 19h14' },
+    'copy-style': { svg: '<rect x="4" y="4" width="14" height="5.5" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M18 6.8h1.5a1.5 1.5 0 0 1 1.5 1.5v1.6a1.5 1.5 0 0 1-1.5 1.5H12a1 1 0 0 0-1 1V14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><rect x="9.3" y="14" width="3.4" height="6" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.8"/>' },
+    'paste-style': { svg: '<path d="M18.6 4.4a2.2 2.2 0 0 1 0 3.1l-6.4 6.4-3.1-3.1 6.4-6.4a2.2 2.2 0 0 1 3.1 0Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M9.1 10.8C6.6 11.4 5.5 13.5 5.5 15.8c0 1.2-.8 2.1-1.9 2.4 1.4 1.1 3.5 1.6 5.4 1 1.8-.6 3.1-2.2 3.2-4.3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>' },
   };
   let activeHighlight = null;
 
@@ -484,10 +486,11 @@
     // 移动端长按触控不抢占原生菜单。
     if (document.documentElement.dataset.layout === 'mobile-lite' && event.pointerType === 'touch') return null;
 
-    const openDialog = document.querySelector('dialog[open]');
+    const openDialogs = [...document.querySelectorAll('dialog[open]')];
     const modalMask = document.querySelector('.modal-mask');
     if (modalMask) return null;
-    if (openDialog && !openDialog.contains(target)) return null;
+    if (openDialogs.length && !openDialogs.some(dialog => dialog.contains(target))) return null;
+    const openDialog = target.closest('dialog[open]') || openDialogs[openDialogs.length - 1] || null;
 
     const context = {
       event,
