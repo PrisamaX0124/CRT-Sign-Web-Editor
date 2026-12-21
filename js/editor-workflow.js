@@ -9,14 +9,16 @@
   };
   const guidanceTypeLabels = {
     'bilingual-text': '双语文本',
+    'small-bilingual-text': '小号双语文本',
+    'big-number': '大文本',
     'number-line': '数字线路',
-    'text-line': '文字线路',
+    'text-line': '文本线路',
+    'entrance': '出入口',
+    'exit': '出口',
     'arrow': '箭头',
     'icon': '图标',
-    'exit-code': '出口编号',
     'divider': '分隔线',
-    'color-block': '色块',
-    'space': '空白',
+    'space': '空白占位',
   };
   const reviewScopes = {
     guidance: '已检查空行、中英文与编号完整性，以及元素缩放比例。',
@@ -134,7 +136,9 @@
           if ('textEn' in props && !props.textEn.trim()) items.push({ message: itemPrefix + '没有英文', location, detail: '缺少英文内容', target });
           if ('textZh' in props && !props.textZh.trim()) items.push({ message: itemPrefix + '没有中文', location, detail: '缺少中文内容', target });
           if ('text' in props && !props.text.trim()) items.push({ message: itemPrefix + '没有文字', location, detail: '缺少文字内容', target });
-          if ('code' in props && !props.code.trim()) items.push({ message: itemPrefix + '没有编号', location, detail: '缺少出口编号', target });
+          if ('code' in props && !props.code.trim()) {
+            items.push({ message: itemPrefix + '没有编号', location, detail: type === 'entrance' ? '缺少出入口编号' : '缺少出口编号', target });
+          }
           if (type === 'number-line' && props.lines.some(line => !line.number.trim())) {
             items.push({ message: itemPrefix + '没有线路编号', location, detail: '存在空线路编号', target });
           }
@@ -198,7 +202,7 @@
       global.App?.select?.(target.id);
       global.EditorPanels?.expand?.('platform-properties');
       document.querySelector('#platform-properties [data-property-tab-button="edit"]')?.click?.();
-      document.querySelector('#station-list [data-station-id="' + target.id + '"]')?.scrollIntoView?.({ block: 'nearest' });
+      document.querySelector('#station-list [data-id="' + target.id + '"]')?.scrollIntoView?.({ block: 'nearest' });
     } else if (editor === 'transfer' && target.kind === 'line') {
       const lineBtn = document.querySelector('#transfer-groups [data-select-transfer="line:' + target.id + '"]')
         || document.querySelector('#transfer-sign [data-transfer-element="line:' + target.id + '"]');
@@ -210,7 +214,7 @@
         global.App?.select?.(target.id);
         global.EditorPanels?.expand?.('right-panel');
         document.querySelector('#right-panel [data-property-tab-button="edit"]')?.click?.();
-        document.querySelector('#sign-svg g.element[data-id="' + target.id + '"]')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+        document.querySelector('#sign-svg g.element[data-element-id="' + target.id + '"]')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
       } else if (target.kind === 'row') {
         global.App?.select?.(null);
         document.querySelector('#sign-svg [data-row-id="' + target.id + '"]')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });

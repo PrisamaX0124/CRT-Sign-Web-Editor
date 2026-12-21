@@ -426,10 +426,12 @@
 .canvas-grid { background: linear-gradient(to right, var(--canvas-dot) 1px, transparent 1px), linear-gradient(to bottom, var(--canvas-dot) 1px, transparent 1px) var(--canvas-background); background-size: 10px 10px; }
 .canvas-plain { background: var(--canvas-background); }
 .settings-card {
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--surface-soft);
-  padding: 2px 14px;
+  border: 0;
+  border-top: 1px solid var(--border-subtle);
+  border-bottom: 1px solid var(--border-subtle);
+  border-radius: 0;
+  background: transparent;
+  padding: 2px 0;
 }
 .settings-option {
   display: flex;

@@ -64,6 +64,9 @@
     let drag = null;
     let pinch = null;
     let zoom = null;
+    let resizeTimer = 0;
+    let lastViewportW = 0;
+    let lastViewportH = 0;
     let suppressClick = false;
     let clickTimer;
     const shackleOutline = 'M8 12V7a4 4 0 0 1 8 0v';
@@ -152,8 +155,8 @@
         viewport.offsetHeight - spacing.verticalSpace - spacing.borderHeight);
     }
 
-    function apply(nextScale, anchor, resetScroll) {
-      const spacing = viewportSpacing();
+    function apply(nextScale, anchor, resetScroll, cachedSpacing) {
+      const spacing = cachedSpacing || viewportSpacing();
       if (fitting && !locked) nextScale = fittedScale(spacing);
       scale = nextScale;
       const displayWidth = pixelSize(width * scale);
@@ -171,7 +174,7 @@
         left = spareWidth / 2;
         top = centeredTop(availableHeight, displayHeight, spacing.rowButtonHeight);
       } else if (anchor) {
-        const bounds = viewport.getBoundingClientRect();
+        const bounds = anchor.viewportBounds || viewport.getBoundingClientRect();
         const horizontal = positionForAnchor(anchor.x - bounds.left - viewport.clientLeft - spacing.paddingLeft,
           anchor.horizontalFraction, displayWidth, availableWidth);
         const vertical = positionForAnchor(anchor.y - bounds.top - viewport.clientTop - spacing.paddingTop,
@@ -262,14 +265,14 @@
       animateView(progress => {
         if (progress >= 1 && fit) {
           fitting = true;
-          apply(nextScale, null, true);
+          apply(nextScale, null, true, spacing);
           return;
         }
         const position = fit ? {
           x: originX + interpolate(fromX, toX, progress), y: originY + interpolate(fromY, toY, progress),
-          horizontalFraction: 0, verticalFraction: 0,
-        } : anchor;
-        apply(interpolate(start, nextScale, progress), position);
+          horizontalFraction: 0, verticalFraction: 0, viewportBounds: bounds,
+        } : { ...anchor, viewportBounds: bounds };
+        apply(interpolate(start, nextScale, progress), position, false, spacing);
       }, { value, targetScale: nextScale });
     }
 
@@ -429,18 +432,56 @@
       };
     }
 
+    function clearPinchTransform() {
+      paper.style.transform = '';
+      paper.style.transformOrigin = '';
+      paper.style.willChange = '';
+    }
+
+    function paintPinchPreview() {
+      if (!pinch) return;
+      pinch.frame = 0;
+      const ratio = pinch.currentScale / pinch.startScale;
+      const dx = pinch.currentX - (pinch.paperLeft + pinch.horizontalFraction * pinch.paperWidth * ratio);
+      const dy = pinch.currentY - (pinch.paperTop + pinch.verticalFraction * pinch.paperHeight * ratio);
+      // 捏合过程中只改 GPU transform，松手后再一次性按最终像素重排 SVG，避免移动端 120Hz 矢量重栅格掉帧。
+      paper.style.transform = `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0) scale(${ratio.toFixed(4)})`;
+      const percent = pinch.currentScale < minimumScale
+        ? Number((pinch.currentScale * 100).toPrecision(3))
+        : Math.round(pinch.currentScale * 100);
+      if (percent !== pinch.lastPercent && typeof global.CustomEvent === 'function' && typeof viewport.dispatchEvent === 'function') {
+        pinch.lastPercent = percent;
+        viewport.dispatchEvent(new global.CustomEvent('preview-zoom-change', {
+          detail: { scale: pinch.currentScale, percent, fitting: false, locked },
+        }));
+      }
+    }
+
     viewport.addEventListener('touchstart', event => {
       if (locked || !width || !height || event.touches.length !== 2) return;
       const metrics = touchMetrics(event.touches);
       if (!(metrics.distance > 0)) return;
       stopZoom();
       stopDrag();
-      const anchor = anchorAt({ clientX: metrics.x, clientY: metrics.y });
+      const bounds = paper.getBoundingClientRect();
+      const horizontalFraction = bounds.width > 0 ? (metrics.x - bounds.left) / bounds.width : 0.5;
+      const verticalFraction = bounds.height > 0 ? (metrics.y - bounds.top) / bounds.height : 0.5;
+      paper.style.transformOrigin = '0 0';
+      paper.style.willChange = 'transform';
       pinch = {
         startScale: scale,
+        currentScale: scale,
         startDistance: metrics.distance,
-        horizontalFraction: anchor.horizontalFraction,
-        verticalFraction: anchor.verticalFraction,
+        horizontalFraction,
+        verticalFraction,
+        paperLeft: bounds.left,
+        paperTop: bounds.top,
+        paperWidth: bounds.width,
+        paperHeight: bounds.height,
+        currentX: metrics.x,
+        currentY: metrics.y,
+        lastPercent: -1,
+        frame: 0,
       };
       if (event.cancelable) event.preventDefault();
     }, { passive: false });
@@ -451,19 +492,25 @@
       if (!(metrics.distance > 0)) return;
       if (event.cancelable) event.preventDefault();
       fitting = false;
-      const nextScale = scaleFromPinch(pinch.startScale, pinch.startDistance, metrics.distance);
-      apply(nextScale, {
-        x: metrics.x,
-        y: metrics.y,
-        horizontalFraction: pinch.horizontalFraction,
-        verticalFraction: pinch.verticalFraction,
-      });
+      pinch.currentScale = scaleFromPinch(pinch.startScale, pinch.startDistance, metrics.distance);
+      pinch.currentX = metrics.x;
+      pinch.currentY = metrics.y;
+      if (!pinch.frame) pinch.frame = global.requestAnimationFrame(paintPinchPreview);
     }, { passive: false });
 
     function stopPinch(event) {
       if (!pinch) return;
       if (event && event.touches && event.touches.length >= 2) return;
+      const finished = pinch;
       pinch = null;
+      if (finished.frame) global.cancelAnimationFrame(finished.frame);
+      clearPinchTransform();
+      apply(finished.currentScale, {
+        x: finished.currentX,
+        y: finished.currentY,
+        horizontalFraction: finished.horizontalFraction,
+        verticalFraction: finished.verticalFraction,
+      });
       suppressClick = true;
       clearTimeout(clickTimer);
       clickTimer = setTimeout(() => { suppressClick = false; }, 120);
@@ -472,13 +519,36 @@
     viewport.addEventListener('touchend', stopPinch);
     viewport.addEventListener('touchcancel', stopPinch);
 
-    if (global.ResizeObserver) new global.ResizeObserver(() => refresh()).observe(viewport);
-    else global.addEventListener('resize', () => refresh());
+    function runResizeRefresh() {
+      resizeTimer = 0;
+      const w = viewport.offsetWidth;
+      const h = viewport.offsetHeight;
+      if (w === lastViewportW && h === lastViewportH) return;
+      lastViewportW = w;
+      lastViewportH = h;
+      refresh();
+    }
+
+    function handleResize() {
+      // 浏览器中放到紧随其后的宏任务执行：既杜绝 ResizeObserver 循环告警，又能赶在下一帧绘制前及时更新尺寸；Node 单元测试同步执行。
+      if (typeof document !== 'undefined' && typeof document.createElement === 'function' && typeof global.setTimeout === 'function') {
+        if (!resizeTimer) resizeTimer = global.setTimeout(runResizeRefresh, 0);
+        return;
+      }
+      runResizeRefresh();
+    }
+
+    if (global.ResizeObserver) new global.ResizeObserver(handleResize).observe(viewport);
+    else global.addEventListener('resize', handleResize);
 
     function resetInteraction() {
       stopZoom();
       stopDrag();
-      pinch = null;
+      if (pinch) {
+        if (pinch.frame) global.cancelAnimationFrame(pinch.frame);
+        pinch = null;
+        clearPinchTransform();
+      }
       clearTimeout(clickTimer);
       suppressClick = false;
     }

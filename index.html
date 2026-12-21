@@ -15,13 +15,13 @@
   <script src="js/editor-preferences.js?v=a5dec62c88ac"></script>
   <link rel="preload" href="fonts-subsets/MiSans-Regular/00.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="fonts.css?v=fdf72247cc96">
-  <link rel="stylesheet" href="style.css?v=7a0ef8114075">
-  <link rel="stylesheet" href="platform.css?v=d6cc8efacb92">
-  <link rel="stylesheet" href="transfer.css?v=4d9979c26e96">
+  <link rel="stylesheet" href="style.css?v=e4eee72c1294">
+  <link rel="stylesheet" href="platform.css?v=f004633cd0c1">
+  <link rel="stylesheet" href="transfer.css?v=ab1def54df64">
   <link rel="stylesheet" href="project-dialog.css?v=95fecd011ee2">
   <link rel="stylesheet" href="image-upload.css?v=acaca4cf84e1">
-  <link rel="stylesheet" href="editor-interface.css?v=f1acf8d60a06">
-  <link rel="stylesheet" href="mobile-lite.css?v=7ee2a7a1ccf5">
+  <link rel="stylesheet" href="editor-interface.css?v=28f6051f110c">
+  <link rel="stylesheet" href="mobile-lite.css?v=25563022cfc0">
 </head>
 <body class="editor-page" data-editor="guidance">
 
@@ -198,7 +198,7 @@
       <div class="image-export" role="group" aria-label="图片导出">
         <div class="image-export-primary">
           <button type="button" class="btn btn-primary" id="guidance-export-png">导出 PNG</button>
-          <select id="guidance-png-scale" aria-label="PNG 倍率" title="PNG 倍率"><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option></select>
+          <select id="guidance-png-scale" aria-label="PNG 倍率" title="PNG 倍率"><option value="1">1×</option><option value="2" selected>2×</option><option value="4">4×</option></select>
           <button type="button" class="btn image-export-copy" id="guidance-copy-png" data-control-icon="copy" aria-label="复制 PNG" title="将当前倍率 PNG 复制到剪贴板"><span class="control-hint" aria-hidden="true"><span>复制 PNG</span></span></button>
         </div>
         <div class="image-export-secondary">
@@ -241,8 +241,12 @@
         </div>
         <div class="preview-toolbar-actions">
           <div class="history-actions" role="group" aria-label="撤销与重做">
-            <button type="button" id="transfer-undo" class="icon-btn" data-control-icon="undo" title="撤销" aria-label="撤销" disabled></button>
-            <button type="button" id="transfer-redo" class="icon-btn" data-control-icon="redo" title="重做" aria-label="重做" disabled></button>
+            <button type="button" id="transfer-undo" class="icon-btn" data-control-icon="undo" title="撤销" aria-label="撤销" aria-keyshortcuts="Control+Z Meta+Z" disabled>
+              <span class="control-hint" aria-hidden="true"><kbd>Ctrl / ⌘</kbd><kbd>Z</kbd><span>撤销</span></span>
+            </button>
+            <button type="button" id="transfer-redo" class="icon-btn" data-control-icon="redo" title="重做" aria-label="重做" aria-keyshortcuts="Control+Shift+Z Meta+Shift+Z" disabled>
+              <span class="control-hint" aria-hidden="true"><kbd>Ctrl / ⌘</kbd><kbd>Shift</kbd><kbd>Z</kbd><span>重做</span></span>
+            </button>
           </div>
         </div>
       </div>
@@ -350,11 +354,17 @@
             </div>
             <div class="field" hidden>
               <label for="transfer-line-english-name">英文名称</label>
-              <input id="transfer-line-english-name" type="text" maxlength="80">
+              <div class="input-with-action">
+                <input id="transfer-line-english-name" type="text" maxlength="80">
+                <button type="button" class="btn pinyin-btn" id="transfer-line-pinyin" title="根据中文线路名自动生成拼音/英文">拼音</button>
+              </div>
             </div>
-            <div class="field line-pattern-heading" hidden>
-              <span class="section-title" id="transfer-line-large-name-label">放大线路名</span>
-              <button type="button" id="transfer-line-large-name" class="platform-switch" role="switch" aria-labelledby="transfer-line-large-name-label" aria-checked="false"><span aria-hidden="true"></span></button>
+            <div class="field" hidden>
+              <div class="line-pattern-heading">
+                <span class="section-title" id="transfer-line-large-name-label">放大线路名</span>
+                <button type="button" id="transfer-line-large-name" class="platform-switch" role="switch" aria-labelledby="transfer-line-large-name-label" aria-checked="false"><span aria-hidden="true"></span></button>
+              </div>
+              <p class="hint-text">突出显示中文线路名，末尾「线」字自动缩小并与英文对齐。</p>
             </div>
             <div class="field">
               <label for="transfer-line-color-value">线路色</label>
@@ -390,7 +400,7 @@
       <div class="image-export" role="group" aria-label="图片导出">
         <div class="image-export-primary">
           <button type="button" class="btn btn-primary" id="transfer-export-image">导出 PNG</button>
-          <select id="transfer-png-scale" aria-label="PNG 倍率" title="PNG 倍率"><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option></select>
+          <select id="transfer-png-scale" aria-label="PNG 倍率" title="PNG 倍率"><option value="1">1×</option><option value="2" selected>2×</option><option value="4">4×</option></select>
           <button type="button" class="btn image-export-copy" id="transfer-copy-png" data-control-icon="copy" aria-label="复制 PNG" title="将当前倍率 PNG 复制到剪贴板"><span class="control-hint" aria-hidden="true"><span>复制 PNG</span></span></button>
         </div>
         <div class="image-export-secondary">
@@ -405,35 +415,37 @@
   <!-- 通知与对话框 -->
   <div id="modal-root"></div>
 
-  <script src="js/core.js?v=5826b0329a23"></script>
+  <script src="js/core.js?v=2ff74904fcd4"></script>
+  <script src="js/pinyin.js"></script>
+  <script src="js/templates.js"></script>
   <script src="fonts-subsets/manifest.js?v=3c910ad57ca3"></script>
   <script src="js/font-manager.js?v=35c145161a91"></script>
   <script src="js/palettes.js?v=6b78e06411fb"></script>
-  <script src="js/palette-manager.js?v=e9c43bef4b6d"></script>
+  <script src="js/palette-manager.js?v=aa6b3a4276e4"></script>
   <script src="js/icons.js?v=56f8223a7f88"></script>
   <script src="js/directions.js?v=ee4de99a856a"></script>
   <script src="js/state.js?v=14135bacc7bc"></script>
   <script src="js/render.js?v=21e2c804fa4f"></script>
-  <script src="js/editor-motion.js?v=4f0a9a2097e5"></script>
+  <script src="js/editor-motion.js?v=de6c62607d3a"></script>
   <script src="js/editor-loader.js?v=5a05ea5478cf"></script>
-  <script src="js/editor-controls.js?v=31b0aedcc35e"></script>
+  <script src="js/editor-controls.js?v=4f1d9cd68a65"></script>
   <script src="js/context-menu.js?v=2bf64d2dee30"></script>
-  <script src="js/notifications.js?v=b1c6888661ad"></script>
-  <script src="js/editor-workflow.js?v=bb23e101672a"></script>
+  <script src="js/notifications.js?v=3753fb2d6028"></script>
+  <script src="js/editor-workflow.js?v=962d87eedcf6"></script>
   <script src="js/editor-panels.js?v=9bcdebbfe14f"></script>
   <script src="js/property-tabs.js?v=3bf1ec5addf4"></script>
-  <script src="js/preview-zoom.js?v=9b53a302b314"></script>
+  <script src="js/preview-zoom.js?v=7b5ca567f6e8"></script>
   <script src="js/element-alignment.js?v=a31b896e9f69"></script>
-  <script src="js/ui.js?v=f569355b711e"></script>
+  <script src="js/ui.js?v=39c685611515"></script>
   <script src="js/clipboard.js?v=db53737a7543"></script>
   <script src="js/presets.js?v=c27f1656b2a2"></script>
-  <script src="js/storage.js?v=b763d0e4a1b0"></script>
-  <script src="js/exporters.js?v=8a30a5777be4"></script>
+  <script src="js/storage.js?v=3e63266dfdd4"></script>
+  <script src="js/exporters.js?v=9448d85e2b12"></script>
   <script src="js/image-upload.js?v=8d411cabd618"></script>
   <script src="js/image-upload-dialog.js?v=c2c10b20959b"></script>
-  <script src="js/color-picker.js?v=ff9a1681fc76"></script>
-  <script src="js/panel.js?v=273a75da3595"></script>
-  <script src="js/interact.js?v=0194b92bed73"></script>
+  <script src="js/color-picker.js?v=b2af3974ae6e"></script>
+  <script src="js/panel.js?v=8b2b89d4620b"></script>
+  <script src="js/interact.js?v=1d4be9e3b7bb"></script>
   <script>
     if (new URLSearchParams(location.search).get('editor') === 'transfer') {
       document.title = 'CRT标识编辑器 - 换乘标识';
@@ -464,9 +476,9 @@
   <script src="js/platform/patterns.js?v=aa029c6c971b"></script>
   <script src="js/transfer/state.js?v=a7fcd6608db0"></script>
   <script src="js/transfer/render.js?v=74cf76bb31c9"></script>
-  <script src="js/transfer/main.js?v=ee4f928eb980"></script>
+  <script src="js/transfer/main.js?v=da93b868a78f"></script>
   <script src="js/editor-settings.js?v=b75c29247902"></script>
-  <script src="js/mobile-lite.js?v=7bd3059550ca"></script>
-  <script src="js/editor-tutorial.js?v=cc84f8a3d1b6"></script>
+  <script src="js/mobile-lite.js?v=dec5f871aa44"></script>
+  <script src="js/editor-tutorial.js?v=9ab5436f5730"></script>
 </body>
 </html>

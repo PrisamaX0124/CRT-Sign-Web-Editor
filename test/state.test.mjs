@@ -38,9 +38,9 @@ test('contrastTextColor 按亮度选黑/白', () => {
 });
 
 test('lineColorFor 查询上海线路色', () => {
-  assert.deepEqual(Core.lineColorFor('1'), { line: '1', bg: '#E3002B', fg: '#FFFFFF' });
-  assert.deepEqual(Core.lineColorFor(3), { line: '3', bg: '#FCD600', fg: '#000000' }); // 数字宽松匹配
-  assert.equal(Core.lineColorFor('99'), null);
+  assert.deepEqual(Core.lineColorFor('1', 'shanghai'), { line: '1', bg: '#E3002B', fg: '#FFFFFF' });
+  assert.deepEqual(Core.lineColorFor(3, 'shanghai'), { line: '3', bg: '#FCD600', fg: '#000000' }); // 数字宽松匹配
+  assert.equal(Core.lineColorFor('99', 'shanghai'), null);
 });
 
 test('LINE_COLORS 覆盖 23 条线路（1–23 全量）', () => {
@@ -50,7 +50,7 @@ test('LINE_COLORS 覆盖 23 条线路（1–23 全量）', () => {
       '13', '14', '15', '16', '17', '18', '19', '20', '21', '22', '23']);
 });
 
-test('lineColorFor(city)：重庆/成都线路色查询，缺省与非法城市回退上海', () => {
+test('lineColorFor(city)：重庆/成都/上海线路色查询，缺省与非法城市回退重庆', () => {
   assert.equal(Core.lineColorFor('3', 'chongqing').bg, '#003DA5');
   assert.equal(Core.lineColorFor('15', 'chongqing').bg, '#0057B7');
   assert.equal(Core.lineColorFor('28', 'chongqing').bg, '#0057B7'); // 潘通2935C 共用
@@ -59,8 +59,8 @@ test('lineColorFor(city)：重庆/成都线路色查询，缺省与非法城市�
   assert.equal(Core.lineColorFor('33', 'chengdu').bg, '#8EDD65');
   assert.equal(Core.lineColorFor('24', 'chengdu'), null);          // 成都无 24/25/31 号线
   assert.equal(Core.lineColorFor('1', 'shanghai').bg, '#E3002B');
-  assert.equal(Core.lineColorFor('1').bg, '#E3002B');              // 缺省城市 = 上海
-  assert.equal(Core.lineColorFor('1', 'nowhere').bg, '#E3002B');   // 非法城市回退上海
+  assert.equal(Core.lineColorFor('1').bg, '#E4002B');              // 缺省城市 = 重庆
+  assert.equal(Core.lineColorFor('1', 'nowhere').bg, '#E4002B');   // 非法城市回退重庆
 });
 
 test('citySwatches：三城色板去重合并 + 通用色收尾', () => {

@@ -60,7 +60,7 @@
     selection: { elementId: null, elementIds: [], anchorId: null },
     presetPreviewId: null,        // 右栏预设预览模式
     // 编辑器偏好（非标识牌数据，localStorage 持久化；main.js 启动时以存档覆盖）
-    prefs: { autoLineColor: true, paletteCity: 'shanghai' },
+    prefs: { autoLineColor: true, paletteCity: 'chongqing' },
 
     /** 状态变更入口：pureFn(sign) → 新 sign；continuous用于显式结束的指针会话。 */
     update: function (pureFn, key, options) {
@@ -454,7 +454,7 @@
     return new Promise(function (resolve) {
       var previousFocus = document.activeElement;
       var mask = h('div', { class: 'modal-mask' });
-      var modal = h('div', { class: 'modal' }, [
+      var modal = h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true' }, [
         h('h3', { text: title || '确认操作' }),
         h('div', { class: 'modal-body', text: message }),
         h('div', { class: 'modal-actions' }, [
@@ -465,10 +465,18 @@
         ]),
       ]);
       mask.appendChild(modal);
+      function onKeyDown(ev) {
+        if (ev.key !== 'Escape') return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        finish(false);
+      }
       function finish(confirmed) {
+        document.removeEventListener('keydown', onKeyDown, true);
         if (dismissDialog(mask, previousFocus)) resolve(confirmed);
       }
       dialogCancellations.set(mask, function () { finish(false); });
+      document.addEventListener('keydown', onKeyDown, true);
       mask.addEventListener('click', function (ev) {
         var act = ev.target.getAttribute && ev.target.getAttribute('data-act');
         if (act === 'ok' || act === 'cancel' || ev.target === mask) {
@@ -492,7 +500,7 @@
         class: 'modal-input', type: 'text', value: defaultValue || '', placeholder: placeholder || '',
       });
       var mask = h('div', { class: 'modal-mask' });
-      var modal = h('div', { class: 'modal' }, [
+      var modal = h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true' }, [
         h('h3', { text: title || '输入' }),
         h('div', { class: 'modal-body', text: message }),
         input,
@@ -502,8 +510,18 @@
         ]),
       ]);
       mask.appendChild(modal);
-      function done(value) { if (dismissDialog(mask, previousFocus)) resolve(value); }
+      function onKeyDown(ev) {
+        if (ev.key !== 'Escape') return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        done(null);
+      }
+      function done(value) {
+        document.removeEventListener('keydown', onKeyDown, true);
+        if (dismissDialog(mask, previousFocus)) resolve(value);
+      }
       dialogCancellations.set(mask, function () { done(null); });
+      document.addEventListener('keydown', onKeyDown, true);
       mask.addEventListener('click', function (ev) {
         var act = ev.target.getAttribute && ev.target.getAttribute('data-act');
         if (act === 'ok' || act === 'cancel' || ev.target === mask) {

@@ -165,6 +165,10 @@
           const exportSheet = doc.querySelector('.ml-export-sheet');
           await waitFor(() => isVisible(win, exportSheet), 3000);
           assert(isVisible(win, exportSheet), '应弹出轻量 PNG 导出面板');
+          const backdropStyle = win.getComputedStyle(doc.querySelector('.ml-popover-backdrop'));
+          assert(!backdropStyle.backdropFilter || backdropStyle.backdropFilter === 'none', '全屏遮罩不应启用 backdrop-filter 模糊以免手机端掉帧');
+          const exportStyle = win.getComputedStyle(exportSheet);
+          assert(exportStyle.backdropFilter && exportStyle.backdropFilter.includes('blur('), '手机端浮层应具备轻量毛玻璃质感');
           const activeScale = exportSheet.querySelector('[data-ml-scale][aria-pressed="true"]');
           assert(activeScale && activeScale.dataset.mlScale === '2', '默认导出倍率应为 2×');
           assert(!exportSheet.textContent.includes('SVG') && !exportSheet.textContent.includes('图床') && !exportSheet.textContent.includes('批量生成'),
@@ -236,8 +240,9 @@
         await repaint(win);
         assert(trackAdd.getAttribute('aria-expanded') === 'false', '再次点击应收起添加抽屉并复原为 ＋');
 
-        // 积木轨道立刻列出新元素胶囊，点胶囊即可选中
-        const chip = doc.querySelector('.ml-track-chip');
+        // 积木轨道立刻列出新元素胶囊，点新添加的图标胶囊即可选中
+        const chips = [...doc.querySelectorAll('.ml-track-chip')];
+        const chip = chips.at(-1);
         assert(chip && isVisible(win, chip), '积木轨道应显示已添加元素的胶囊');
         chip.click();
         await repaint(win);

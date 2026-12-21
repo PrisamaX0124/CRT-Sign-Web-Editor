@@ -767,11 +767,11 @@
         const picker = button.closest('.color-picker');
         assert(window.getComputedStyle(button).borderRadius === '7px' &&
           window.getComputedStyle(picker.querySelector('.current-color')).borderRadius === '4px' &&
-          window.getComputedStyle(options.querySelector('.custom-color')).borderRadius === '6px' &&
-          window.getComputedStyle(picker.querySelector('.hex-input')).borderRadius === '6px', '颜色按钮、色样、自选颜色和输入框应使用原有圆角');
+          window.getComputedStyle(options.querySelector('.custom-color')).borderRadius === '50%' &&
+          window.getComputedStyle(picker.querySelector('.hex-input')).borderRadius === '6px', '颜色按钮、色样、圆形自选按钮和输入框应使用统一圆角');
         const swatches = Array.from(options.querySelectorAll('.cp-swatch'), swatch => swatch.getBoundingClientRect());
-        assert(swatches.length > 8 && swatches.slice(0, 8).every(swatch => swatch.top === swatches[0].top) &&
-          swatches[8].top > swatches[0].top, '右侧栏每排应有八个色块');
+        assert(swatches.length > 6 && swatches.slice(0, 6).every(swatch => Math.abs(swatch.top - swatches[0].top) < 1) &&
+          swatches[6].top > swatches[0].top, '右侧栏每排应有六个大字号圆形色块');
         button.click();
         await finishAnimations(animations(options));
         assert(window.getComputedStyle(options).display === 'none', '收起后应释放占用空间');
@@ -780,7 +780,10 @@
 
       if (editor.path !== 'index.html') {
         await test(editor.name + '：底纹开关的圆点与设置面板一起过渡', async function () {
-          if (editor.path.includes('transfer')) select();
+          if (editor.path.includes('transfer')) {
+            app.update(() => window.TransferState.create());
+            select();
+          }
           document.querySelector('[data-property-tab-button="appearance"]').click();
           const button = document.getElementById('line-pattern-enabled');
           const options = document.getElementById('line-pattern-controls');

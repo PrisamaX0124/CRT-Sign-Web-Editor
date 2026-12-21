@@ -582,6 +582,13 @@
       $('station-transfers').setCustomValidity('');
       $('new-transfer-number').value = '';
       $('new-transfer-number').setCustomValidity('');
+      var offsetDetails = $('element-offset-details');
+      if (offsetDetails) {
+        var curOffset = App.state.adjustments[App.selectedKey];
+        var hasOffset = !!(curOffset && (curOffset.x || curOffset.y));
+        // 选中普通站点且无偏移时默认收起像素微调，让底部「站点操作」一屏可见；选中非站点元素或已有偏移时展开。
+        offsetDetails.open = !showStation || multiple || hasOffset;
+      }
       if (previousPanelSelection) {
         var direction = switchedSection ? (hasSelection ? 1 : -1) : 0;
         global.EditorMotion.reveal(hasSelection ? selection : settings, direction);
@@ -619,18 +626,42 @@
     var widthInGrids = size.width / Core.SIGN_GRID_SIZE;
     var standardLength = Number.isInteger(widthInGrids) && widthInGrids >= 1 && widthInGrids <= 15;
     var standardHeight = size.height === 192 || size.height === 256;
+    var firstStation = state.stations[0];
+    var lastStation = state.stations[state.stations.length - 1];
+    var firstLabel = (firstStation && (firstStation.zh || firstStation.en || firstStation.code)) || '列表首站';
+    var lastLabel = (lastStation && (lastStation.zh || lastStation.en || lastStation.code)) || '列表末站';
+    var dirFirst = '开往 ' + firstLabel + (hanging ? ' ←' : ' ↓');
+    var dirLast = '开往 ' + lastLabel + (hanging ? ' →' : ' ↑');
+    var travelSelect = $('travel-direction');
+    if (travelSelect.options[0].textContent !== dirFirst) travelSelect.options[0].textContent = dirFirst;
+    if (travelSelect.options[1].textContent !== dirLast) travelSelect.options[1].textContent = dirLast;
     if (layoutMode !== state.mode) {
       $('output-width-label').textContent = hanging ? '吊板长度' : '固定宽度';
       $('output-height-label').textContent = hanging ? '吊板短边' : information ? '牌面高度' : '高度';
-      ['hanging-length', 'hanging-height', 'hanging-length-labels', 'hanging-height-labels'].forEach(function (id) {
-        $(id).hidden = !hanging;
+      ['hanging-length', 'hanging-height', 'hanging-length-labels', 'hanging-height-labels', 'hanging-grid-note', 'hanging-height-presets'].forEach(function (id) {
+        if ($(id)) $(id).hidden = !hanging;
       });
-      $('travel-direction').options[0].textContent = hanging ? '前往列表首站 ←' : '前往列表首站 ↓';
-      $('travel-direction').options[1].textContent = hanging ? '前往列表末站 →' : '前往列表末站 ↑';
       layoutMode = state.mode;
+    }
+    var hangingPresets = $('hanging-height-presets');
+    if (hangingPresets) {
+      hangingPresets.hidden = !hanging;
+      for (const chip of hangingPresets.querySelectorAll('[data-hanging-height]')) {
+        const matched = Number(chip.dataset.hangingHeight) === size.height;
+        chip.classList.toggle('active', matched);
+        chip.setAttribute('aria-pressed', String(matched));
+      }
     }
     $('output-width').readOnly = !hanging;
     $('vertical-layout-controls').hidden = state.mode !== 'vertical';
+    var verticalSeg = $('vertical-variant-seg');
+    if (verticalSeg) {
+      for (const btn of verticalSeg.querySelectorAll('[data-vertical-variant]')) {
+        const matched = btn.dataset.verticalVariant === state.verticalVariant;
+        btn.classList.toggle('active', matched);
+        btn.setAttribute('aria-pressed', String(matched));
+      }
+    }
     $('swap-vertical-columns').hidden = state.verticalVariant !== 'double';
     $('travel-direction-label').textContent = !hanging && state.verticalVariant === 'double' ? '基准行车方向（与吊板共用）' : '列车行驶方向';
     var lengthDescription = standardLength ? widthInGrids + ' 格' : '自定义';
@@ -729,6 +760,14 @@
   ['code', 'zh', 'en'].forEach(function (key) {
     $('station-' + key).addEventListener('input', function (event) { var patch = {}; patch[key] = event.target.value; patchStation(patch, App.selectedId + ':' + key); });
   });
+  $('station-en-pinyin')?.addEventListener('click', function () {
+    var station = live();
+    if (!station || !global.SignPinyin) return;
+    var generated = global.SignPinyin.toEnglish(station.zh);
+    if (!generated) { notice('请先填写中文站名', 'warning'); return; }
+    $('station-en').value = generated;
+    patchStation({ en: generated }, App.selectedId + ':en');
+  });
   $('station-transfers').addEventListener('change', function (event) {
     try { patchStation({ transfers: S.parseTransfers(event.target.value, App.state.city) }); event.target.setCustomValidity(''); }
     catch (err) { event.target.setCustomValidity(err.message); notice(err.message, 'warning'); }
@@ -791,6 +830,22 @@
     const pixels = Number(chip.dataset.infoHeight);
     if (Number.isFinite(pixels) && setSize({ height: pixels })) {
       notice('牌面高度已设为 ' + pixels + ' px', 'information');
+    }
+  });
+  $('hanging-height-presets')?.addEventListener('click', event => {
+    const chip = event.target.closest('[data-hanging-height]');
+    if (!chip) return;
+    const pixels = Number(chip.dataset.hangingHeight);
+    if (Number.isFinite(pixels) && App.update(state => S.setHangingHeight(state, pixels))) {
+      notice('吊板短边已设为 ' + (pixels === 192 ? '地铁（192 px）' : '单轨（256 px）'), 'information');
+    }
+  });
+  $('vertical-variant-seg')?.addEventListener('click', event => {
+    const btn = event.target.closest('[data-vertical-variant]');
+    if (!btn) return;
+    const variant = btn.dataset.verticalVariant;
+    if (App.update(state => S.setVerticalVariant(state, variant))) {
+      notice('已切换纵向线路图版式', 'information');
     }
   });
   $('vertical-variant').addEventListener('change', function(event) { App.update(function(state){return S.setVerticalVariant(state,event.target.value);}); });
@@ -896,6 +951,14 @@
   $('batch-text').addEventListener('input', function () { updateBatchPreview(true); });
   $('batch-dialog').addEventListener('click', function (event) {
     if (event.target === $('batch-dialog')) $('batch-dialog').close();
+  });
+  $('batch-insert-sample')?.addEventListener('click', function () {
+    var box = $('batch-text');
+    var current = box.value.trimEnd();
+    var sample = '06\t新示例站\tXinshili\t1,6\t暂未开通';
+    box.value = current ? current + '\n' + sample : '01\t沙坪坝\tShapingba\t1,9\t\n' + sample;
+    updateBatchPreview(true);
+    box.focus();
   });
   $('batch-copy-tsv').addEventListener('click', function () {
     var header = '编号\t中文站名\t英文站名\t换乘线路\t状态';
@@ -1010,6 +1073,38 @@
       });
       card.append(load, remove); list.appendChild(card);
     });
+    var templates = global.SignTemplates?.platform?.() || [];
+    if (templates.length) {
+      var tplWrap = document.createElement('div');
+      tplWrap.className = 'template-section';
+      var tplTitle = document.createElement('div');
+      tplTitle.className = 'template-section-title';
+      tplTitle.textContent = '常用参考模板（一键套用）';
+      var tplList = document.createElement('div');
+      tplList.className = 'template-list';
+      templates.forEach(function (tpl) {
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'template-card';
+        btn.dataset.templateId = tpl.id;
+        var strong = document.createElement('strong');
+        strong.textContent = tpl.name;
+        var small = document.createElement('small');
+        small.textContent = tpl.summary;
+        btn.append(strong, small);
+        btn.addEventListener('click', function () {
+          var next = tpl.build();
+          App.update(project => Core.applyProjectPreset(project, next), null, { replaceProject: true, clearSelection: true });
+          App.selectedId = next.currentId;
+          App.deselect();
+          paintInteraction();
+          notice('已套用模板「' + tpl.name + '」（可按 Ctrl+Z 撤销）', 'success');
+        });
+        tplList.appendChild(btn);
+      });
+      tplWrap.append(tplTitle, tplList);
+      list.appendChild(tplWrap);
+    }
     list.scrollTop = scroll;
   }
   function showPresetDialog() {
@@ -1099,6 +1194,7 @@
   }
   global.PlatformExport = { buildSVG: buildSVG, drawSVG: drawExportSVG, prepare: prepareExport, pngBlob: pngBlob, exportFile: exportFile, copyPNG: copyPNG };
   $('export-svg').addEventListener('click', function () { exportFile('svg'); }); $('export-png').addEventListener('click', function () { exportFile('png'); });
+  if (global.SignExporters?.bindScalePreference) SignExporters.bindScalePreference($('png-scale'));
   if ($('copy-png')) $('copy-png').addEventListener('click', copyPNG);
   global.ImageUploadDialog.addButton($('export-svg'), async function () {
     var prepared = await prepareExport(App.state);
@@ -1413,6 +1509,7 @@
       return function () {
         var mode = App.state.mode;
         var vertical = mode === 'vertical';
+        var patternEnabled = Boolean(App.state.linePattern && App.state.linePattern.enabled);
         return {
           title: '站台标识牌面',
           subtitle: names[mode],
@@ -1460,6 +1557,21 @@
               keepOpen: true,
               action: function () { if (App.update(S.swapVerticalColumns)) notice('已交换左右两列', 'success'); },
             } : null,
+            {
+              id: 'pf-board-line-pattern',
+              label: '线路底纹',
+              checked: patternEnabled,
+              action: function () {
+                var next = !(App.state.linePattern && App.state.linePattern.enabled);
+                if (set({ linePattern: Object.assign({}, App.state.linePattern, { enabled: next }) })) {
+                  notice(next ? '已启用线路底纹' : '已关闭线路底纹', 'success');
+                }
+                if (App.selectedKey) App.deselect();
+                global.EditorPanels.expand('platform-properties');
+                propertyTabs.show('appearance');
+                Menu.highlightTarget($('line-pattern-section'));
+              },
+            },
             { type: 'separator' },
             ...global.EditorWorkflow.styleItems('platform', App.state, values =>
               App.update(project => S.settings(project, values)),

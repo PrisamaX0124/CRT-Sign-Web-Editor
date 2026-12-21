@@ -86,8 +86,8 @@
       tab('edit');
       assert(visible('show-station-direction'), '本站吊板缺少行车提示设置');
       mode('vertical');
-      assert(!visible('hanging-length') && visible('vertical-variant') && visible('output-height') && element('output-width').readOnly, '纵向版式应直接显示尺寸且锁定宽度');
-      change('vertical-variant', 'double');
+      assert(!visible('hanging-length') && visible('vertical-variant-seg') && visible('output-height') && element('output-width').readOnly, '纵向版式应直接显示图示分段与尺寸且锁定宽度');
+      editor.querySelector('#vertical-variant-seg [data-vertical-variant="double"]').click();
       assert(visible('swap-vertical-columns'), '双列缺少交换按钮');
     });
 

@@ -91,7 +91,7 @@
       const wrapper = nativeSelect.closest('.custom-select');
       const trigger = wrapper?.querySelector('.custom-select-trigger');
       assert(wrapper && trigger, 'PNG 倍率选择器应被自定义下拉接管');
-      assert(trigger.textContent.trim() === '1×', '触发按钮应显示当前选项');
+      assert(trigger.textContent.trim() === nativeSelect.selectedOptions[0].textContent.trim(), '触发按钮应显示当前选项');
 
       trigger.click();
       await repaint(win);

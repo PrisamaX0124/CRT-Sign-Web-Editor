@@ -252,6 +252,8 @@
     win = frame.contentWindow;
     doc = win.document;
     await waitReady(win);
+    win.App.update(() => win.TransferState.create());
+    await repaint(win);
 
     await test('换乘标识：线路色带无歧义开关、子面板强调高亮与牌面菜单变化', async () => {
       const lineBtn = doc.querySelector('#transfer-groups [data-select-transfer^="line:"]');
@@ -360,12 +362,31 @@
       await repaint(win);
       assert(!win.App.state.adjustments[key], '还原位置微调应清零偏移');
 
-      // 右键站台牌面空白处不应重复提供版式切换器，但提供行车方向分段条
+      // 右键站台牌面空白处不应重复提供版式切换器，但提供行车方向分段条与快速线路底纹开关
       const paper = doc.getElementById('platform-paper');
       const pRect = paper.getBoundingClientRect();
       rightClick(win, paper, { clientX: pRect.left + 2, clientY: pRect.top + 2 });
       assert(!actionBtn(doc, 'pf-mode-vertical'), '站台牌面空白菜单不应重复添加版式切换器');
       assert(actionBtn(doc, 'pf-dir-first') && actionBtn(doc, 'pf-dir-last'), '站台牌面空白菜单应提供行车方向双选分段条');
+      const patternToggle = actionBtn(doc, 'pf-board-line-pattern');
+      assert(patternToggle && patternToggle.textContent.trim() === '线路底纹', '站台牌面菜单应提供「线路底纹」快速开关');
+      const patternBefore = Boolean(win.App.state.linePattern && win.App.state.linePattern.enabled);
+      assert(patternToggle.getAttribute('aria-checked') === String(patternBefore), '线路底纹开关勾选状态应与当前状态同步');
+      patternToggle.click();
+      await repaint(win);
+      assert(!menuIn(doc), '点击站台线路底纹开关并导向面板后菜单应关闭');
+      assert(Boolean(win.App.state.linePattern.enabled) !== patternBefore, '点击线路底纹开关应立即切换底纹启用状态');
+      const appearanceBtn = doc.querySelector('#platform-properties [data-property-tab-button="appearance"]');
+      assert(appearanceBtn && appearanceBtn.getAttribute('aria-selected') === 'true', '切换线路底纹后应自动导向外观标签页');
+      const pfPatternSection = doc.getElementById('line-pattern-section');
+      assert(pfPatternSection && !pfPatternSection.hidden && pfPatternSection.classList.contains('context-target-flash'), '切换线路底纹后应对线路底纹区块做黄色强调高亮');
+      // 再次右键并切回原状态，确认开关可双向切换
+      rightClick(win, paper, { clientX: pRect.left + 2, clientY: pRect.top + 2 });
+      const patternToggleAgain = actionBtn(doc, 'pf-board-line-pattern');
+      assert(patternToggleAgain.getAttribute('aria-checked') === String(!patternBefore), '再次打开菜单时线路底纹勾选状态应已更新');
+      patternToggleAgain.click();
+      await repaint(win);
+      assert(Boolean(win.App.state.linePattern.enabled) === patternBefore, '再次点击应恢复原来的线路底纹状态');
 
       // 右键导出区与左右侧栏空白区不再弹自定义右键菜单
       win.EditorContextMenu.close();

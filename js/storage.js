@@ -20,7 +20,7 @@
 
   /** 读取编辑器偏好（autoLineColor / paletteCity）；缺失或损坏的项以默认值补齐 */
   function loadPrefs() {
-    var prefs = { autoLineColor: true, paletteCity: 'shanghai' };
+    var prefs = { autoLineColor: true, paletteCity: 'chongqing' };
     try {
       var raw = localStorage.getItem(PREFS_KEY);
       if (!raw) return prefs;

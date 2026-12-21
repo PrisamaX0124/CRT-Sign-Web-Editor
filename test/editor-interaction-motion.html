@@ -321,6 +321,7 @@
     });
 
     await open('index.html?editor=transfer');
+    app.update(() => view.TransferState.create());
     await test('换乘组内换边时箭头、文字和选框一起移动，另一组静止', () => {
       query('[data-transfer-mode="separate"]').click();
       const state = view.TransferState;

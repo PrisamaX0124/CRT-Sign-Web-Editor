@@ -52,3 +52,37 @@ test('MobileLite 断点判定、默认导出倍率与分步教程配置正确', 
     }
   }
 });
+
+test('手机 Lite 版动效仅使用 GPU 合成属性，禁止抽屉 height/box-shadow 过渡与全屏遮罩模糊', () => {
+  const css = readFileSync(new URL('../mobile-lite.css', import.meta.url), 'utf8');
+  // 1. 底部抽屉不得对 height 或 box-shadow 做 CSS 过渡（会触发每帧重排与 SVG 重复重绘）
+  const sheetBlock = css.slice(css.indexOf('/* ─── 底部抽屉'), css.indexOf(':root[data-layout="mobile-lite"] .ml-sheet-bar-btn[hidden]'));
+  assert.ok(sheetBlock.length > 0, '应能定位底部抽屉样式块');
+  assert.doesNotMatch(sheetBlock, /transition:[^;]*\bheight\b/, '底部抽屉不得使用 transition: height');
+  assert.doesNotMatch(sheetBlock, /transition:[^;]*\bbox-shadow\b/, '底部抽屉不得使用 transition: box-shadow');
+
+  // 2. 全屏半透明遮罩不得叠加 backdrop-filter 模糊（会造成整屏 GPU 回读掉帧）
+  const backdropMatch = css.match(/\.ml-popover-backdrop\s*\{[^}]*\}/);
+  assert.ok(backdropMatch, '应定义 .ml-popover-backdrop');
+  assert.doesNotMatch(backdropMatch[0], /backdrop-filter:\s*blur\(/, '全屏遮罩不得使用 backdrop-filter: blur');
+
+  // 3. 手机版紧凑浮层与工具栏应启用轻量毛玻璃
+  for (const selector of ['.ml-topbar', '.ml-bottom-bar', '.ml-zoom-pill', '.ml-export-sheet']) {
+    assert.ok(css.includes(selector), `mobile-lite.css 应包含 ${selector}`);
+  }
+  assert.match(css, /backdrop-filter:\s*blur\(1[0-4]px\)\s*saturate\(/, '手机版浮层应启用轻量毛玻璃效果');
+
+  // 4. 引导圆点不得动画 width（避免触发重排）
+  const dotMatch = css.match(/\.ml-tut-dot\s*\{[^}]*\}/);
+  assert.ok(dotMatch, '应定义 .ml-tut-dot');
+  assert.doesNotMatch(dotMatch[0], /transition:[^;]*\bwidth\b/, '引导圆点不得过渡 width');
+});
+
+test('右键菜单具备通透毛玻璃样式与 GPU 入场动效', () => {
+  const css = readFileSync(new URL('../style.css', import.meta.url), 'utf8');
+  const menuMatch = css.match(/\.context-menu\s*\{[^}]*\}/);
+  assert.ok(menuMatch, '应定义 .context-menu');
+  assert.match(menuMatch[0], /backdrop-filter:\s*blur\(/, '右键菜单应启用毛玻璃 backdrop-filter');
+  assert.match(menuMatch[0], /color-mix\(in srgb,\s*var\(--panel-bg\)/, '右键菜单应具备半透明通透底色');
+  assert.match(menuMatch[0], /contain:\s*layout style/, '右键菜单应隔离布局与样式计算以保证性能');
+});

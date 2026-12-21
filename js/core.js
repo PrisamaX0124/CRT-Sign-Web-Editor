@@ -195,7 +195,7 @@
     beijing:   { name: '北京地铁', lines: BEIJING_LINES, extras: BEIJING_EXTRAS },
   };
   var PALETTE_CITY_ORDER = ['shanghai', 'chongqing', 'chengdu', 'beijing'];
-  var DEFAULT_CITY = 'shanghai';
+  var DEFAULT_CITY = 'chongqing';
 
   // 兼容别名（历史导出，外部测试在用）
   var LINE_COLORS = SHANGHAI_LINES;
@@ -294,21 +294,35 @@
     return null;
   }
 
+  function swatchShortLabel(name, line) {
+    if (line) return String(line).slice(0, 2);
+    var text = String(name || '').trim();
+    if (!text) return '';
+    var sMatch = /^S\d+/i.exec(text);
+    if (sMatch) return sMatch[0].toUpperCase().slice(0, 3);
+    var rongMatch = /^蓉\d+/.exec(text);
+    if (rongMatch) return rongMatch[0];
+    var numMatch = /^(\d{1,2})\s*号线/.exec(text);
+    if (numMatch) return numMatch[1];
+    if (text === '出口黄') return '出';
+    return Array.from(text)[0] || '';
+  }
+
   /**
    * 城市选色板（纯函数）：数字线路色按颜色去重（重复色并入首见色块，
    * 见重庆「潘通2935C蓝」），后接城市附加色与通用色。
-   * 返回 [{ name, bg }]，name 用作悬浮提示。
+   * 返回 [{ name, bg, short }]，name 用作悬浮提示，short 用于色块上直显短标。
    */
   function citySwatches(city) {
     var def = paletteDefinition(city) || CITY_PALETTES[DEFAULT_CITY];
     var out = [];
     var seen = {};
-    function push(name, bg) {
+    function push(name, bg, line) {
       if (seen[bg]) return;
       seen[bg] = true;
-      out.push({ name: name, bg: bg });
+      out.push({ name: name, bg: bg, short: swatchShortLabel(name, line) });
     }
-    def.lines.forEach(function (c) { push(c.name || (c.line + '号线'), c.bg); });
+    def.lines.forEach(function (c) { push(c.name || (c.line + '号线'), c.bg, c.line); });
     def.extras.forEach(function (c) { push(c.name, c.bg); });
     (def.universal || UNIVERSAL_SWATCHES).forEach(function (c) { push(c.name, c.bg); });
     return out;

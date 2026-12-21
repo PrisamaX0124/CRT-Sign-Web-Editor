@@ -35,12 +35,14 @@
     const notification = document.createElement('div');
     notification.className = 'toast';
     notification.dataset.kind = kind;
+    notification.title = '点击关闭提示';
     for (const [className, text] of [['toast-symbol', symbol], ['toast-label', label], ['toast-message', message]]) {
       const part = document.createElement('span');
       part.className = className;
       part.textContent = text;
       notification.append(part);
     }
+    notification.addEventListener?.('click', dismiss);
     container.append(notification);
     if (container.hasAttribute('popover')) {
       // 原生对话框上方需要由浏览器的顶层来显示，层级值无法盖过对话框。

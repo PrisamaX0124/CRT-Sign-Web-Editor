@@ -77,8 +77,11 @@
       syncPaletteSelect(citySelect, city);
       revision = global.SignPalettes ? global.SignPalettes.revision() : 0;
       colorButtons = Core.citySwatches(city).map(function (color) {
+        var fg = Core.contrastTextColor(color.bg);
+        var labelClass = 'cp-swatch-label' + (color.short && color.short.length >= 2 ? ' is-two-char' : '');
         var button = h('button', { type: 'button', class: 'cp-swatch', title: color.name,
-          'aria-label': color.name, 'data-color': color.bg, style: 'background:' + color.bg });
+          'aria-label': color.name, 'data-color': color.bg, style: 'background:' + color.bg + ';color:' + fg },
+          color.short ? [h('span', { class: labelClass, 'aria-hidden': 'true', text: color.short })] : []);
         button.addEventListener('click', function () { commit(color.bg); });
         return button;
       });

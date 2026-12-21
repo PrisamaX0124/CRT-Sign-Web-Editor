@@ -54,6 +54,17 @@
 
     // Pointer Events 一套代码服务鼠标 + 触屏 + 笔（会话按 pointerId 锁定）
     svg.addEventListener('pointerdown', onElementPointerDown);
+    svg.addEventListener('dblclick', function (ev) {
+      var hitId = elementIdAtPoint(ev);
+      if (!hitId) return;
+      var found = State.findElement(App.state, hitId);
+      if (!found || !['bilingual-text', 'small-bilingual-text', 'big-number', 'number-line', 'text-line', 'entrance', 'exit'].includes(found.element.type)) return;
+      ev.stopPropagation();
+      App.select(hitId);
+      global.SignPanel?.focusPrimaryControl?.('edit', '[data-section="content"]');
+      var focused = document.activeElement;
+      if (focused && typeof focused.select === 'function') focused.select();
+    });
     svg.addEventListener('pointermove', onCanvasPointerMove);
     svg.addEventListener('pointerleave', onCanvasPointerLeave);
     document.addEventListener('pointerdown', onPagePointerDown, true);
@@ -1992,7 +2003,8 @@
     function elementSwatch(el) {
       if (!el || !el.props) return undefined;
       if (el.type === 'number-line') return el.props.lines?.[0]?.color;
-      if (el.type === 'text-line' || el.type === 'exit' || el.type === 'divider') return el.props.barColor || el.props.color;
+      if (el.type === 'text-line') return el.props.blockColor;
+      if (el.type === 'exit' || el.type === 'divider') return el.props.color;
       if (el.type === 'arrow' || el.type === 'icon') return el.props.color;
       return el.props.backgroundColor || undefined;
     }
@@ -2196,6 +2208,7 @@
           items.push({
             id: 'el-clear-padding',
             label: '清除左右内边距',
+            controlIcon: 'clear',
             action: function () {
               App.update(function (st) {
                 return State.updateElementProps(st, el.id, { padding: { left: 0, right: 0 } });
@@ -2208,7 +2221,7 @@
         items.push(
           { id: 'el-copy', label: '复制', controlIcon: 'copy', shortcut: 'Ctrl+C', action: function () { global.SignClipboard?.copy(false); } },
           { id: 'el-cut', label: '剪切', controlIcon: 'cut', shortcut: 'Ctrl+X', action: function () { global.SignClipboard?.copy(true); } },
-          { id: 'el-duplicate', label: '创建副本', action: function () { duplicateElementsByIds([el.id]); } },
+          { id: 'el-duplicate', label: '创建副本', controlIcon: 'copy', action: function () { duplicateElementsByIds([el.id]); } },
           { id: 'el-paste', label: '粘贴到右侧', controlIcon: 'paste', shortcut: 'Ctrl+V', action: function () { global.SignClipboard?.paste(); } },
         );
         items.push({ type: 'separator' });
@@ -2336,7 +2349,7 @@
         items.push(
           { id: 'multi-copy', label: '复制 ' + ids.length + ' 个元素', controlIcon: 'copy', shortcut: 'Ctrl+C', action: function () { global.SignClipboard?.copy(false); } },
           { id: 'multi-cut', label: '剪切 ' + ids.length + ' 个元素', controlIcon: 'cut', shortcut: 'Ctrl+X', action: function () { global.SignClipboard?.copy(true); } },
-          { id: 'multi-duplicate', label: '创建副本', action: function () { duplicateElementsByIds(App.selectedIds()); } },
+          { id: 'multi-duplicate', label: '创建副本', controlIcon: 'copy', action: function () { duplicateElementsByIds(App.selectedIds()); } },
           { id: 'multi-paste', label: '粘贴', controlIcon: 'paste', shortcut: 'Ctrl+V', action: function () { global.SignClipboard?.paste(); } },
           { id: 'multi-deselect', label: '取消选择', shortcut: 'Esc', action: function () { App.select(null); } },
           { type: 'separator' },
@@ -2421,6 +2434,7 @@
           {
             id: 'row-duplicate',
             label: '复制此行',
+            controlIcon: 'copy',
             action: function () {
               App.update(function (st) { return State.duplicateRow(st, rowId); });
               UI.toast('已复制第 ' + (rowIndex + 1) + ' 行', 'success');

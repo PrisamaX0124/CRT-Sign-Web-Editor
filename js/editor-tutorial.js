@@ -298,7 +298,7 @@
           selector: '.transfer-paper',
           preferredSide: 'below',
           title: '直接点选牌面元素',
-          description: '画布上的彩色线路条、箭头和双语文字都能直接点选，并在下方弹出快捷工具栏。',
+          description: '画布上的彩色线路条、箭头和双语文字都能直接点选，并在附近弹出快捷工具栏。',
           interactive: true,
           autoAdvance: true,
           task: '点击牌面上的彩色线路条或箭头（也可点左侧元素列表）',
@@ -574,6 +574,7 @@
   let stepDone = false;
   let helperAction = null;
   let autoAdvanceTimer = 0;
+  let justAdvancedAt = 0;
   let checkTimer = 0;
   let checkFrame = 0;
   const completedSteps = new Set();
@@ -601,9 +602,23 @@
   function canvasAvoidRect(activeTarget) {
     const selector = avoidSelectors[editor];
     const graphic = selector ? document.querySelector(selector) : null;
-    if (!graphic || !graphic.getClientRects().length) return null;
-    if (activeTarget === graphic || graphic.contains(activeTarget) || activeTarget.contains(graphic)) return null;
-    return graphic.getBoundingClientRect();
+    const rects = [];
+    if (graphic && graphic.getClientRects().length
+      && activeTarget !== graphic && !graphic.contains(activeTarget) && !activeTarget.contains(graphic)) {
+      rects.push(graphic.getBoundingClientRect());
+    }
+    const toolbar = document.querySelector('.floating-toolbar:not([hidden])');
+    if (toolbar && toolbar.getClientRects().length
+      && activeTarget !== toolbar && !toolbar.contains(activeTarget)) {
+      rects.push(toolbar.getBoundingClientRect());
+    }
+    if (!rects.length) return null;
+    if (rects.length === 1) return rects[0];
+    const left = Math.min(...rects.map(r => r.left));
+    const top = Math.min(...rects.map(r => r.top));
+    const right = Math.max(...rects.map(r => r.right));
+    const bottom = Math.max(...rects.map(r => r.bottom));
+    return { left, top, right, bottom, width: right - left, height: bottom - top };
   }
 
   function placeOverlays() {
@@ -736,7 +751,10 @@
       const delay = isReducedMotion() ? 240 : AUTO_ADVANCE_MS;
       autoAdvanceTimer = window.setTimeout(() => {
         autoAdvanceTimer = 0;
-        if (guideOpen && step === targetStep - 1) showStep(targetStep, false);
+        if (guideOpen && step === targetStep - 1) {
+          justAdvancedAt = Date.now();
+          showStep(targetStep, false);
+        }
       }, delay);
     }
   }
@@ -859,13 +877,20 @@
     preTutorialState = window.App?.state || null;
     completedSteps.clear();
     guideOpen = true;
-    bubble.showPopover();
-    showStep(0, true);
+    const launch = () => {
+      if (!guideOpen) return;
+      bubble.showPopover();
+      showStep(0, true);
+    };
+    if (isReducedMotion()) launch();
+    else window.requestAnimationFrame(launch);
   });
 
   bubble.querySelector('.tutorial-close').addEventListener('click', () => endGuide(false));
   back.addEventListener('click', () => showStep(step - 1, true));
   next.addEventListener('click', () => {
+    // 刚自动推进后的 450ms 内忽略手快补点「下一步」，避免连跳两步。
+    if (!stepDone && Date.now() - justAdvancedAt < 450) return;
     if (step === tutorial.steps.length - 1) endGuide(true);
     else showStep(step + 1, true);
   });

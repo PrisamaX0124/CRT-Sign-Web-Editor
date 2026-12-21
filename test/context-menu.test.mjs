@@ -117,3 +117,16 @@ test('三个编辑器入口页面均引入共享右键菜单脚本', () => {
     assert.match(html, /js\/context-menu\.js\?v=[0-9a-f]+/, page + ' 应加载带版本号的 js/context-menu.js');
   }
 });
+
+test('站台标识右键菜单注册了快速开关线路底纹并导向外观标签页与强调高亮', () => {
+  const code = readFileSync(fileURLToPath(new URL('../js/platform/main.js', import.meta.url)), 'utf8');
+  assert.match(code, /id:\s*['"]pf-board-line-pattern['"]/, '站台牌面右键菜单应包含线路底纹快速开关');
+  assert.match(code, /propertyTabs\.show\(['"]appearance['"]\)/, '点击线路底纹开关应导向外观标签页');
+  assert.match(code, /Menu\.highlightTarget\(\$\(['"]line-pattern-section['"]\)\)/, '点击线路底纹开关应对线路底纹区块做强调高亮');
+
+  const css = readFileSync(fileURLToPath(new URL('../style.css', import.meta.url)), 'utf8');
+  const flashMatch = css.match(/\.context-target-flash\s*\{[^}]*\}/);
+  assert.ok(flashMatch, 'style.css 应定义 .context-target-flash');
+  assert.match(flashMatch[0], /border-radius:\s*0;/, '右栏分区黄色强调高亮应采用无圆角通栏样式');
+  assert.match(flashMatch[0], /inset\s+3px\s+0\s+0\s+var\(--attention-yellow\)/, '右栏分区黄色强调高亮应带有左侧强调竖条');
+});

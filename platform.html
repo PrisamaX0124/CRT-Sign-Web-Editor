@@ -8,12 +8,12 @@
   <script src="js/editor-preferences.js?v=a5dec62c88ac"></script>
   <link rel="preload" href="fonts-subsets/MiSans-Regular/00.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="fonts.css?v=fdf72247cc96">
-  <link rel="stylesheet" href="style.css?v=7a0ef8114075">
-  <link rel="stylesheet" href="platform.css?v=d6cc8efacb92">
+  <link rel="stylesheet" href="style.css?v=e4eee72c1294">
+  <link rel="stylesheet" href="platform.css?v=f004633cd0c1">
   <link rel="stylesheet" href="project-dialog.css?v=95fecd011ee2">
   <link rel="stylesheet" href="image-upload.css?v=acaca4cf84e1">
-  <link rel="stylesheet" href="editor-interface.css?v=f1acf8d60a06">
-  <link rel="stylesheet" href="mobile-lite.css?v=7ee2a7a1ccf5">
+  <link rel="stylesheet" href="editor-interface.css?v=28f6051f110c">
+  <link rel="stylesheet" href="mobile-lite.css?v=25563022cfc0">
 </head>
 <body class="editor-page platform-page" data-editor="platform">
   <div id="loading-overlay" hidden></div>
@@ -228,8 +228,22 @@
             </div>
             <div id="vertical-layout-controls" hidden>
               <div class="field">
-                <label for="vertical-variant">纵向线路图版式</label>
-                <select id="vertical-variant"><option value="left">单列左版</option><option value="right">单列右版</option><option value="double">双列（岛式站台）</option></select>
+                <label for="vertical-variant" id="vertical-variant-label">纵向线路图版式</label>
+                <div class="seg-group vertical-variant-seg" id="vertical-variant-seg" role="group" aria-labelledby="vertical-variant-label">
+                  <button type="button" data-vertical-variant="left" aria-pressed="false" title="单列左版：线路柱在左侧">
+                    <svg class="seg-icon" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="2" width="12" height="12" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M5.5 3.5v9" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M8.5 5.5h3.5M8.5 8h3.5M8.5 10.5h3.5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>
+                    单列左
+                  </button>
+                  <button type="button" data-vertical-variant="right" aria-pressed="false" title="单列右版：线路柱在右侧">
+                    <svg class="seg-icon" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="2" width="12" height="12" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M10.5 3.5v9" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M4 5.5h3.5M4 8h3.5M4 10.5h3.5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>
+                    单列右
+                  </button>
+                  <button type="button" data-vertical-variant="double" aria-pressed="false" title="双列（岛式站台）：左右双方向">
+                    <svg class="seg-icon" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="2" width="13" height="12" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M5 3.5v9M11 3.5v9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+                    双列
+                  </button>
+                </div>
+                <select id="vertical-variant" class="sr-only" tabindex="-1" aria-hidden="true"><option value="left">单列左版</option><option value="right">单列右版</option><option value="double">双列（岛式站台）</option></select>
               </div>
               <button id="swap-vertical-columns" class="btn" hidden>交换左右列</button>
             </div>
@@ -240,14 +254,19 @@
               </div>
               <input id="hanging-length" type="range" min="1" max="15" step="1" aria-label="吊板长度（按格调整）">
               <div class="size-range-labels" id="hanging-length-labels"><span>1 格</span><output class="size-range-value" id="hanging-length-value" for="hanging-length"></output><span>15 格</span></div>
+              <small class="hint-text grid-unit-note" id="hanging-grid-note">1 格 = 256 px（标准灯箱单元）</small>
             </div>
             <div class="field size-field">
               <div class="size-heading">
                 <label for="output-height" id="output-height-label">吊板短边</label>
                 <div class="size-number"><input id="output-height" type="number" min="128" max="8192" step="1" aria-label="高度（像素）"><span aria-hidden="true">px</span></div>
               </div>
-              <input id="hanging-height" type="range" min="192" max="256" step="64" aria-label="吊板短边（地铁或单轨）">
-              <div class="size-range-labels" id="hanging-height-labels"><span>地铁</span><output class="size-range-value" id="hanging-height-value" for="hanging-height"></output><span>单轨</span></div>
+              <div class="row-height-presets" id="hanging-height-presets" role="group" aria-label="吊板短边快捷切换">
+                <button type="button" class="grid-preset-chip" data-hanging-height="192" aria-pressed="true">地铁 192px</button>
+                <button type="button" class="grid-preset-chip" data-hanging-height="256" aria-pressed="false">单轨 256px</button>
+              </div>
+              <input id="hanging-height" class="sr-only" tabindex="-1" aria-hidden="true" type="range" min="192" max="256" step="64" aria-label="吊板短边（地铁或单轨）">
+              <div class="size-range-labels sr-only" id="hanging-height-labels" aria-hidden="true"><span>地铁</span><output class="size-range-value" id="hanging-height-value" for="hanging-height"></output><span>单轨</span></div>
               <div class="row-height-presets" id="information-height-presets" role="group" aria-label="常用纵向高度" hidden>
                 <button type="button" class="grid-preset-chip" data-info-height="768" aria-pressed="false">768</button>
                 <button type="button" class="grid-preset-chip" data-info-height="1024" aria-pressed="false">1024</button>
@@ -274,7 +293,13 @@
             <div class="section-heading"><h2 class="section-title">站点内容</h2><span id="current-station-label" hidden>本站</span></div>
             <div class="field"><label for="station-code">站点编号</label><input id="station-code" type="text" maxlength="8"></div>
             <div class="field"><label for="station-zh">中文站名</label><input id="station-zh" type="text" maxlength="80"></div>
-            <div class="field"><label for="station-en">英文站名</label><input id="station-en" type="text" maxlength="160"></div>
+            <div class="field">
+              <label for="station-en">英文站名</label>
+              <div class="input-with-action">
+                <input id="station-en" type="text" maxlength="160">
+                <button type="button" class="btn pinyin-btn" id="station-en-pinyin" title="根据中文站名自动生成拼音/英文">拼音</button>
+              </div>
+            </div>
             <div class="station-direction-option" id="station-unopened-option">
               <label id="station-unopened-caption" for="station-unopened">暂未开通</label>
               <button type="button" id="station-unopened" class="platform-switch" role="switch" aria-labelledby="station-unopened-caption" aria-checked="false"><span aria-hidden="true"></span></button>
@@ -292,26 +317,30 @@
             <p id="transfer-empty" class="field-help">还没有换乘线路</p>
             <div id="transfer-colors"></div>
             <details id="transfer-bulk">
-              <summary>批量填写</summary>
+              <summary>高级：批量文本填写</summary>
               <div class="field"><label class="sr-only" for="station-transfers">批量填写换乘线路</label>
                 <input id="station-transfers" type="text" placeholder="如 1,5" aria-describedby="transfer-help">
-                <small id="transfer-help">用逗号分隔。文字线路格式为 碧桐线~Bitong Line:#0057B8。</small>
+                <small id="transfer-help">推荐优先使用上方按钮可视化添加。批量格式用逗号分隔，文字线路写为 碧桐线~Bitong Line:#0057B8。</small>
               </div>
             </details>
           </section>
           <section class="panel-section platform-section" id="element-properties" data-property-tab="edit" hidden>
-            <h2 class="section-title">位置微调</h2>
-            <div class="field-pair" id="element-offsets">
-              <div class="field"><label for="element-offset-x">横向（像素）</label><input id="element-offset-x" type="number" min="-128" max="128" step="1"></div>
-              <div class="field"><label for="element-offset-y">纵向（像素）</label><input id="element-offset-y" type="number" min="-128" max="128" step="1"></div>
-            </div>
-            <div id="move-selection" class="alignment-buttons" role="group" aria-label="将选中元素移动 1 像素" hidden>
-              <button type="button" data-nudge-x="-1" data-nudge-y="0" aria-label="左移 1 像素">←</button>
-              <button type="button" data-nudge-x="1" data-nudge-y="0" aria-label="右移 1 像素">→</button>
-              <button type="button" data-nudge-x="0" data-nudge-y="-1" aria-label="上移 1 像素">↑</button>
-              <button type="button" data-nudge-x="0" data-nudge-y="1" aria-label="下移 1 像素">↓</button>
-            </div>
-            <button id="reset-element" class="btn">还原位置</button>
+            <details class="panel-advanced" id="element-offset-details">
+              <summary>位置微调（像素偏移）</summary>
+              <div class="panel-advanced-body">
+                <div class="field-pair" id="element-offsets">
+                  <div class="field"><label for="element-offset-x">横向（像素）</label><input id="element-offset-x" type="number" min="-128" max="128" step="1"></div>
+                  <div class="field"><label for="element-offset-y">纵向（像素）</label><input id="element-offset-y" type="number" min="-128" max="128" step="1"></div>
+                </div>
+                <div id="move-selection" class="alignment-buttons" role="group" aria-label="将选中元素移动 1 像素" hidden>
+                  <button type="button" data-nudge-x="-1" data-nudge-y="0" aria-label="左移 1 像素">←</button>
+                  <button type="button" data-nudge-x="1" data-nudge-y="0" aria-label="右移 1 像素">→</button>
+                  <button type="button" data-nudge-x="0" data-nudge-y="-1" aria-label="上移 1 像素">↑</button>
+                  <button type="button" data-nudge-x="0" data-nudge-y="1" aria-label="下移 1 像素">↓</button>
+                </div>
+                <button id="reset-element" class="btn">还原位置</button>
+              </div>
+            </details>
           </section>
           <section class="panel-section platform-section" id="station-management" data-property-tab="edit" hidden>
             <h2 class="section-title">站点操作</h2>
@@ -347,7 +376,7 @@
       <input id="project-file" type="file" accept=".json,application/json" hidden>
     </aside>
   </div>
-  <dialog id="batch-dialog"><form method="dialog"><div class="batch-heading"><div><h2>批量编辑站点</h2><p class="batch-intro">可从 Excel / WPS 直接复制粘贴（首行可带表头），也可使用竖线「|」分列。</p></div><button value="cancel" class="dialog-close" data-control-icon="close" aria-label="关闭批量编辑"></button></div><div class="batch-columns" aria-label="列顺序说明"><span><b>1</b> 编号</span><span><b>2</b> 中文站名</span><span class="is-optional"><b>3</b> 英文站名</span><span class="is-optional"><b>4</b> 换乘线路</span><span class="is-optional"><b>5</b> 状态</span></div><div class="batch-editor-bar"><div class="batch-editor-meta"><label class="batch-label" for="batch-text">站点数据</label><span id="batch-status" class="batch-status" role="status"></span></div><button class="btn batch-copy-tsv" type="button" id="batch-copy-tsv" data-control-icon="copy" title="复制为制表符表格，可直接粘贴到 Excel">复制为表格</button></div><textarea id="batch-text" rows="12" spellcheck="false" autofocus placeholder="01&#9;沙坪坝&#9;Shapingba&#9;1,9&#9;&#10;02&#9;小龙坎&#9;Xiaolongkan&#9;&#9;暂未开通"></textarea><p id="batch-error" role="alert"></p><div class="batch-footer"><p class="field-help">状态填「暂未开通」表示暂缓开通；按编号与站名保留本站与位置微调，支持撤销。</p><div class="batch-buttons"><button class="btn" value="cancel">取消</button><button class="btn btn-primary" type="button" id="apply-batch">应用站点</button></div></div></form></dialog>
+  <dialog id="batch-dialog"><form method="dialog"><div class="batch-heading"><div><h2>批量编辑站点</h2><p class="batch-intro">可从 Excel / WPS 直接复制粘贴（首行可带表头），也可使用竖线「|」分列。</p></div><button value="cancel" class="dialog-close" data-control-icon="close" aria-label="关闭批量编辑"></button></div><div class="batch-columns" aria-label="列顺序说明"><span><b>1</b> 编号</span><span><b>2</b> 中文站名</span><span class="is-optional"><b>3</b> 英文站名</span><span class="is-optional"><b>4</b> 换乘线路</span><span class="is-optional"><b>5</b> 状态</span></div><div class="batch-editor-bar"><div class="batch-editor-meta"><label class="batch-label" for="batch-text">站点数据</label><span id="batch-status" class="batch-status" role="status"></span></div><div class="batch-bar-actions"><button class="btn" type="button" id="batch-insert-sample" title="追加一条包含换乘和暂未开通的示例行">插入示例行</button><button class="btn batch-copy-tsv" type="button" id="batch-copy-tsv" data-control-icon="copy" title="复制为制表符表格，可直接粘贴到 Excel">复制为表格</button></div></div><textarea id="batch-text" rows="12" spellcheck="false" autofocus placeholder="01&#9;沙坪坝&#9;Shapingba&#9;1,9&#9;&#10;02&#9;小龙坎&#9;Xiaolongkan&#9;&#9;暂未开通"></textarea><p id="batch-error" role="alert"></p><div class="batch-footer"><p class="field-help">状态填「暂未开通」表示暂缓开通；按编号与站名保留本站与位置微调，支持撤销。</p><div class="batch-buttons"><button class="btn" value="cancel">取消</button><button class="btn btn-primary" type="button" id="apply-batch">应用站点</button></div></div></form></dialog>
   <dialog id="batch-generation-dialog" aria-labelledby="batch-generation-title">
     <header class="batch-heading">
       <h2 id="batch-generation-title">批量生成</h2>
@@ -425,22 +454,24 @@
   </dialog>
   <dialog id="preset-dialog"><form method="dialog"><div class="batch-heading"><h2>保存标识牌预设</h2><button type="button" class="dialog-close" data-control-icon="close" aria-label="关闭预设保存"></button></div><div class="field"><label for="preset-name">预设名称</label><input id="preset-name" type="text" maxlength="80" required autofocus></div><p class="field-help">保存当前版式、线路站点、本站、行车方向、尺寸、颜色与位置微调。</p><p id="preset-error" role="alert"></p><div class="batch-buttons"><button class="btn btn-primary" id="save-preset-confirm">保存预设</button></div></form></dialog>
   <script src="js/editor-navigation.js?v=24aef96e2410"></script>
-  <script src="js/core.js?v=5826b0329a23"></script>
+  <script src="js/core.js?v=2ff74904fcd4"></script>
+  <script src="js/pinyin.js"></script>
+  <script src="js/templates.js"></script>
   <script src="fonts-subsets/manifest.js?v=3c910ad57ca3"></script>
   <script src="js/font-manager.js?v=35c145161a91"></script>
-  <script src="js/editor-motion.js?v=4f0a9a2097e5"></script>
+  <script src="js/editor-motion.js?v=de6c62607d3a"></script>
   <script src="js/editor-loader.js?v=5a05ea5478cf"></script>
-  <script src="js/editor-controls.js?v=31b0aedcc35e"></script>
+  <script src="js/editor-controls.js?v=4f1d9cd68a65"></script>
   <script src="js/context-menu.js?v=2bf64d2dee30"></script>
-  <script src="js/notifications.js?v=b1c6888661ad"></script>
-  <script src="js/editor-workflow.js?v=bb23e101672a"></script>
+  <script src="js/notifications.js?v=3753fb2d6028"></script>
+  <script src="js/editor-workflow.js?v=962d87eedcf6"></script>
   <script src="js/editor-panels.js?v=9bcdebbfe14f"></script>
   <script src="js/property-tabs.js?v=3bf1ec5addf4"></script>
-  <script src="js/preview-zoom.js?v=9b53a302b314"></script>
+  <script src="js/preview-zoom.js?v=7b5ca567f6e8"></script>
   <script src="js/palettes.js?v=6b78e06411fb"></script>
-  <script src="js/palette-manager.js?v=e9c43bef4b6d"></script>
-  <script src="js/color-picker.js?v=ff9a1681fc76"></script>
-  <script src="js/exporters.js?v=8a30a5777be4"></script>
+  <script src="js/palette-manager.js?v=aa6b3a4276e4"></script>
+  <script src="js/color-picker.js?v=b2af3974ae6e"></script>
+  <script src="js/exporters.js?v=9448d85e2b12"></script>
   <script src="js/image-upload.js?v=8d411cabd618"></script>
   <script src="js/image-upload-dialog.js?v=c2c10b20959b"></script>
   <script src="js/platform/state.js?v=8372139ef1bf"></script>
@@ -452,21 +483,21 @@
   <script src="js/platform/information.js?v=b78d8458ca84"></script>
   <script src="js/platform/render.js?v=eeb6a1d0ac55"></script>
   <script src="js/platform/presets.js?v=2c17628965aa"></script>
-  <script src="js/platform/clipboard.js?v=471266c429e0"></script>
+  <script src="js/platform/clipboard.js?v=cae039adbd56"></script>
   <script src="assets/platform-patterns.js?v=0939027aeb7c"></script>
   <script src="js/platform/patterns.js?v=aa029c6c971b"></script>
-  <script src="js/storage.js?v=b763d0e4a1b0"></script>
+  <script src="js/storage.js?v=3e63266dfdd4"></script>
   <script src="vendor/zip.min.js?v=2.25.0"></script>
   <script src="js/platform/batch.js?v=5e53684e2a15"></script>
-  <script src="js/platform/batch-dialog.js?v=5ac76811b273"></script>
+  <script src="js/platform/batch-dialog.js?v=a3752865b710"></script>
   <script src="js/projects/manager.js?v=7644031e9e31"></script>
   <script src="js/projects/store.js?v=8bc6b7a5edc7"></script>
   <script src="js/projects/thumbnails.js?v=13161802f345"></script>
   <script src="js/projects/dialog.js?v=2a8e720a5be3"></script>
   <script src="js/platform/projects.js?v=d5f2e25b8922"></script>
-  <script src="js/platform/main.js?v=82b57a0722d9"></script>
+  <script src="js/platform/main.js?v=c149a3f955a2"></script>
   <script src="js/editor-settings.js?v=b75c29247902"></script>
-  <script src="js/mobile-lite.js?v=7bd3059550ca"></script>
-  <script src="js/editor-tutorial.js?v=cc84f8a3d1b6"></script>
+  <script src="js/mobile-lite.js?v=dec5f871aa44"></script>
+  <script src="js/editor-tutorial.js?v=9ab5436f5730"></script>
 </body>
 </html>

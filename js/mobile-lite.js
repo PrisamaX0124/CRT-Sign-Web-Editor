@@ -322,6 +322,28 @@
     let selectedScale = DEFAULT_PNG_SCALE;
     let activePopover = null; // 'export' | 'more' | 'switcher' | null
     let activeTrackRowIndex = 0;
+    let syncRafId = 0;
+    let trackSignature = '';
+    let rowsSignature = '';
+    let contextBarSignature = '';
+    let lastDimsText = '';
+    const sheetCloseTimers = new WeakMap();
+
+    function prefersReducedMotion() {
+      return document.documentElement.dataset.editorMotion === 'reduced'
+        || Boolean(global.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
+    }
+
+    function clearClosingSheet(panel) {
+      if (!panel) return;
+      const timer = sheetCloseTimers.get(panel);
+      if (timer) {
+        clearTimeout(timer);
+        sheetCloseTimers.delete(panel);
+      }
+      panel.classList.remove('ml-sheet-closing');
+      panel.style.removeProperty('--ml-closing-height');
+    }
 
     const layoutQuery = global.matchMedia('(max-width: ' + MAX_WIDTH + 'px)');
 
@@ -346,11 +368,14 @@
       document.documentElement.dataset.mlEditor = editor;
       if (!lite) {
         closePopover();
-        closeSheets();
-        for (const panel of [leftPanel, rightPanel]) {
+        closeSheets(true);
+        for (const panel of [leftPanel, rightPanel, rowsSheet]) {
           if (!panel) continue;
+          clearClosingSheet(panel);
           panel.classList.remove('ml-sheet-active', 'ml-sheet-expanded');
-          panel.inert = panel.classList.contains('collapsed');
+          if (panel === leftPanel || panel === rightPanel) {
+            panel.inert = panel.classList.contains('collapsed');
+          }
         }
         syncColorPickerInert();
       } else {
@@ -573,10 +598,26 @@
     }
 
     function setSheetExpanded(expanded) {
-      sheetExpanded = Boolean(expanded);
+      const next = Boolean(expanded);
+      if (sheetExpanded === next) return;
+      sheetExpanded = next;
+      const reduced = prefersReducedMotion();
       for (const panel of [leftPanel, rightPanel, rowsSheet]) {
         if (!panel) continue;
-        panel.classList.toggle('ml-sheet-expanded', sheetExpanded && panel.classList.contains('ml-sheet-active'));
+        const active = panel.classList.contains('ml-sheet-active');
+        const beforeHeight = active && !reduced ? panel.offsetHeight : 0;
+        panel.classList.toggle('ml-sheet-expanded', sheetExpanded && active);
+        if (active && !reduced && beforeHeight > 0 && typeof panel.animate === 'function') {
+          const afterHeight = panel.offsetHeight;
+          const delta = afterHeight - beforeHeight;
+          if (Math.abs(delta) > 4) {
+            // 单次提交目标高度并用纯 GPU 位移补帧，避免高度动画触发每帧 SVG 重排。
+            panel.animate([
+              { transform: `translate3d(0, ${delta}px, 0)` },
+              { transform: 'translate3d(0, 0, 0)' },
+            ], { duration: 190, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
+          }
+        }
         const btn = panel.querySelector('[data-ml-sheet-expand]');
         if (btn) {
           btn.setAttribute('aria-label', sheetExpanded ? '恢复半屏高度' : '展开更高抽屉');
@@ -608,6 +649,7 @@
       body.classList.add('ml-has-sheet');
       for (const panel of [leftPanel, rightPanel, rowsSheet]) {
         if (!panel) continue;
+        clearClosingSheet(panel);
         const active = panel === target;
         panel.classList.toggle('ml-sheet-active', active);
         panel.classList.toggle('ml-sheet-expanded', active && sheetExpanded);
@@ -623,14 +665,25 @@
       if (which === 'rows') renderGuidanceRows();
     }
 
-    function closeSheets() {
+    function closeSheets(immediate = false) {
+      const animateClose = !immediate && isActive() && !prefersReducedMotion();
       activeSheet = null;
       activeTabId = null;
       sheetExpanded = false;
       body.classList.remove('ml-has-sheet');
       for (const panel of [leftPanel, rightPanel, rowsSheet]) {
         if (!panel) continue;
+        const wasActive = panel.classList.contains('ml-sheet-active');
+        clearClosingSheet(panel);
+        const closingHeight = animateClose && wasActive ? panel.offsetHeight : 0;
         panel.classList.remove('ml-sheet-active', 'ml-sheet-expanded');
+        if (closingHeight > 0) {
+          panel.style.setProperty('--ml-closing-height', closingHeight + 'px');
+          panel.classList.add('ml-sheet-closing');
+          const finish = () => clearClosingSheet(panel);
+          panel.addEventListener('animationend', finish, { once: true });
+          sheetCloseTimers.set(panel, setTimeout(finish, 220));
+        }
         if (isActive() && (panel === leftPanel || panel === rightPanel)) {
           panel.inert = true;
         }
@@ -875,7 +928,7 @@
     moreSheet.querySelector('[data-ml-more="palettes"]')?.addEventListener('click', () => {
       closePopover();
       const getCity = () => {
-        if (editor === 'guidance') return global.App?.prefs?.paletteCity || global.SignCore?.DEFAULT_CITY || 'shanghai';
+        if (editor === 'guidance') return global.App?.prefs?.paletteCity || global.SignCore?.DEFAULT_CITY || 'chongqing';
         if (editor === 'platform') return global.App?.state?.city || 'chongqing';
         return global.App?.state?.palette || 'chongqing';
       };
@@ -990,6 +1043,19 @@
       }
       activeTrackRowIndex = Math.max(0, Math.min(state.rows.length - 1, activeTrackRowIndex));
 
+      const activeRow = state.rows[activeTrackRowIndex];
+      const sig = [
+        state.rows.length,
+        activeTrackRowIndex,
+        selectedId || '',
+        state.widthMode || '',
+        ...(activeRow ? activeRow.elements.map(el =>
+          `${el.id}:${el.props.elementAlign || 'left'}:${guidanceElementCaption(el)}:${guidanceElementDotColor(el) || ''}`,
+        ) : []),
+      ].join('|');
+      if (sig === trackSignature) return;
+      trackSignature = sig;
+
       if (state.rows.length > 1) {
         trackRowsEl.replaceChildren(...state.rows.map((row, idx) => {
           const btn = document.createElement('button');
@@ -1008,7 +1074,6 @@
         trackRowsEl.replaceChildren();
       }
 
-      const activeRow = state.rows[activeTrackRowIndex];
       if (!activeRow || !activeRow.elements.length) {
         const empty = document.createElement('span');
         empty.className = 'ml-track-empty';
@@ -1065,6 +1130,12 @@
       if (editor !== 'guidance' || !rowsBody || !global.App?.state) return;
       const state = global.App.state;
       const selectedId = global.App.selection?.elementId || null;
+      const sig = [
+        selectedId || '',
+        ...state.rows.map(row => row.id + ':' + row.elements.map(el => el.id + '/' + guidanceElementCaption(el)).join(',')),
+      ].join('|');
+      if (sig === rowsSignature) return;
+      rowsSignature = sig;
       rowsBody.replaceChildren(...state.rows.map((row, rowIndex) => {
         const card = document.createElement('section');
         card.className = 'ml-row-card';
@@ -1189,8 +1260,11 @@
         const selId = global.App?.selection?.elementId || null;
         const found = selId && global.App?.state && global.SignState?.findElement(global.App.state, selId);
         if (!found) {
-          navTabs.hidden = false;
-          contextBar.hidden = true;
+          if (contextBarSignature !== 'g:none') {
+            contextBarSignature = 'g:none';
+            navTabs.hidden = false;
+            contextBar.hidden = true;
+          }
           return;
         }
         const { rowIndex, index, element } = found;
@@ -1202,6 +1276,10 @@
           ? global.SignRender.moveVisualElementsBy(global.App.state, global.App.layout, [element.id], 1) !== global.App.state
           : Boolean(row && index < row.elements.length - 1);
         const currentAlign = element.props.elementAlign || 'left';
+        const sig = `g:${element.id}:${activeSheet !== 'left'}:${global.App.state.widthMode}:${currentAlign}:${canLeft}:${canRight}`;
+        if (sig === contextBarSignature) return;
+        contextBarSignature = sig;
+        if (activeSheet === 'right') syncColorPickerInert();
 
         navTabs.hidden = true;
         contextBar.hidden = false;
@@ -1253,16 +1331,25 @@
       if (editor === 'platform') {
         const key = global.App?.selectedKey || null;
         if (!key) {
-          navTabs.hidden = false;
-          contextBar.hidden = true;
+          if (contextBarSignature !== 'p:none') {
+            contextBarSignature = 'p:none';
+            navTabs.hidden = false;
+            contextBar.hidden = true;
+          }
           return;
         }
-        navTabs.hidden = true;
-        contextBar.hidden = false;
         const stationIds = global.App?.selectedStationIds?.() || [];
         const singleStation = stationIds.length === 1;
         const isCurrent = singleStation && stationIds[0] === global.App.state.currentId;
+        const stationCount = global.App?.state?.stations?.length || 0;
         const stationIdx = singleStation ? global.App.state.stations.findIndex(s => s.id === stationIds[0]) : -1;
+        const sig = `p:${key}:${singleStation}:${isCurrent}:${stationIdx}:${stationCount}`;
+        if (sig === contextBarSignature) return;
+        contextBarSignature = sig;
+        if (activeSheet === 'right') syncColorPickerInert();
+
+        navTabs.hidden = true;
+        contextBar.hidden = false;
         const items = [
           makeCtxBtn({
             icon: 'edit', text: '编辑', role: 'edit', primary: true, ariaLabel: '编辑选中项',
@@ -1300,10 +1387,23 @@
         const retBtn = document.getElementById('transfer-return');
         const hasSelection = retBtn && !retBtn.hidden;
         if (!hasSelection) {
-          navTabs.hidden = false;
-          contextBar.hidden = true;
+          if (contextBarSignature !== 't:none') {
+            contextBarSignature = 't:none';
+            navTabs.hidden = false;
+            contextBar.hidden = true;
+          }
           return;
         }
+        const patternTab = rightPanel?.querySelector('.property-tabs [data-property-tab-button="appearance"]');
+        const hasPatternTab = Boolean(patternTab && !patternTab.hidden);
+        const turnCcw = document.getElementById('transfer-tool-turn-counterclockwise');
+        const turnCw = document.getElementById('transfer-tool-turn');
+        const hasTurn = Boolean(turnCw && !turnCw.hidden);
+        const sig = `t:${hasPatternTab}:${hasTurn}`;
+        if (sig === contextBarSignature) return;
+        contextBarSignature = sig;
+        if (activeSheet === 'right') syncColorPickerInert();
+
         navTabs.hidden = true;
         contextBar.hidden = false;
         const items = [
@@ -1316,8 +1416,7 @@
             },
           }),
         ];
-        const patternTab = rightPanel?.querySelector('.property-tabs [data-property-tab-button="appearance"]');
-        if (patternTab && !patternTab.hidden) {
+        if (hasPatternTab) {
           items.push(makeCtxBtn({
             icon: 'pattern', text: '底纹', role: 'pattern', ariaLabel: '编辑底纹',
             onClick: () => {
@@ -1327,9 +1426,7 @@
             },
           }));
         }
-        const turnCcw = document.getElementById('transfer-tool-turn-counterclockwise');
-        const turnCw = document.getElementById('transfer-tool-turn');
-        if (turnCw && !turnCw.hidden) {
+        if (hasTurn) {
           items.push(makeIconGroup([
             { icon: 'turnCcw', label: '逆时针转向 45°', onClick: () => turnCcw?.click() },
             { icon: 'turnCw', label: '顺时针转向 45°', onClick: () => turnCw.click() },
@@ -1344,11 +1441,15 @@
     }
 
     function syncTopbarState() {
-      if (nativeUndo) undoBtn.disabled = nativeUndo.disabled;
-      if (nativeRedo) redoBtn.disabled = nativeRedo.disabled;
+      if (nativeUndo && undoBtn.disabled !== nativeUndo.disabled) undoBtn.disabled = nativeUndo.disabled;
+      if (nativeRedo && redoBtn.disabled !== nativeRedo.disabled) redoBtn.disabled = nativeRedo.disabled;
       if (dimensionsEl) {
         const dims = parseDimensions();
-        zoomDimsEl.textContent = dims ? `${dims.width}×${dims.height}` : '';
+        const nextText = dims ? `${dims.width}×${dims.height}` : '';
+        if (nextText !== lastDimsText) {
+          lastDimsText = nextText;
+          zoomDimsEl.textContent = nextText;
+        }
       }
       if (activePopover === 'export') syncExportSheet();
     }
@@ -1357,16 +1458,22 @@
       syncTopbarState();
       syncSheetTitles();
       syncContextBar();
-      syncColorPickerInert();
       if (editor === 'guidance') {
         renderGuidanceTrack();
         if (activeSheet === 'rows') renderGuidanceRows();
       }
     }
 
-    const stateObserver = new MutationObserver(() => {
-      if (isActive()) syncAll();
-    });
+    // 同一帧内合并所有 DOM 变动与交互事件，避免一次点击触发多次重复重绘。
+    function scheduleSync() {
+      if (!isActive() || syncRafId) return;
+      syncRafId = global.requestAnimationFrame(() => {
+        syncRafId = 0;
+        if (isActive()) syncAll();
+      });
+    }
+
+    const stateObserver = new MutationObserver(scheduleSync);
     for (const el of [nativeUndo, nativeRedo, dimensionsEl, document.getElementById('station-count'),
       document.getElementById('right-panel-title'), document.getElementById('property-heading'),
       document.getElementById('transfer-heading'), document.getElementById('transfer-return'),
@@ -1374,13 +1481,9 @@
       if (el) stateObserver.observe(el, { attributes: true, childList: true, characterData: true, subtree: true });
     }
 
-    const refreshSoon = () => {
-      if (!isActive()) return;
-      global.requestAnimationFrame(syncAll);
-    };
-    document.addEventListener('click', refreshSoon, true);
-    document.addEventListener('input', refreshSoon, true);
-    document.addEventListener('change', refreshSoon, true);
+    document.addEventListener('click', scheduleSync, true);
+    document.addEventListener('input', scheduleSync, true);
+    document.addEventListener('change', scheduleSync, true);
 
     if (viewport) {
       viewport.addEventListener('click', event => {

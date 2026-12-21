@@ -723,9 +723,10 @@
         value: '#000000', nullable: true, onChange: function (v) { got.v = v; },
       });
       fixture.appendChild(picker);
-      var swatch = picker.querySelector('.cp-swatch[data-color="#E3002B"]');
+      var swatch = picker.querySelector('.cp-swatch');
+      var expectedColor = swatch.dataset.color;
       swatch.click();
-      assertEqual(got.v, '#E3002B', '点击色板');
+      assertEqual(got.v, expectedColor, '点击色板');
 
       var hex = picker.querySelector('.hex-input');
       hex.value = '#0f0';

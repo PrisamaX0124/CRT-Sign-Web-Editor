@@ -146,7 +146,27 @@
       ]);
       cards.splice(count, 0, heading);
     }
-    presetList.replaceChildren(...(cards.length ? cards : [createElement('p', { class: 'preset-empty', text: '在「项目」中保存当前标识牌。' })]));
+    const nodes = cards.length ? cards : [createElement('p', { class: 'preset-empty', text: '在「项目」中保存当前标识牌。' })];
+    const templates = global.SignTemplates?.transfer?.() || [];
+    if (templates.length) {
+      const tplCards = templates.map(tpl => {
+        const btn = createElement('button', { type: 'button', class: 'template-card', 'data-template-id': tpl.id }, [
+          createElement('strong', { text: tpl.name }),
+          createElement('small', { text: tpl.summary }),
+        ]);
+        btn.addEventListener('click', () => {
+          App.update(current => global.SignCore.applyProjectPreset(current, tpl.build()), null, { replaceProject: true });
+          propertyTabs.show('edit');
+          notice('已套用模板「' + tpl.name + '」（可按 Ctrl+Z 撤销）', 'success');
+        });
+        return btn;
+      });
+      nodes.push(createElement('div', { class: 'template-section' }, [
+        createElement('div', { class: 'template-section-title', text: '常用参考模板（一键套用）' }),
+        createElement('div', { class: 'template-list' }, tplCards),
+      ]));
+    }
+    presetList.replaceChildren(...nodes);
   }
 
   function selectLibrary(name) {
@@ -429,7 +449,7 @@
   function syncGroupList(mode, arrangement) {
     if (mode !== shownMode) {
       const names = mode === 'separate'
-        ? { '1': '单线路', '1+1': '1 + 1', '1+2': '1 + 2', '2+1': '2 + 1' }
+        ? { '1': '单线路', '1+1': '上 1 下 1', '1+2': '上 1 下 2', '2+1': '上 2 下 1' }
         : { '1': '一条线路', '2': '两条线路' };
       arrangementPicker.replaceChildren(...Object.entries(names).map(([value, name]) =>
         createElement('button', { type: 'button', 'data-transfer-arrangement': value }, [
@@ -585,8 +605,8 @@
       const display = state.displayLine(App.state, line);
       if (lineName.value !== line.name) lineName.value = line.name;
       if (lineEnglishName.value !== line.englishName) lineEnglishName.value = line.englishName;
-      lineEnglishName.parentElement.hidden = !!display.number;
-      lineLargeName.parentElement.hidden = !!display.number || !display.line;
+      lineEnglishName.closest('.field').hidden = !!display.number;
+      lineLargeName.closest('.field').hidden = !!display.number || !display.line;
       lineLargeName.setAttribute('aria-checked', String(line.largeName));
       colorPicker.sync();
       syncPattern(display);
@@ -738,10 +758,9 @@
   }
 
   function exportBaseName(project) {
-    const board = state.board(project);
-    const lineNames = (board.lines || [])
-      .slice(0, board.arrangement === 'single' ? 1 : project.mode === 'guidance' ? 2 : 3)
-      .map(line => (line.name || '').trim())
+    const lineNames = state.groups(project)
+      .flatMap(group => group.lines)
+      .map(line => (line.name || line.line || line.englishName || '').trim())
       .filter(Boolean)
       .join('-');
     const raw = descriptions[project.mode] + (lineNames ? '-' + lineNames : '');
@@ -799,9 +818,18 @@
     }
   }
 
+  const modeSubtitles = { guidance: '共用箭头', separate: '分组换乘' };
+  const modeHints = {
+    guidance: '版式 A（共用箭头）：多条线路共用同一个方向箭头和换乘文字',
+    separate: '版式 B（分组换乘）：可按上、下两组分别设置方向箭头与线路组合',
+  };
   for (const button of modeButtons) {
     const mode = button.dataset.transferMode;
-    button.textContent = state.modeNames[mode];
+    button.replaceChildren(
+      document.createTextNode(state.modeNames[mode]),
+      createElement('span', { class: 'mode-tab-sub', text: modeSubtitles[mode] || '' }),
+    );
+    button.title = modeHints[mode] || state.modeNames[mode];
     button.addEventListener('click', () => {
       if (changeSettings({ mode })) notice('已切换到' + state.modeNames[mode], 'information');
     });
@@ -887,6 +915,15 @@
   }
   lineName.addEventListener('input', () => changeLine({ name: lineName.value }, 'line-name'));
   lineEnglishName.addEventListener('input', () => changeLine({ englishName: lineEnglishName.value }, 'line-english-name'));
+  element('transfer-line-pinyin')?.addEventListener('click', () => {
+    const line = selectedLine();
+    if (!line || !global.SignPinyin) return;
+    const generated = global.SignPinyin.toEnglish(line.name);
+    if (!generated) { notice('请先填写中文线路名', 'warning'); return; }
+    lineEnglishName.value = generated;
+    changeLine({ englishName: generated }, 'line-english-name');
+  });
+  global.SignExporters?.bindScalePreference?.(pngScale);
   lineLargeName.addEventListener('click', () => {
     const largeName = !selectedLine()?.largeName;
     if (changeLine({ largeName })) notice(largeName ? '已放大线路名' : '已恢复线路名字号', 'success');

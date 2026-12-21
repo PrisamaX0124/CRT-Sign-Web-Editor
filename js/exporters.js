@@ -502,6 +502,28 @@
     });
   }
 
+  var SCALE_PREF_KEY = 'public-editor-png-scale';
+
+  function bindScalePreference(select) {
+    if (!select) return;
+    try {
+      var saved = global.localStorage && global.localStorage.getItem(SCALE_PREF_KEY);
+      if (saved && ['1', '2', '4'].indexOf(saved) >= 0) {
+        select.value = saved;
+        if (global.EditorControls && typeof global.EditorControls.syncSelect === 'function') {
+          global.EditorControls.syncSelect(select);
+        }
+      }
+    } catch (_) {}
+    select.addEventListener('change', function () {
+      try {
+        if (global.localStorage && ['1', '2', '4'].indexOf(select.value) >= 0) {
+          global.localStorage.setItem(SCALE_PREF_KEY, select.value);
+        }
+      } catch (_) {}
+    });
+  }
+
   global.SignExporters = {
     ensureFontData: ensureFontData,
     ensureUsedFontData: ensureUsedFontData,
@@ -516,5 +538,6 @@
     copyPNGFile: copyPNGFile,
     exportSVGFile: exportSVGFile,
     exportPNGFile: exportPNGFile,
+    bindScalePreference: bindScalePreference,
   };
 })(typeof window !== 'undefined' ? window : globalThis);

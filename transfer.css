@@ -71,7 +71,8 @@
 #transfer-arrangements button:hover { background: color-mix(in srgb, var(--tab-selected) 60%, transparent); color: var(--text); }
 #transfer-arrangements button[aria-pressed="true"] { background: var(--tab-selected); border-color: var(--border-strong); color: var(--text); font-weight: 600; box-shadow: var(--tab-shadow); }
 #transfer-groups { display: grid; gap: 10px; }
-.transfer-group { padding: 7px; border: 1px solid var(--border-subtle); border-radius: 10px; background: var(--surface-soft); }
+.transfer-group { padding: 4px 0 8px; border: 0; border-bottom: 1px solid var(--border-subtle); border-radius: 0; background: transparent; }
+.transfer-group:last-child { border-bottom: 0; }
 .transfer-group-heading { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 3px 3px 7px 4px; }
 .transfer-group-heading strong { color: var(--text-dim); font-size: 11px; font-weight: 600; }
 .transfer-group-arrow {

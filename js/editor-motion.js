@@ -41,6 +41,10 @@
   function prepareGraphicCrossfade(graphic, drawPrevious) {
     stopGraphicTransition(graphic);
     if (!timing(graphic, 'reveal').duration) return;
+    // 手机 Lite 版跳过双份完整 SVG 叠加 + clip-path 交接，改为极轻量的单图层透明度显现以保帧率。
+    if (document.documentElement?.dataset?.layout === 'mobile-lite') {
+      return () => revealGraphic(graphic);
+    }
     const before = graphic.getBoundingClientRect();
     if (!before.width || !before.height) return;
     const viewport = graphic.closest('.preview-zoom-viewport')?.getBoundingClientRect();
@@ -59,10 +63,10 @@
         old.style.clipPath = 'inset(' + clipped.map(edge => Math.max(0, edge) + 'px').join(' ') + ')';
       }
       graphic.after(old);
-      const outgoing = play(old, [{ opacity: 1 }, { opacity: 0 }], 'reveal');
+      const outgoing = play(old, [{ opacity: 0.72 }, { opacity: 0, offset: 0.45 }, { opacity: 0 }], 'reveal');
       if (!outgoing) { old.remove(); return; }
       const resized = Math.abs(before.width - after.width) > 1 || Math.abs(before.height - after.height) > 1;
-      const incoming = resized ? fadeIn(graphic, 'reveal') : undefined;
+      const incoming = resized ? play(graphic, [{ opacity: 0.25 }, { opacity: 1 }], 'reveal') : undefined;
       function clear() {
         outgoing.cancel();
         incoming?.cancel();

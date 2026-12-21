@@ -215,6 +215,7 @@
 
   function enhanceSelect(select) {
     if (!select || select.tagName !== 'SELECT' || select.multiple || select.size > 1) return;
+    if (select.classList.contains('sr-only') || select.hasAttribute('data-skip-custom-select')) return;
     if (selectMap.has(select)) return;
     if (select.closest('.custom-select')) return;
 

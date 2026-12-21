@@ -78,7 +78,10 @@
     var count = App.selectedStationIds().length, keys = App.selectedKeys().length;
     var bar = document.getElementById('platform-edit-actions');
     ['copy', 'cut', 'delete'].forEach(function (action) { bar.querySelector('[data-edit-action="' + action + '"]').disabled = !count || (action !== 'copy' && App.state.stations.length <= 1); });
-    document.getElementById('platform-clipboard-history').disabled = !entries.length;
+    var historySelect = document.getElementById('platform-clipboard-history');
+    historySelect.disabled = !entries.length;
+    var historyWrap = historySelect.closest('.clipboard-history');
+    if (historyWrap) historyWrap.hidden = !entries.length;
     document.getElementById('platform-selection-status').textContent = keys ? '已选 ' + keys + ' 个元素 · ' + count + ' 个站点' : '';
   }
   function init(app, notify) {

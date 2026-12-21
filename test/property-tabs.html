@@ -90,7 +90,9 @@
     app.select(first.id);
     const input = find('#right-panel-body input[placeholder="中文文本"]');
     assert(visible('[data-scope="文字颜色"]') && visible('[data-scope="元素背景色"]'), '元素常用颜色应在首签');
-    assert(!tab('layout') && visible('.element-properties [data-section="layout"] [data-align="align"]') && visible('.element-properties .padding-editor'), '文字对齐和内边距应直接显示在编辑签');
+    assert(!tab('layout') && visible('.element-properties [data-section="layout"] [data-align="align"]') && visible('.element-properties .guidance-padding-advanced > summary'), '文字对齐与高级排版抽屉应显示在编辑签');
+    find('.element-properties .guidance-padding-advanced > summary').click();
+    assert(visible('.element-properties .padding-editor'), '展开高级排版后内边距应立即可见');
     tab('edit').focus();
     assert(tab('edit').dataset.controlIcon && tab('project').dataset.controlIcon, '右栏标签应有各自的图标');
     tab('edit').dispatchEvent(new editor.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
@@ -130,9 +132,11 @@
     checkFooter('#property-scroll', '#export-png', '#save-project');
     app.select(app.state.stations[0].id);
     assert(active() === 'edit' && visible('#station-zh') && visible('#transfer-colors .cp-current') && visible('#set-current'), '首签应显示站名、本站按钮和换乘颜色');
-    assert(visible('#element-offset-x') && visible('#open-batch-generation'), '首签应显示站点位置，批量生成入口固定');
+    assert(visible('#element-offset-details > summary') && visible('#open-batch-generation'), '首签应显示折叠的站点位置微调，批量生成入口固定');
+    find('#element-offset-details > summary').click();
+    assert(visible('#element-offset-x'), '展开位置微调后横向偏移应可见');
     app.select(app.state.stations[1].id);
-    assert(active() === 'edit' && visible('#element-offset-x'), '连续选择站点应保留首签');
+    assert(active() === 'edit' && visible('#element-offset-details > summary'), '连续选择站点应保留首签');
     await checkDownloads('#png-scale', '#export-png', handler => { app.download = handler; });
   });
 

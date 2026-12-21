@@ -35,10 +35,10 @@
       direction.closest('.field').hidden = double || information;
       function directionHint(value) {
         const arrow = vertical ? (value === 1 ? ' ↑' : ' ↓') : '';
-        return '（' + batch.directionName(value) + '，前往' + batch.terminalName(project, value) + arrow + '）';
+        return '（前往' + batch.terminalName(project, value) + arrow + '）';
       }
-      direction.options[0].textContent = '当前行车方向' + directionHint(project.direction);
-      direction.options[1].textContent = '反向行车方向' + directionHint(-project.direction);
+      direction.options[0].textContent = '当前方向' + directionHint(project.direction);
+      direction.options[1].textContent = '相反方向' + directionHint(-project.direction);
       const help = control('layout-help');
       help.hidden = !vertical && !information;
       if (information) {

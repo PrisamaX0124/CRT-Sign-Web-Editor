@@ -150,6 +150,29 @@
     return tabs;
   }
 
+  function buildTemplateSection() {
+    var list = global.SignTemplates?.guidance?.() || [];
+    if (!list.length) return null;
+    var cards = list.map(function (tpl) {
+      var btn = h('button', { type: 'button', class: 'template-card', 'data-template-id': tpl.id }, [
+        h('strong', { text: tpl.name }),
+        h('small', { text: tpl.summary }),
+      ]);
+      btn.addEventListener('click', function () {
+        App.update(function (current) {
+          var next = tpl.build();
+          return current.presets ? Object.assign({}, next, { presets: current.presets }) : next;
+        }, null, { replaceProject: true });
+        SignUI.toast('已套用模板「' + tpl.name + '」（可按 Ctrl+Z 撤销）', 'success');
+      });
+      return btn;
+    });
+    return h('div', { class: 'template-section' }, [
+      h('div', { class: 'template-section-title', text: '常用参考模板（一键套用）' }),
+      h('div', { class: 'template-list' }, cards),
+    ]);
+  }
+
   function buildPaletteContent() {
     var content = h('div', {
       class: 'palette-content', id: 'palette-content', role: 'tabpanel',
@@ -157,6 +180,8 @@
     });
     if (activePaletteTab === 'presets') {
       content.appendChild(h('div', { class: 'palette-presets' }, buildPresetCards()));
+      var templates = buildTemplateSection();
+      if (templates) content.appendChild(templates);
       displayedPresets = App.state.presets;
     } else {
       CATEGORIES.forEach(function (category) { content.appendChild(buildPaletteCategory(category)); });
@@ -198,20 +223,29 @@
     ]);
   }
 
+  var ITEM_HINTS = {
+    'number-line': '如 1 号线、6 号线等数字线路',
+    'text-line': '如环线、机场线等文字线路',
+    'big-number': '醒目大字或大号数字',
+    'space': '空白间隔，用于拉开元素距离',
+  };
+
   function buildItemCard(item) {
+    var type = itemTypeOf(item);
     var sample = createElementForItem(item);
     // 空白占位无可见内容，用虚线框示意
-    var preview = itemTypeOf(item) === 'space'
+    var preview = type === 'space'
       ? spaceIcon()
       : adaptPreviewInk(Render.renderElementStandalone(sample, 36, App.measure).node);
     var direction = typeof item !== 'string' && item.icon.indexOf('arrow_') === 0;
+    var extraHint = ITEM_HINTS[type] ? '（' + ITEM_HINTS[type] + '）' : '';
     var card = h('button', {
       class: 'palette-card' + (direction ? ' direction-card' : ''), type: 'button',
       draggable: 'true',
-      'data-palette-type': itemTypeOf(item),
+      'data-palette-type': type,
       'data-palette-icon': typeof item === 'string' ? '' : (item.icon || ''),
       'data-palette-name': itemDisplayName(item),
-      title: itemDisplayName(item) + '：点击添加到当前行，或拖入编辑区',
+      title: itemDisplayName(item) + extraHint + '：点击添加并编辑，或拖入牌面',
       'aria-label': '添加' + itemDisplayName(item),
     }, [
       h('div', { class: 'card-icon' }, [preview]),
@@ -219,14 +253,14 @@
     ]);
     wireCardDrag(card, {
       kind: 'new',
-      type: itemTypeOf(item),
+      type: type,
       props: typeof item === 'string' ? undefined : { icon: item.icon },
     });
     card.addEventListener('click', function () {
       var created = createElementForItem(item);
       App.update(function (s) {
         return State.addElement(s, targetRowId(s), created);
-      });
+      }, null, { selectNew: true });
       SignUI.toast('已添加「' + itemDisplayName(item) + '」', 'success');
     });
     return card;
@@ -601,7 +635,7 @@
     syncFns.push(syncHeightPresets);
     dimensions.appendChild(h('div', { class: 'field size-field row-height-field' }, [
       h('div', { class: 'size-heading' }, [
-        h('label', { for: rowHeightId, text: '行高' }),
+        h('label', { for: rowHeightId, text: '行高（1格=256px）' }),
         h('div', { class: 'size-number' }, [rowHeightInput, h('span', { 'aria-hidden': 'true', text: 'px' })]),
       ]),
       heightPresets,
@@ -663,9 +697,32 @@
     dynamicHint.style.display = s.widthMode === 'dynamic' ? '' : 'none';
     dimensions.appendChild(dynamicHint);
 
-    dimensions.appendChild(checkbox('锁定宽高比', function () { return App.state.aspectLocked; }, function (v) {
-      App.update(function (st) { return State.updateSignSettings(st, { aspectLocked: v }); });
-    }));
+    var moreDimensions = h('details', { class: 'panel-advanced' }, [
+      h('summary', { text: '更多尺寸选项' }),
+      h('div', { class: 'panel-advanced-body' }, [
+        checkbox('锁定宽高比', function () { return App.state.aspectLocked; }, function (v) {
+          App.update(function (st) { return State.updateSignSettings(st, { aspectLocked: v }); });
+        }),
+      ]),
+    ]);
+    if (s.aspectLocked) moreDimensions.open = true;
+    dimensions.appendChild(moreDimensions);
+
+    function buildCityPaletteSelect(ariaLabel) {
+      var select = h('select', { class: 'guidance-city-select', 'aria-label': ariaLabel || '城市配色' });
+      function syncSelect() {
+        if (global.SignColorPicker?.syncPaletteSelect) {
+          global.SignColorPicker.syncPaletteSelect(select, App.prefs.paletteCity);
+        }
+      }
+      select.addEventListener('change', function () {
+        setPaletteCity(select.value);
+      });
+      syncSelect();
+      syncFns.push(syncSelect);
+      paletteCityFns.push(syncSelect);
+      return select;
+    }
 
     var bgColor = buildColorPicker({
       value: s.backgroundColor,
@@ -679,8 +736,16 @@
     });
     var colors = panelSection('牌面颜色', 'colors', 'edit');
     colors.appendChild(field('标识牌背景色', bgColor));
+    colors.appendChild(field('城市线路配色', buildCityPaletteSelect('城市线路配色')));
     var appearance = panelSection('行背景与灰框', 'appearance', 'appearance');
-    appearance.appendChild(buildRowBackgroundSettings());
+    var appearanceTitle = appearance.firstElementChild;
+    var rowBgSettings = buildRowBackgroundSettings();
+    appearance.appendChild(rowBgSettings);
+    function syncAppearanceTitle() {
+      appearanceTitle.textContent = rowBgSettings.hidden ? '牌面灰框' : '行背景与灰框';
+    }
+    syncAppearanceTitle();
+    syncFns.push(syncAppearanceTitle);
 
     var frameWidthInput = numberInput({ class: 'frame-width-input', min: '0', max: '512', step: '1' }, function (v) {
       App.update(function (st) {
@@ -689,9 +754,9 @@
     });
     frameWidthInput.value = s.frameWidth;
     bindSync(frameWidthInput, function () { return App.state.frameWidth; });
-    appearance.appendChild(field('灰框宽度（px）', frameWidthInput,
+    appearance.appendChild(field('牌面边框（灰框）宽度（px）', frameWidthInput,
       '外缘与行间分割线使用相同宽度；0 为不显示'));
-    appearance.appendChild(field('灰框颜色', buildColorPicker({
+    appearance.appendChild(field('边框（灰框）颜色', buildColorPicker({
       value: s.frameColor,
       scope: '灰框颜色',
       getValue: function () { return App.state.frameColor; },
@@ -737,12 +802,23 @@
     files.append(download, upload);
 
     var preferences = panelSection('编辑偏好', 'editor-preferences', 'project');
+    var prefCitySelect = h('select', { class: 'guidance-city-select', 'aria-label': '自动配色城市' });
+    function syncPrefCity() {
+      if (global.SignColorPicker?.syncPaletteSelect) {
+        global.SignColorPicker.syncPaletteSelect(prefCitySelect, App.prefs.paletteCity);
+      }
+    }
+    prefCitySelect.addEventListener('change', function () { setPaletteCity(prefCitySelect.value); });
+    syncPrefCity();
+    syncFns.push(syncPrefCity);
+    paletteCityFns.push(syncPrefCity);
+    preferences.appendChild(field('默认城市配色', prefCitySelect));
     preferences.appendChild(checkbox('输入线路号自动匹配线路色', function () { return App.prefs.autoLineColor; }, function (v) {
       setAutoLineColor(v);
     }));
     preferences.appendChild(h('div', {
       class: 'hint-text',
-      text: '开启后输入线路号会自动填充线路色；展开色板后可切换城市。',
+      text: '开启后输入线路号会自动填充当前城市的线路色。',
     }));
 
     var actions = panelSection('项目操作', 'project-actions', 'project');
@@ -767,6 +843,7 @@
     var copyPng = document.getElementById('guidance-copy-png');
     var svg = document.getElementById('guidance-export-svg');
     var scale = document.getElementById('guidance-png-scale');
+    if (global.SignExporters?.bindScalePreference) SignExporters.bindScalePreference(scale);
     function exportName() { return App.projects && App.projects.current && App.projects.current.name || '导向标识'; }
     var actions = [
       [png, () => SignExporters.exportPNGFile(App.state, App.measure, Number(scale.value), exportName()), '正在导出…'],
@@ -872,6 +949,18 @@
       }
       sync(); syncFns.push(sync); layout.appendChild(row);
     });
+    if (App.alignmentTargets('align').length) {
+      var batchBold = boldButton(function () {
+        var targets = App.alignmentTargets('align');
+        return targets.length > 0 && targets.every(function (id) {
+          return !!State.findElement(App.state, id)?.element.props.bold;
+        });
+      }, function (nextBold) {
+        var targets = App.alignmentTargets('align');
+        if (targets.length) App.update(function (st) { return State.updateElementsProps(st, targets, { bold: nextBold }); });
+      });
+      layout.appendChild(field('文字样式', h('div', { class: 'text-formatting' }, [batchBold])));
+    }
     if (App.paddingIds().length) {
       var grid = h('div', { class: 'batch-padding-grid' });
       ['left', 'right'].forEach(function (side) {
@@ -951,18 +1040,31 @@
     }, function (v) {
       App.setAlignment('elementAlign', v);
     }, '元素对齐', 'elementAlign'));
+    function syncLayoutVisibility() {
+      var hasVisible = false;
+      for (var i = 1; i < layout.children.length; i++) {
+        if (!layout.children[i].hidden) { hasVisible = true; break; }
+      }
+      layout.hidden = !hasVisible;
+    }
     function syncElementAlignField() {
       var free = global.SignInteract && global.SignInteract.isFreeMovementEnabled && global.SignInteract.isFreeMovementEnabled();
       elementAlignField.hidden = App.state.widthMode !== 'fixed' || free;
+      syncLayoutVisibility();
     }
-    syncElementAlignField();
-    syncFns.push(syncElementAlignField);
     layout.insertBefore(elementAlignField, layout.children[1] || null);
 
     colors.appendChild(buildBackgroundPicker(el, live));
     if (el.type !== 'space') {
-      layout.appendChild(buildPaddingEditor(el, live));
+      var paddingAdvanced = h('details', { class: 'panel-advanced guidance-padding-advanced' }, [
+        h('summary', { text: '高级排版（内边距）' }),
+        h('div', { class: 'panel-advanced-body' }, [buildPaddingEditor(el, live)]),
+      ]);
+      if (el.props.paddingAuto === false) paddingAdvanced.open = true;
+      layout.appendChild(paddingAdvanced);
     }
+    syncElementAlignField();
+    syncFns.push(syncElementAlignField);
     [content, colors, layout].forEach(function (section) {
       if (section.children.length > 1) root.appendChild(section);
     });
@@ -1022,7 +1124,18 @@
       patchProps(el.id, { textEn: v });
     });
     bindSync(en, function () { return live().props.textEn; });
-    root.appendChild(field('英文文本', en));
+    var enControl = en;
+    if (global.SignPinyin) {
+      var pinyinBtn = h('button', { type: 'button', class: 'btn pinyin-btn', title: '根据中文自动生成拼音/英文', text: '拼音' });
+      pinyinBtn.addEventListener('click', function () {
+        var generated = global.SignPinyin.toEnglish(live().props.textZh);
+        if (!generated) { SignUI.toast('请先填写中文文本', 'warning'); return; }
+        patchProps(el.id, { textEn: generated });
+        en.value = generated;
+      });
+      enControl = h('div', { class: 'input-with-action' }, [en, pinyinBtn]);
+    }
+    root.appendChild(field('英文文本', enControl));
 
     var alignTools = alignmentButtons([
       { value: 'left', label: '左对齐' },
@@ -1149,9 +1262,13 @@
   }
 
   function buildTextLineFields(root, el, live) {
-    root.appendChild(checkbox('线路名下沉', function () { return live().props.nameSink; }, function (v) {
-      patchProps(el.id, { nameSink: v });
-    }));
+    var sinkBlock = h('div', { class: 'field-switch-block' }, [
+      checkbox('线路名下沉', function () { return live().props.nameSink; }, function (v) {
+        patchProps(el.id, { nameSink: v });
+      }),
+      h('div', { class: 'hint-text', text: '开启后线路名向色条靠拢，适合「环线」等短名。' }),
+    ]);
+    root.appendChild(sinkBlock);
 
     var t = textInput({ value: el.props.text, placeholder: '如：环 / 机场联络线' }, function (v) {
       patchProps(el.id, { text: v });
@@ -1163,7 +1280,19 @@
       patchProps(el.id, { textEn: v });
     });
     bindSync(en, function () { return live().props.textEn; });
-    root.appendChild(field('英文名称', en));
+    var enControl = en;
+    if (global.SignPinyin) {
+      var pinyinBtn = h('button', { type: 'button', class: 'btn pinyin-btn', title: '根据中文线路名自动生成拼音/英文', text: '拼音' });
+      pinyinBtn.addEventListener('click', function () {
+        var source = live().props.text;
+        var generated = global.SignPinyin.toEnglish(source === '环' ? '环线' : source);
+        if (!generated) { SignUI.toast('请先填写中文线路名', 'warning'); return; }
+        patchProps(el.id, { textEn: generated });
+        en.value = generated;
+      });
+      enControl = h('div', { class: 'input-with-action' }, [en, pinyinBtn]);
+    }
+    root.appendChild(field('英文名称', enControl));
 
     root.appendChild(contentAlignGroup(el, live));
 
