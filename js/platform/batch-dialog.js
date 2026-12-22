@@ -131,8 +131,12 @@
       control('png').checked = true;
       control('svg').checked = false;
       control('scale').value = document.getElementById('png-scale').value;
-      stationInputs = project.stations.map(station => {
-        const input = checkbox(stations, stationLabel(station));
+      const entries = project.stations.map(station => ({ station, prefix: '' }));
+      for (const branch of (project.branches || [])) {
+        for (const station of branch.stations) entries.push({ station, prefix: '[' + branch.name + '] ' });
+      }
+      stationInputs = entries.map(({ station, prefix }) => {
+        const input = checkbox(stations, prefix + stationLabel(station));
         input.value = station.id;
         input.checked = !station.unopened;
         return input;

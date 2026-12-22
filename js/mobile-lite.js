@@ -1341,9 +1341,11 @@
         const stationIds = global.App?.selectedStationIds?.() || [];
         const singleStation = stationIds.length === 1;
         const isCurrent = singleStation && stationIds[0] === global.App.state.currentId;
-        const stationCount = global.App?.state?.stations?.length || 0;
-        const stationIdx = singleStation ? global.App.state.stations.findIndex(s => s.id === stationIds[0]) : -1;
-        const sig = `p:${key}:${singleStation}:${isCurrent}:${stationIdx}:${stationCount}`;
+        const foundStation = singleStation && global.PlatformState?.findStation ? global.PlatformState.findStation(global.App.state, stationIds[0]) : null;
+        const stationCount = foundStation ? (foundStation.branch ? foundStation.branch.stations.length : global.App.state.stations.length) : (global.App?.state?.stations?.length || 0);
+        const stationIdx = foundStation ? foundStation.index : (singleStation ? global.App.state.stations.findIndex(s => s.id === stationIds[0]) : -1);
+        const isBranchStation = !!(foundStation && foundStation.branch);
+        const sig = `p:${key}:${singleStation}:${isCurrent}:${stationIdx}:${stationCount}:${isBranchStation}`;
         if (sig === contextBarSignature) return;
         contextBarSignature = sig;
         if (activeSheet === 'right') syncColorPickerInert();
@@ -1367,11 +1369,11 @@
           }));
           items.push(makeIconGroup([
             { icon: 'up', label: '站点前移', disabled: stationIdx <= 0, onClick: () => document.getElementById('station-up')?.click() },
-            { icon: 'down', label: '站点后移', disabled: stationIdx < 0 || stationIdx >= global.App.state.stations.length - 1, onClick: () => document.getElementById('station-down')?.click() },
+            { icon: 'down', label: '站点后移', disabled: stationIdx < 0 || stationIdx >= stationCount - 1, onClick: () => document.getElementById('station-down')?.click() },
           ], '调整站序'));
           items.push(makeCtxBtn({
             icon: 'trash', role: 'delete', danger: true, ariaLabel: '删除站点',
-            disabled: (global.App?.state?.stations?.length || 0) <= 1,
+            disabled: !isBranchStation && (global.App?.state?.stations?.length || 0) <= 1,
             onClick: () => { document.getElementById('station-delete')?.click(); closeSheets(); },
           }));
         }

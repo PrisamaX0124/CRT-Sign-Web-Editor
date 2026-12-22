@@ -4,13 +4,32 @@
   'use strict';
   var Core=global.SignCore, Ref=global.PlatformVerticalReference;
   function metrics(state,measure) {
-    var count=state.stations.length, current=state.stations.findIndex(function(s){return s.id===state.currentId;});
+    var displayStations = state.stations;
+    var current = displayStations.findIndex(function(s){return s.id===state.currentId;});
+    var currentBranch = null;
+    if (current < 0 && global.PlatformState && global.PlatformState.findStation) {
+      var found = global.PlatformState.findStation(state, state.currentId);
+      if (found && found.branch) {
+        currentBranch = found.branch;
+        var jIdx = state.stations.findIndex(function(s){return s.id===found.branch.junctionId;});
+        if (jIdx < 0) jIdx = 0;
+        if (found.branch.side === -1) {
+          displayStations = found.branch.stations.slice().reverse().concat(state.stations.slice(jIdx));
+        } else {
+          displayStations = state.stations.slice(0, jIdx + 1).concat(found.branch.stations);
+        }
+        current = displayStations.findIndex(function(s){return s.id===state.currentId;});
+      }
+    }
+    if (current < 0) current = 0;
+    var count = displayStations.length;
     var double=state.verticalVariant==='double', geometry=global.PlatformState.verticalGeometry(count,state.verticalVariant,state.sizes.vertical.height), W=geometry.contentWidth, H=geometry.contentHeight,unit=geometry.bodyUnit;
     var nodes=[],elements=[],columns=[],context=null,origin=0,mirror=false;
     var reference=state.verticalLayout==='reference',first=geometry.first,last=geometry.last;
     // Rotate the horizontal reading order: list start is below, list end is above.
-    var positions=state.stations.map(function(_,i){return count===1?(72+H)/2:reference?first+(Ref.stations[i].y-144)*(last-first)/645:first+i*(last-first)/(count-1);}).reverse();
-    var fg=Core.contrastTextColor(state.color);
+    var positions=displayStations.map(function(_,i){return count===1?(72+H)/2:reference?first+(Ref.stations[i].y-144)*(last-first)/645:first+i*(last-first)/(count-1);}).reverse();
+    var lineColor=(currentBranch&&currentBranch.color)||state.color;
+    var fg=Core.contrastTextColor(lineColor);
     function tint(factor) {return '#'+state.muted.slice(1).match(/../g).map(function(v){return Math.round(parseInt(v,16)*factor).toString(16).padStart(2,'0');}).join('');}
     function x(left,width) {return origin+(mirror?512-left-width:left);}
     function point(left) {return origin+(mirror?512-left:left);}
@@ -127,17 +146,15 @@
       var previousOrigin=origin,previousMirror=mirror,start=nodes.length;origin=0;mirror=false;
       ['zh','en'].forEach(function(lang){var a=Ref.transfer[lang];outline(a,a.bounds.x-4,y+a.bounds.y-4-655,1,'#000000','vertical-transfer-'+lang,lang==='zh'?'换乘':'Transfer');});
       var n=s.transfers.length,r=n<=2?20:n===3?16:11;
-      var named=s.transfers.some(function(t){return t.type==='text';}),cursor=86;
+      var named=s.transfers.some(function(t){return t.type==='text';});
       s.transfers.forEach(function(t,i) {
-        if(i%3===0)cursor=86;
-        var w=t.type==='text'?r*4:r*2;
-        var cx=named?cursor+w/2:106+(n<=2?48:36)*(i%3),cy=y+(n>3?(Math.floor(i/3)*28-14):0);
-        cursor+=w+8;
+        var cx=106+(n<=2?48:36)*(i%3),cy=y+(n>3?(Math.floor(i/3)*28-14):0);
         if(t.type==='text') {
-          node('rect',{x:cx-w/2,y:cy-r,width:w,height:r*2,rx:r/3,fill:t.color,'data-role':'vertical-transfer-text-badge'});
+          circle(point(cx),cy,r,t.color,null,0,'vertical-transfer-text-badge');
           var fg=Core.contrastTextColor(t.color);
-          text(t.nameZh,cx-w/2+r*.2,cy-r+(t.nameEn?r*.25:r*.55),r*.84,w-r*.4,t.nameEn?r*.88:r*.9,fg,400,'vertical-transfer-text-zh','center',Core.FONT_ZH,false);
-          if(t.nameEn)text(t.nameEn,cx-w/2+r*.2,cy+r*.35,r*.5,w-r*.4,r*.52,fg,400,'vertical-transfer-text-en','center',Core.FONT_ZH,false);
+          var tm=Core.circleTextMetrics(t.nameZh,t.nameEn,measure,point(cx),cy,r);
+          if(tm.zh) node('text',{x:tm.zh.x+tm.zh.abl,y:tm.zh.y+tm.zh.ascent,fill:fg,'font-size':tm.zh.size,'font-family':Core.FONT_ZH,'font-weight':400,'data-role':'vertical-transfer-text-zh'},t.nameZh.trim(),{x:tm.zh.x,y:tm.zh.y,width:tm.zh.width,height:tm.zh.height,maxWidth:tm.zh.width});
+          if(tm.en) node('text',{x:tm.en.x+tm.en.abl,y:tm.en.y+tm.en.ascent,fill:fg,'font-size':tm.en.size,'font-family':Core.FONT_EN,'font-weight':400,'data-role':'vertical-transfer-text-en'},t.nameEn.trim(),{x:tm.en.x,y:tm.en.y,width:tm.en.width,height:tm.en.height,maxWidth:tm.en.width});
           return;
         }
         circle(point(cx),cy,r,t.color,null,0,'vertical-transfer-circle');
@@ -164,17 +181,17 @@
       if(!terminal) {
         // At the origin no section has been passed, including the outer extension.
         var activeTop=initial||verticalDir===-1?barTop:cy,activeBottom=initial||verticalDir===1?barBottom:cy;
-        rect(barLeft,activeTop,64*unit,activeBottom-activeTop,state.color,'vertical-active-bar');
+        rect(barLeft,activeTop,64*unit,activeBottom-activeTop,lineColor,'vertical-active-bar');
         var endpoint=(dir===1?top:bottom)-verticalDir*25.941*unit;
         var pts=[[218,1.941],[282,-35],[282,29],[218,65.941]].map(function(p,i){var y=endpoint+p[1]*unit*verticalDir;return[markerX+(point(p[0])-markerX)*unit,i<2?Core.clamp(y,barTop,barBottom):y];});
-        node('polygon',{points:pts.map(function(p){return p.join(',');}).join(' '),fill:state.color,'data-role':'vertical-tail','data-column-side':which,'data-direction':dir});
+        node('polygon',{points:pts.map(function(p){return p.join(',');}).join(' '),fill:lineColor,'data-role':'vertical-tail','data-column-side':which,'data-direction':dir});
       }
-      state.stations.forEach(function(s,i) {
-        var y=positions[i],active=(i-current)*dir>=0,ink=active?'#000000':tint(.7),marker=active?state.color:tint(.8),start=nodes.length;
+      displayStations.forEach(function(s,i) {
+        var y=positions[i],active=(i-current)*dir>=0,ink=active?'#000000':tint(.7),marker=active?lineColor:tint(.8),start=nodes.length;
         begin('vertical:'+which+':'+s.id,s.id,s.zh||s.code,'vertical-station');
         if(i===current) {
-          rect(x(250,262),y-32,262,64,state.color,'vertical-current-band');
-          circle(point(250),y,32,state.color,null,0,'vertical-badge');
+          rect(x(250,262),y-32,262,64,lineColor,'vertical-current-band');
+          circle(point(250),y,32,lineColor,null,0,'vertical-badge');
           circle(point(250),y,31,'none',fg,2,'vertical-badge-ring');
           node('line',{x1:point(222),y1:y,x2:point(278),y2:y,stroke:fg,'stroke-width':2,'stroke-linecap':'square','data-role':'vertical-badge-divider'});
           if(/^\d+$/.test(state.line))numeral(state.line,250,y-14,fg,'vertical-badge-line',Ref.badge,24,50);
@@ -205,12 +222,12 @@
         end();
       });
     }
-    rect(0,0,W,H,state.background,'vertical-background');rect(0,0,W,72,state.color,'vertical-header');
+    rect(0,0,W,H,state.background,'vertical-background');rect(0,0,W,72,lineColor,'vertical-header');
     var columnDirections=global.PlatformState.verticalColumnDirections(state);
     columnDirections.forEach(function(item){column(item.side,item.direction,double?item.side==='left':item.side==='right');});
     origin=0;mirror=false;
     if(double) {
-      state.stations.forEach(function(s,i){
+      displayStations.forEach(function(s,i){
         if(!s.transfers.length)return;
         begin('vertical:transfer:'+s.id,s.id,s.zh+' · 换乘','vertical-transfer');
         var start=nodes.length,y=positions[i];
@@ -219,7 +236,7 @@
       });
       [W/3,W*2/3].forEach(function(xx){node('line',{x1:xx,y1:0,x2:xx,y2:72,stroke:fg,'stroke-width':3,'data-role':'vertical-header-divider'});});
     } else node('line',{x1:256,y1:0,x2:256,y2:72,stroke:fg,'stroke-width':3,'data-role':'vertical-header-divider'});
-    var here=state.stations[current];
+    var here=displayStations[current];
     begin('vertical:title',here.id,here.zh,'vertical-title');
     ['zh','en'].forEach(function(lang) {
       var asset=null;
@@ -230,7 +247,7 @@
     });end();mirror=false;
     function directionHeader(which,dir) {
       origin=double&&which==='right'?W-512:0;mirror=which==='right';
-      var terminal=state.stations[dir===1?count-1:0];
+      var terminal=displayStations[dir===1?count-1:0];
       begin('vertical:direction:'+which,null,'前往'+terminal.zh,'vertical-direction');
       // Header arrows follow the panel side; the route body uses verticalDir.
       var a=Ref.header.arrow,b=a.bounds,cx=origin+(mirror?488:24),horizontal=mirror?-1:1;
@@ -247,7 +264,7 @@
     columnDirections.forEach(function(item){directionHeader(item.side,item.direction);});
     var output=state.sizes.vertical,scale=geometry.scale,usedFonts={};
     nodes.forEach(function(n){if(n.tag==='text'){usedFonts[n.attrs['font-family']===Core.FONT_NUM?'num400':'zh'+n.attrs['font-weight']]=true;if(n.attrs['font-family']===Core.FONT_NUM&&/[^\x00-\x7F]/.test(n.text))usedFonts.zh400=true;}});
-    return {width:W,height:H,output:output,nodes:nodes,elements:elements,columns:columns,stationIds:state.stations.map(function(s){return s.id;}),usedFonts:usedFonts,background:state.background,frame:{scale:scale,x:(output.width-W*scale)/2,y:(output.height-H*scale)/2}};
+    return {width:W,height:H,output:output,nodes:nodes,elements:elements,columns:columns,stationIds:displayStations.map(function(s){return s.id;}),usedFonts:usedFonts,background:state.background,frame:{scale:scale,x:(output.width-W*scale)/2,y:(output.height-H*scale)/2}};
   }
   global.PlatformVertical={metrics:metrics};
 })(typeof window!=='undefined'?window:globalThis);

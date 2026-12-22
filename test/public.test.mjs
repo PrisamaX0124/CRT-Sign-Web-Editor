@@ -133,7 +133,7 @@ test('text transfers round trip and render MiSans Regular in hanging and vertica
   for(const mode of ['route','vertical'])for(const verticalVariant of ['left','right','double']) {
     const scene=R.metrics(S.settings(state,{mode,verticalVariant}),measure);
     assert(scene.nodes.some(n=>n.text==='Airport Line'&&n.attrs['font-family']===context.SignCore.FONT_ZH&&n.attrs['font-weight']===400));
-    assert(scene.nodes.some(n=>n.tag==='rect'&&n.attrs['data-role'].endsWith('transfer-text-badge')));
+    assert(scene.nodes.some(n=>n.tag==='circle'&&n.attrs['data-role'].endsWith('transfer-text-badge')));
   }
 });
 test('station codes after 11 retain the reference glyphs and railway icon is self contained',()=>{
@@ -161,11 +161,16 @@ test('non-transfer current-stop upper bar ends inside the circle without a color
     assert(direction*(top[0]-edge)>0);
   }
 });
-test('text transfer badge and bilingual ink share the station captions rotation',()=>{
+test('text transfer badge uses circular ball-and-stick style with ink inside circle',()=>{
   let state=S.create();state=S.patchStation(state,state.currentId,{transfers:S.parseTransfers('机场线~Airport Line:#0057B8')});
   const scene=R.metrics(state,measure),card=scene.nodes.find(n=>n.attrs['data-role']==='transfer-text-badge'),names=scene.nodes.filter(n=>/transfer-text-(zh|en)$/.test(n.attrs['data-role']));
-  assert(Math.abs(card.matrix[0]-Math.SQRT1_2)<1e-7);assert(Math.abs(card.matrix[1]+Math.SQRT1_2)<1e-7);assert.equal(names.length,2);
-  names.forEach(n=>assert.equal(JSON.stringify(n.matrix),JSON.stringify(card.matrix)));
+  assert.equal(card.tag,'circle');assert.equal(names.length,2);
+  names.forEach(n=>{
+    const b=n.bounds;
+    for(const [x,y] of [[b.x,b.y],[b.x+b.width,b.y],[b.x+b.width,b.y+b.height],[b.x,b.y+b.height]]){
+      assert(Math.hypot(x-card.attrs.cx,y-card.attrs.cy)<=card.attrs.r+1e-4);
+    }
+  });
 });
 test('single named transfers use the numeric Transfer caption outlines, size and angle',()=>{
   const original=S.create(),id=original.currentId;

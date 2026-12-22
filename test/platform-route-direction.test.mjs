@@ -114,13 +114,11 @@ test('右行全线吊板：站名、白缺口、换乘支线、换乘圆标、�
   assert.ok(doubleCircles[1].attrs.cx > doubleCircles[0].attrs.cx, '右行双线换乘第二圆应偏右');
   assert.ok(doubleCircles[1].attrs.cy > doubleCircles[0].attrs.cy, '右行双线换乘第二圆应偏下');
 
-  // 5. 文字换乘色块与双语文字使用 +45° 旋转
+  // 5. 文字换乘统一为球棍圆形标识
   const textBadge = scene.nodes.find(n => n.attrs['data-role'] === 'transfer-text-badge');
   assert.ok(textBadge);
-  near(textBadge.matrix[0], Q);
-  near(textBadge.matrix[1], Q);
-  near(textBadge.matrix[2], -Q);
-  near(textBadge.matrix[3], Q);
+  assert.equal(textBadge.tag, 'circle');
+  assert.ok(textBadge.attrs.r > 0);
 
   // 6. 单线换乘“换乘 / Transfer”说明使用 +45° 旋转并位于换乘标右下方
   const transferCaptions = scene.nodes.filter(n => n.attrs['data-role'] === 'transfer-caption');

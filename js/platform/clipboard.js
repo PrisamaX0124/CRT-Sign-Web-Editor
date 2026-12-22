@@ -22,7 +22,8 @@
     sync();
   }
   function canCut(ids) {
-    if (ids.length < App.state.stations.length) return true;
+    var mainSelected = App.state.stations.filter(function (s) { return ids.indexOf(s.id) >= 0; }).length;
+    if (mainSelected < App.state.stations.length) return true;
     notice('剪切时请至少保留一个站点', 'warning'); return false;
   }
   function cut(ids) {
@@ -75,9 +76,11 @@
   }
   function sync() {
     if (!App) return;
-    var count = App.selectedStationIds().length, keys = App.selectedKeys().length;
+    var ids = App.selectedStationIds();
+    var count = ids.length, keys = App.selectedKeys().length;
+    var hasBranchSelected = ids.some(function (id) { return !!S.findStation(App.state, id)?.branch; });
     var bar = document.getElementById('platform-edit-actions');
-    ['copy', 'cut', 'delete'].forEach(function (action) { bar.querySelector('[data-edit-action="' + action + '"]').disabled = !count || (action !== 'copy' && App.state.stations.length <= 1); });
+    ['copy', 'cut', 'delete'].forEach(function (action) { bar.querySelector('[data-edit-action="' + action + '"]').disabled = !count || (action !== 'copy' && !hasBranchSelected && App.state.stations.length <= 1); });
     var historySelect = document.getElementById('platform-clipboard-history');
     historySelect.disabled = !entries.length;
     var historyWrap = historySelect.closest('.clipboard-history');

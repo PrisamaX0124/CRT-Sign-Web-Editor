@@ -63,22 +63,28 @@
     var horizontalBand = scene.nodes.find(function (node) { return node.attrs['data-role'] === 'passed-line'; });
     var verticalBand = scene.nodes.find(function (node) { return node.attrs['data-role'] === 'vertical-bar'; });
     var thicknesses = {};
+    var nodeColors = {};
     scene.nodes.forEach(function (node, index) {
       var role = node.attrs['data-role'];
       var thickness;
       if (role === 'information-band') {
         // 上下色带宽度相同，底纹也要保持相同的疏密。
         thickness = 80;
-      } else if (role === 'active-line-core' || (role === 'active-line' && node.tag === 'polygon')) {
+      } else if (role === 'active-line-core' || role === 'branch-active-line' || (role === 'active-line' && (node.tag === 'polygon' || node.tag === 'path'))) {
         thickness = horizontalBand.attrs.height;
       } else if (role === 'vertical-current-band') {
         thickness = node.attrs.height;
       } else if (role === 'vertical-active-bar' || role === 'vertical-tail') {
         thickness = verticalBand.attrs.width;
       }
-      if (thickness) thicknesses[index] = thickness;
+      if (thickness) {
+        thicknesses[index] = thickness;
+        if (node.attrs.fill && /^#[0-9a-f]{6}$/i.test(node.attrs.fill)) nodeColors[index] = node.attrs.fill;
+      }
     });
-    return bandMetrics(state, pattern, thicknesses, scene.frame.scale);
+    var result = bandMetrics(state, pattern, thicknesses, scene.frame.scale);
+    if (result && Object.keys(nodeColors).length) result.nodeColors = nodeColors;
+    return result;
   }
 
   function bandMetrics(line, pattern, thicknesses, scale) {
@@ -120,16 +126,19 @@
     if (!definitions.parentNode) vectorImage.appendChild(definitions);
     Object.entries(patterns.sizes).forEach(function (entry) {
       var index = entry[0], height = entry[1];
-      if (!names.has(height)) {
+      var nodeColor = (patterns.nodeColors && patterns.nodeColors[index]) || patterns.color;
+      var cacheKey = height + '|' + nodeColor;
+      if (!names.has(cacheKey)) {
         // 预设缩略图与预览共用页面，重复的名称会让底纹引用到别的标识牌。
         var name = 'line-pattern-' + signCore.uuid();
         var pattern = shape('pattern', { id: name, patternUnits: 'userSpaceOnUse',
           width: height * bounds.width / bounds.height, height: height,
           viewBox: [bounds.left || 0, bounds.top || 0, bounds.width, bounds.height].join(' ') });
-        var artwork = shape('g', { opacity: design ? 1 : patterns.opacity, fill: 'none', color: patterns.color });
+        var artwork = shape('g', { opacity: design ? 1 : patterns.opacity, fill: 'none', color: nodeColor });
         if (design) {
           if (design.transform) pattern.setAttribute('patternTransform', design.transform);
-          artwork.innerHTML = design.shapes.replaceAll('"white"', '"' + patterns.inkColor + '"');
+          var nodeInk = nodeColor === patterns.color ? patterns.inkColor : inkColor(nodeColor, patterns.opacity * (design.contrast || 0.35));
+          artwork.innerHTML = design.shapes.replaceAll('"white"', '"' + nodeInk + '"');
           // 细线在窄色带上容易消失，加宽纹线比放大间距更接近参考图。
           var minimumWidth = design.minimumStroke * bounds.height / (height * patterns.scale);
           artwork.querySelectorAll('[stroke-width]').forEach(function (line) {
@@ -140,9 +149,9 @@
         }
         pattern.appendChild(artwork);
         definitions.appendChild(pattern);
-        names.set(height, 'url(#' + name + ')');
+        names.set(cacheKey, 'url(#' + name + ')');
       }
-      fills[index] = names.get(height);
+      fills[index] = names.get(cacheKey);
     });
     return fills;
   }

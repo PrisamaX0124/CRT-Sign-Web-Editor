@@ -5,6 +5,8 @@
 
   function metrics(state, measure) {
     const station = global.PlatformState.neighbors(state).current;
+    const currentBranch = global.PlatformState.findStation ? global.PlatformState.findStation(state, state.currentId)?.branch : null;
+    const lineColor = (currentBranch && currentBranch.color) || state.color;
     const output = state.sizes.information;
     const { width, height } = output;
     const center = width / 2;
@@ -139,7 +141,7 @@
       const line = state.line.trim().replace(/^(\d+)\s*号线$/, '$1');
       const code = station.code.trim();
       shape('circle', { cx: center, cy: y, r: radius, fill: '#FFFFFF' }, 'information-rim');
-      shape('circle', { cx: center, cy: y, r: inside, fill: state.color }, 'information-badge');
+      shape('circle', { cx: center, cy: y, r: inside, fill: lineColor }, 'information-badge');
       shape('path', { d: 'M' + (center - lower) + ' ' + divider + 'a' + lower + ' ' + (narrow ? 58 * headerScale : 72) + ' 0 0 0 ' + (lower * 2) + ' 0Z', fill: '#FFFFFF' }, 'information-lower');
       function number(value, vertical, size, fill, role) {
         if (!value) return;
@@ -147,13 +149,13 @@
         const [label] = fit([value], size, inside * 1.39, size * 0.76, digits ? 400 : 700, digits ? core.FONT_NUM : core.FONT_ZH);
         text(label, center, vertical, fill, role);
       }
-      number(line, y - (narrow ? 31 * headerScale : 39), narrow ? 65 * headerScale : 84, core.contrastTextColor(state.color), 'information-line');
-      number(code, y + (narrow ? 27 * headerScale : 37), narrow ? 52 * headerScale : 75, state.color, 'information-code');
+      number(line, y - (narrow ? 31 * headerScale : 39), narrow ? 65 * headerScale : 84, core.contrastTextColor(lineColor), 'information-line');
+      number(code, y + (narrow ? 27 * headerScale : 37), narrow ? 52 * headerScale : 75, lineColor, 'information-code');
       return [{ x: center - radius, y: y - radius, width: radius * 2, height: radius * 2 }];
     }
 
-    shape('rect', { x: 0, y: 0, width, height: narrow ? 96 * headerScale : 80, fill: state.color }, 'information-band');
-    if (!narrow) shape('rect', { x: 0, y: 472, width, height: 168, fill: state.color }, 'information-band');
+    shape('rect', { x: 0, y: 0, width, height: narrow ? 96 * headerScale : 80, fill: lineColor }, 'information-band');
+    if (!narrow) shape('rect', { x: 0, y: 472, width, height: 168, fill: lineColor }, 'information-band');
     group('title', '本站站名', narrow ? narrowTitle : wallTitle);
     group('badge', '线路号与站号', badge);
     return { width, height, output, background: state.background, frame: { x: 0, y: 0, scale: 1 },

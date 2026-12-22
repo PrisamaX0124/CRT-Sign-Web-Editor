@@ -77,8 +77,13 @@
     const items = [];
     if (editor === 'platform') {
       const codes = new Map();
-      (project.stations || []).forEach((station, index) => {
-        const prefix = '第 ' + (index + 1) + ' 站';
+      const entries = (project.stations || []).map((station, index) => ({ station, prefix: '第 ' + (index + 1) + ' 站' }));
+      (project.branches || []).forEach(branch => {
+        (branch.stations || []).forEach((station, index) => {
+          entries.push({ station, prefix: branch.name + ' 第 ' + (index + 1) + ' 站' });
+        });
+      });
+      entries.forEach(({ station, prefix }) => {
         const name = (station.zh || '').trim();
         const location = name ? prefix + ' · ' + name : prefix;
         const code = (station.code || '').trim();
@@ -86,10 +91,10 @@
         if (!code) {
           items.push({ message: prefix + '没有编号', location, detail: '缺少站点编号', target });
         } else if (codes.has(code)) {
-          const detail = '与第 ' + codes.get(code) + ' 站编号相同（' + code + '）';
+          const detail = '与' + codes.get(code) + '编号相同（' + code + '）';
           items.push({ message: prefix + detail, location, detail, target });
         } else {
-          codes.set(code, index + 1);
+          codes.set(code, prefix);
         }
         if (!name) items.push({ message: prefix + '没有中文站名', location, detail: '缺少中文站名', target });
         if (!(station.en || '').trim()) items.push({ message: prefix + '没有英文站名', location, detail: '缺少英文站名', target });

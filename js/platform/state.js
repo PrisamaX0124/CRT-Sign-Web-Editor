@@ -4,6 +4,7 @@
   'use strict';
   var Core = global.SignCore;
   var MODES = ['route', 'station', 'vertical', 'information'];
+  var MAX_BRANCHES = 2;
   var DEFAULT_SIZES = { route: { width: 768, height: 192 }, station: { width: 512, height: 192 } };
   function verticalGeometry(count, variant, height) {
     var width=variant==='double'?640:384; height=Math.round(number(height,768,128,8192));
@@ -47,6 +48,42 @@
       transfers: (Array.isArray(value.transfers) ? value.transfers : []).slice(0, 6).map(function (t) { return transfer(t, city); }).filter(Boolean),
     };
   }
+  function branch(value, index, city, ids, mainIds, branchIds, fallbackJunctionId) {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+    var rawStations = Array.isArray(value.stations) ? value.stations.slice(0, 60) : [];
+    var stations = rawStations.filter(function (record) {
+      return record && typeof record === 'object' && !Array.isArray(record);
+    }).map(function (record, stationIndex) {
+      return station(record, stationIndex, city, ids);
+    });
+    if (!stations.length) return null;
+    var id = str(value.id, '', 80);
+    if (!id || branchIds.has(id)) id = Core.uuid();
+    branchIds.add(id);
+    var junctionId = typeof value.junctionId === 'string' && mainIds.has(value.junctionId)
+      ? value.junctionId
+      : fallbackJunctionId;
+    var name = str(value.name, '', 40).trim() || ('支线 ' + (index + 1));
+    var nameEn = str(value.nameEn, '', 80).trim();
+    var color = Core.normalizeHex(value.color) || null;
+    return {
+      id: id,
+      name: name,
+      nameEn: nameEn,
+      showBadge: value.showBadge === true,
+      color: color,
+      junctionId: junctionId,
+      side: value.side === 1 ? 1 : -1,
+      stations: stations,
+    };
+  }
+  function allStationsFrom(stations, branches) {
+    var list = stations.slice();
+    (branches || []).forEach(function (b) {
+      if (b && Array.isArray(b.stations)) list = list.concat(b.stations);
+    });
+    return list;
+  }
   function sanitize(value) {
     if (!value || value.kind !== 'platform-sign' || [1,2,3].indexOf(value.version) < 0) throw new Error('请选择站台标识项目 JSON（版本 1–3）');
     if (!Array.isArray(value.stations) || value.stations.length < 1 || value.stations.length > 120) throw new Error('站点数量须为 1–120');
@@ -57,6 +94,12 @@
       }
       return station(record, index, city, ids);
     });
+    var mainIds = new Set(stations.map(function (s) { return s.id; }));
+    var branchIds = new Set();
+    var branches = (Array.isArray(value.branches) ? value.branches : []).slice(0, MAX_BRANCHES).map(function (record, index) {
+      return branch(record, index, city, ids, mainIds, branchIds, stations[0].id);
+    }).filter(Boolean);
+    var combinedStations = allStationsFrom(stations, branches);
     const informationVariant = value.informationVariant === 'narrow' ? 'narrow' : 'wall';
     // 横向尺寸固定，切换款式时仍要保留上次设置的纵向高度。
     const informationSize = value.sizes?.information;
@@ -79,7 +122,7 @@
     });
     var adjustments = {};
     Object.keys(value.adjustments && typeof value.adjustments === 'object' ? value.adjustments : {}).forEach(function (key) {
-      if (!validElementKey(key, stations)) return;
+      if (!validElementKey(key, stations, branches)) return;
       var offset = value.adjustments[key] || {};
       adjustments[key] = { x: number(offset.x, 0, -128, 128), y: number(offset.y, 0, -128, 128) };
     });
@@ -96,23 +139,37 @@
       verticalSwapped: value.verticalSwapped === true,
       verticalLayout: 'responsive',
       verticalWidthAuto: true, verticalHeightAuto: false,
-      currentId: stations.some(function (s) { return s.id === value.currentId; }) ? value.currentId : stations[0].id,
+      currentId: combinedStations.some(function (s) { return s.id === value.currentId; }) ? value.currentId : stations[0].id,
       fontScale: number(value.fontScale, 1, 0.7, 1.4),
       showStationDirection: value.showStationDirection !== false,
       texture: false,
       ...(global.PlatformPatterns ? { linePattern: global.PlatformPatterns.settings(value.linePattern) } : {}),
       routeLayout: 'responsive',
       routeLengthAuto: sizes.route.width === (sizes.route.height === 256 ? 1280 : 768) && (value.version < 3 || value.routeLengthAuto !== false),
-      sizes: sizes, stations: stations, adjustments: adjustments,
+      sizes: sizes, stations: stations, branches: branches, adjustments: adjustments,
     };
   }
   function create() {
     var id = Core.uuid();
     return sanitize({ kind: 'platform-sign', version: 3, city: 'chongqing', line: '1', lineName: '1号线', color: Core.lineColorFor('1', 'chongqing').bg, currentId: id,
-      stations: [{ id: id, code: '01', zh: '新站点', en: 'New Station', transfers: [] }] });
+      stations: [{ id: id, code: '01', zh: '新站点', en: 'New Station', transfers: [] }], branches: [] });
   }
-  function validElementKey(key, stations) {
-    return /^information:(wall|narrow):(title|badge)$/.test(key) || ['station:title', 'station:badge', 'station:left', 'station:right', 'station:direction', 'vertical:title', 'vertical:direction:left', 'vertical:direction:right'].indexOf(key) >= 0 || stations.some(function (s) { return key === 'route:' + s.id || key === 'vertical:left:' + s.id || key === 'vertical:right:' + s.id || key === 'vertical:transfer:' + s.id; });
+  function allStations(state) {
+    return allStationsFrom(state.stations || [], state.branches || []);
+  }
+  function findStation(state, id) {
+    var index = (state.stations || []).findIndex(function (s) { return s.id === id; });
+    if (index >= 0) return { station: state.stations[index], branch: null, branchIndex: -1, index: index };
+    var branches = state.branches || [];
+    for (var b = 0; b < branches.length; b++) {
+      var bi = branches[b].stations.findIndex(function (s) { return s.id === id; });
+      if (bi >= 0) return { station: branches[b].stations[bi], branch: branches[b], branchIndex: b, index: bi };
+    }
+    return null;
+  }
+  function validElementKey(key, stations, branches) {
+    var list = branches ? allStationsFrom(stations, branches) : stations;
+    return /^information:(wall|narrow):(title|badge)$/.test(key) || ['station:title', 'station:badge', 'station:left', 'station:right', 'station:direction', 'vertical:title', 'vertical:direction:left', 'vertical:direction:right'].indexOf(key) >= 0 || list.some(function (s) { return key === 'route:' + s.id || key === 'vertical:left:' + s.id || key === 'vertical:right:' + s.id || key === 'vertical:transfer:' + s.id; });
   }
   function setVerticalVariant(state, variant) {
     if (['left','right','double'].indexOf(variant) < 0 || variant === state.verticalVariant) return state;
@@ -134,7 +191,7 @@
     return settings(state, { routeLayout: 'responsive', sizes: Object.assign({}, state.sizes, { route: route, station: Object.assign({}, state.sizes.station, { height: height }) }) });
   }
   function setElementOffset(state, key, patch) {
-    if (!validElementKey(key, state.stations)) return state;
+    if (!validElementKey(key, state.stations, state.branches)) return state;
     var adjustments = Object.assign({}, state.adjustments);
     adjustments[key] = Object.assign({ x: 0, y: 0 }, adjustments[key], patch);
     return settings(state, { adjustments: adjustments });
@@ -151,7 +208,7 @@
   function nudgeElements(state, keys, dx, dy) {
     var adjustments = Object.assign({}, state.adjustments);
     keys.forEach(function (key) {
-      if (!validElementKey(key, state.stations)) return;
+      if (!validElementKey(key, state.stations, state.branches)) return;
       var old = adjustments[key] || { x: 0, y: 0 };
       adjustments[key] = { x: old.x + dx, y: old.y + dy };
     });
@@ -169,10 +226,22 @@
     return next.presets ? { ...sanitize(next), presets: next.presets } : sanitize(next);
   }
   function patchStation(state, id, patch) {
-    if (!state.stations.some(function (s) { return s.id === id; })) return state;
-    return settings(state, { stations: state.stations.map(function (s) { return s.id === id ? Object.assign({}, s, patch, { id: id }) : s; }) });
+    var found = findStation(state, id);
+    if (!found) return state;
+    if (!found.branch) {
+      return settings(state, { stations: state.stations.map(function (s) { return s.id === id ? Object.assign({}, s, patch, { id: id }) : s; }) });
+    }
+    var branches = (state.branches || []).map(function (b) {
+      if (b.id !== found.branch.id) return b;
+      return Object.assign({}, b, {
+        stations: b.stations.map(function (s) { return s.id === id ? Object.assign({}, s, patch, { id: id }) : s; }),
+      });
+    });
+    return settings(state, { branches: branches });
   }
   function addStation(state, afterId) {
+    var found = afterId ? findStation(state, afterId) : null;
+    if (found && found.branch) return addBranchStation(state, found.branch.id, afterId);
     if (state.stations.length >= 120) return state;
     var index = state.stations.findIndex(function (s) { return s.id === afterId; });
     var list = state.stations.slice();
@@ -183,23 +252,48 @@
     return removeStations(state, [id]);
   }
   function removeStations(state, ids) {
-    if (state.stations.length <= 1) return state;
-    if (!state.stations.some(function (s) { return ids.indexOf(s.id) >= 0; })) return state;
+    var all = allStations(state);
+    if (!all.some(function (s) { return ids.indexOf(s.id) >= 0; })) return state;
+    var removeMain = state.stations.some(function (s) { return ids.indexOf(s.id) >= 0; });
+    if (removeMain && state.stations.length <= 1 && !(state.branches || []).some(function (b) { return b.stations.some(function (s) { return ids.indexOf(s.id) >= 0; }); })) {
+      return state;
+    }
     var list = state.stations.filter(function (s) { return ids.indexOf(s.id) < 0; });
     if (!list.length) list = [state.stations.find(function (s) { return s.id === state.currentId; }) || state.stations[0]];
-    var index = state.stations.findIndex(function (s) { return s.id === state.currentId; });
-    var after = state.stations.slice(index).filter(function (s) { return list.indexOf(s) >= 0; });
-    var current = list.find(function (s) { return s.id === state.currentId; })
-      || after.find(function (s) { return !s.unopened; })
-      || list.slice().reverse().find(function (s) { return !s.unopened; })
-      || after[0]
-      || list[list.length - 1];
-    return settings(state, { stations: list, routeLayout: 'responsive', currentId: current.id });
+    var listIds = new Set(list.map(function (s) { return s.id; }));
+    var branches = (state.branches || []).map(function (b) {
+      var remaining = b.stations.filter(function (s) { return ids.indexOf(s.id) < 0; });
+      if (!remaining.length) return null;
+      var junctionId = b.junctionId;
+      if (!listIds.has(junctionId)) {
+        var oldIdx = state.stations.findIndex(function (s) { return s.id === b.junctionId; });
+        var nearest = state.stations.slice(oldIdx).find(function (s) { return listIds.has(s.id); })
+          || state.stations.slice(0, oldIdx).reverse().find(function (s) { return listIds.has(s.id); })
+          || list[0];
+        junctionId = nearest.id;
+      }
+      return Object.assign({}, b, { junctionId: junctionId, stations: remaining });
+    }).filter(Boolean);
+    var combined = allStationsFrom(list, branches);
+    var current = combined.find(function (s) { return s.id === state.currentId; });
+    if (!current) {
+      var index = state.stations.findIndex(function (s) { return s.id === state.currentId; });
+      if (index >= 0) {
+        var after = state.stations.slice(index).filter(function (s) { return list.indexOf(s) >= 0; });
+        current = after.find(function (s) { return !s.unopened; })
+          || list.slice().reverse().find(function (s) { return !s.unopened; })
+          || after[0]
+          || list[list.length - 1];
+      } else {
+        current = list.find(function (s) { return !s.unopened; }) || list[0];
+      }
+    }
+    return settings(state, { stations: list, branches: branches, routeLayout: 'responsive', currentId: current.id });
   }
   var STATION_OFFSET_PREFIXES = ['route', 'vertical:left', 'vertical:right', 'vertical:transfer'];
   function serializeStations(state, ids) {
     return JSON.stringify({ kind: 'platform-sign-stations', version: 1, city: state.city,
-      stations: state.stations.filter(function (s) { return ids.indexOf(s.id) >= 0; }).map(function (s) {
+      stations: allStations(state).filter(function (s) { return ids.indexOf(s.id) >= 0; }).map(function (s) {
         var offsets = {};
         STATION_OFFSET_PREFIXES.forEach(function (prefix) { var offset = state.adjustments[prefix + ':' + s.id]; if (offset) offsets[prefix] = offset; });
         return { station: s, offsets: offsets };
@@ -235,12 +329,23 @@
     return settings(state, { stations: list, adjustments: adjustments, routeLayout: 'responsive' });
   }
   function moveStation(state, id, delta) {
-    var index = state.stations.findIndex(function (s) { return s.id === id; });
-    var target = index + delta;
-    if (index < 0 || target < 0 || target >= state.stations.length) return state;
-    var list = state.stations.slice(), item = list.splice(index, 1)[0];
-    list.splice(target, 0, item);
-    return settings(state, { stations: list, routeLayout: 'responsive' });
+    var found = findStation(state, id);
+    if (!found) return state;
+    if (!found.branch) {
+      var target = found.index + delta;
+      if (target < 0 || target >= state.stations.length) return state;
+      var list = state.stations.slice(), item = list.splice(found.index, 1)[0];
+      list.splice(target, 0, item);
+      return settings(state, { stations: list, routeLayout: 'responsive' });
+    }
+    var bTarget = found.index + delta;
+    if (bTarget < 0 || bTarget >= found.branch.stations.length) return state;
+    var bList = found.branch.stations.slice(), bItem = bList.splice(found.index, 1)[0];
+    bList.splice(bTarget, 0, bItem);
+    var branches = (state.branches || []).map(function (b) {
+      return b.id === found.branch.id ? Object.assign({}, b, { stations: bList }) : b;
+    });
+    return settings(state, { branches: branches, routeLayout: 'responsive' });
   }
   function reorderStation(state, id, gap) {
     var from = state.stations.findIndex(function(s) { return s.id === id; });
@@ -253,7 +358,86 @@
   }
   function reverseStations(state) {
     if (state.stations.length < 2) return state;
-    return settings(state, { stations: state.stations.slice().reverse(), routeLayout: 'responsive' });
+    var branches = (state.branches || []).map(function (b) {
+      return Object.assign({}, b, { side: -b.side });
+    });
+    return settings(state, { stations: state.stations.slice().reverse(), branches: branches, routeLayout: 'responsive' });
+  }
+  function addBranch(state, options) {
+    options = options || {};
+    var existing = state.branches || [];
+    if (existing.length >= MAX_BRANCHES) return state;
+    var main = state.stations;
+    var junctionId = options.junctionId && main.some(function (s) { return s.id === options.junctionId; })
+      ? options.junctionId
+      : main[Math.min(main.length - 1, Math.max(0, Math.floor(main.length / 3)))].id;
+    var junctionIdx = main.findIndex(function (s) { return s.id === junctionId; });
+    var side = options.side === 1 || options.side === -1
+      ? options.side
+      : existing.length === 1
+        ? -existing[0].side
+        : (junctionIdx <= main.length / 2 ? -1 : 1);
+    var baseCode = existing.length === 0 ? 41 : 51;
+    var stations = Array.isArray(options.stations) && options.stations.length
+      ? options.stations
+      : [
+          { id: Core.uuid(), code: String(baseCode), zh: '支线一站', en: 'Branch Stop 1', unopened: false, transfers: [] },
+          { id: Core.uuid(), code: String(baseCode + 1), zh: '支线二站', en: 'Branch Stop 2', unopened: false, transfers: [] },
+        ];
+    var nextBranch = {
+      id: options.id || Core.uuid(),
+      name: str(options.name, '', 40).trim() || ('支线 ' + (existing.length + 1)),
+      nameEn: str(options.nameEn, '', 80).trim(),
+      showBadge: options.showBadge === true,
+      color: Core.normalizeHex(options.color) || null,
+      junctionId: junctionId,
+      side: side,
+      stations: stations,
+    };
+    return settings(state, { branches: existing.concat(nextBranch), routeLayout: 'responsive' });
+  }
+  function patchBranch(state, branchId, patch) {
+    var existing = state.branches || [];
+    if (!existing.some(function (b) { return b.id === branchId; })) return state;
+    var branches = existing.map(function (b) {
+      if (b.id !== branchId) return b;
+      return Object.assign({}, b, patch, { id: branchId });
+    });
+    return settings(state, { branches: branches, routeLayout: 'responsive' });
+  }
+  function removeBranch(state, branchId) {
+    var existing = state.branches || [];
+    var target = existing.find(function (b) { return b.id === branchId; });
+    if (!target) return state;
+    var branches = existing.filter(function (b) { return b.id !== branchId; });
+    var onRemoved = target.stations.some(function (s) { return s.id === state.currentId; });
+    var currentId = onRemoved ? (target.junctionId || state.stations[0].id) : state.currentId;
+    return settings(state, { branches: branches, currentId: currentId, routeLayout: 'responsive' });
+  }
+  function addBranchStation(state, branchId, afterId) {
+    var existing = state.branches || [];
+    var target = existing.find(function (b) { return b.id === branchId; });
+    if (!target || target.stations.length >= 60) return state;
+    var idx = afterId ? target.stations.findIndex(function (s) { return s.id === afterId; }) : -1;
+    var numericCodes = target.stations.map(function (s) { return /^\d+$/.test(s.code) ? Number(s.code) : NaN; }).filter(Number.isFinite);
+    var nextCode = numericCodes.length ? String(Math.max.apply(null, numericCodes) + 1).padStart(2, '0') : String(target.stations.length + 1).padStart(2, '0');
+    var list = target.stations.slice();
+    list.splice(idx < 0 ? list.length : idx + 1, 0, {
+      id: Core.uuid(), code: nextCode, zh: '新支线站', en: 'New Branch Stop', unopened: false, transfers: [],
+    });
+    var branches = existing.map(function (b) {
+      return b.id === branchId ? Object.assign({}, b, { stations: list }) : b;
+    });
+    return settings(state, { branches: branches, routeLayout: 'responsive' });
+  }
+  function reverseBranchStations(state, branchId) {
+    var existing = state.branches || [];
+    var target = existing.find(function (b) { return b.id === branchId; });
+    if (!target || target.stations.length < 2) return state;
+    var branches = existing.map(function (b) {
+      return b.id === branchId ? Object.assign({}, b, { stations: b.stations.slice().reverse() }) : b;
+    });
+    return settings(state, { branches: branches, routeLayout: 'responsive' });
   }
   function replaceStations(state, stations) {
     return settings(state, { stations: stations, routeLayout: 'responsive' });
@@ -265,8 +449,25 @@
     return null;
   }
   function neighbors(state) {
-    var i = state.stations.findIndex(function (s) { return s.id === state.currentId; });
-    return { current: state.stations[i], next: adjacentOpen(state.stations, i, state.direction), previous: adjacentOpen(state.stations, i, -state.direction) };
+    var found = findStation(state, state.currentId);
+    if (!found) return { current: state.stations[0], next: null, previous: null };
+    if (!found.branch) {
+      var i = found.index;
+      return { current: state.stations[i], next: adjacentOpen(state.stations, i, state.direction), previous: adjacentOpen(state.stations, i, -state.direction) };
+    }
+    var b = found.branch, bi = found.index;
+    var jIdx = state.stations.findIndex(function (s) { return s.id === b.junctionId; });
+    function towardMain(stepOnMain) {
+      var onBranch = adjacentOpen(b.stations, bi, -1);
+      if (onBranch) return onBranch;
+      if (jIdx >= 0 && !state.stations[jIdx].unopened) return state.stations[jIdx];
+      return jIdx >= 0 ? adjacentOpen(state.stations, jIdx, stepOnMain) : null;
+    }
+    var outward = adjacentOpen(b.stations, bi, 1);
+    if (state.direction === b.side) {
+      return { current: found.station, next: outward, previous: towardMain(-b.side) };
+    }
+    return { current: found.station, next: towardMain(state.direction), previous: outward };
   }
   function parseTransfers(text, city) {
     if (!text.trim()) return [];
@@ -329,7 +530,11 @@
     return settings(state, { stations, currentId: current.id, routeLayout: 'responsive' });
   }
   global.PlatformState = {
-    create: create, settings: settings, patchStation: patchStation, addStation: addStation,
+    MAX_BRANCHES: MAX_BRANCHES,
+    create: create, settings: settings, allStations: allStations, findStation: findStation,
+    patchStation: patchStation, addStation: addStation,
+    addBranch: addBranch, patchBranch: patchBranch, removeBranch: removeBranch,
+    addBranchStation: addBranchStation, reverseBranchStations: reverseBranchStations,
     setVerticalVariant: setVerticalVariant, swapVerticalColumns: swapVerticalColumns,
     verticalGeometry: verticalGeometry, verticalColumnDirections: verticalColumnDirections,
     removeStation: removeStation, removeStations: removeStations, moveStation: moveStation, replaceStations: replaceStations,

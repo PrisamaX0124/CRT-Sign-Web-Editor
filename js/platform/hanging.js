@@ -5,7 +5,8 @@
   function metrics(state, measure) {
     if (state.mode === 'route') return global.PlatformRoute.metrics(state, measure);
     var size = state.sizes[state.mode], W = size.width, H = size.height, nodes = [], elements = [], context = null;
-    var color = state.color, background = state.background, muted = state.muted, pad = H * .04;
+    var currentBranch = State.findStation ? State.findStation(state, state.currentId)?.branch : null;
+    var color = (currentBranch && currentBranch.color) || state.color, background = state.background, muted = state.muted, pad = H * .04;
     function ink(value, family, weight, fontSize) {
       var m = measure.ink(value, family, weight, fontSize), ascent = measure.ascent(value, family, weight, fontSize), descent = measure.descent(value, family, weight, fontSize);
       return { abl: m.abl, width: m.abl + m.abr, ascent: ascent, height: ascent + descent, size: fontSize };
@@ -109,7 +110,8 @@
     rect(0,0,W,H,background,'background');
     var stationIds;
     {
-      var routeSize=state.sizes.route, shared=global.PlatformRoute.layout(state,{width:routeSize.width*H/routeSize.height,height:H});
+      // 有支线时全线吊板主线会垫高，本站吊板仍保持无支线时的标准横线高度。
+      var routeSize=state.sizes.route, shared=global.PlatformRoute.layout(Object.assign({},state,{branches:[]}),{width:routeSize.width*H/routeSize.height,height:H});
       var u=H/384;
       var near = State.neighbors(state), mid = W/2, radius = H*.128, y = shared.y+shared.barH/2;
       stationIds = [near.current.id];

@@ -66,7 +66,10 @@
     const direction = directional && directionChoice === 'reverse' ? -project.direction : project.direction;
     const results = [];
     const opposites = new Map();
-    for (const station of project.stations) {
+    const allStations = global.PlatformState && global.PlatformState.allStations
+      ? global.PlatformState.allStations(project)
+      : project.stations;
+    for (const station of allStations) {
       if (!selected.has(station.id)) continue;
       const code = filenamePart(station.code, '无编号', 32);
       const name = filenamePart(stationName(station), '未命名站点', double ? 96 : 112);

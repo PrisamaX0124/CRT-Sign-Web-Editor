@@ -26,19 +26,19 @@ test('文字换乘批量编辑、序列化和预设保留双语名称与颜色�
   assert.deepEqual(S.parseTransfers(S.formatTransfers(ts),'chongqing'),ts);
   assert.equal(S.parseStations('01|测试站|Test|碧桐线~Bitong Line:#0057B8','chongqing')[0].transfers[0].nameEn,'Bitong Line');
 });
-test('文字换乘与数字换乘同高，MiSans Regular，三种纵向版式和全线吊板均绘制双语',()=>{
+test('文字换乘统一采用球棍圆形与数字换乘同径，MiSans Regular，三种纵向版式和全线吊板均绘制双语',()=>{
   let state=createStationProject(S),id=state.stations[0].id;
   state=S.patchStation(state,id,{transfers:[{type:'text',nameZh:'碧桐线',nameEn:'Bitong Line',color:'#0057B8'}]});
   for(const mode of ['route','vertical'])for(const variant of ['left','right','double']) {
     const scene=R.metrics(S.settings(state,{mode,verticalVariant:variant}),measure);
     const badge=scene.nodes.find(n=>n.attrs['data-station-id']===id&&n.attrs['data-role']===(mode==='route'?'transfer-text-badge':'vertical-transfer-text-badge'));
-    assert.ok(badge);assert.ok(badge.attrs.rx>0);
+    assert.ok(badge);assert.equal(badge.tag,'circle');assert.ok(badge.attrs.r>0);
     const names=scene.nodes.filter(n=>n.attrs['data-station-id']===id&&[mode==='route'?'transfer-text-zh':'vertical-transfer-text-zh',mode==='route'?'transfer-text-en':'vertical-transfer-text-en'].includes(n.attrs['data-role']));
     assert.equal(names.length,2);assert.ok(names.every(n=>n.attrs['font-family']===SignCore.FONT_ZH&&n.attrs['font-weight']===400));
     assert.ok(scene.usedFonts.zh400);
     const numeric=R.metrics(S.settings(S.patchStation(state,id,{transfers:[{number:'1',color:'#0057B8'}]}),{mode,verticalVariant:variant}),measure);
     const circle=numeric.nodes.find(n=>n.attrs['data-station-id']===id&&n.attrs['data-role']===(mode==='route'?'transfer-circle':'vertical-transfer-circle'));
-    assert.ok(Math.abs(badge.attrs.height-2*circle.attrs.r)<1e-7);
+    assert.ok(Math.abs(badge.attrs.r-circle.attrs.r)<1e-7);
   }
 });
 test('中国铁路图标在服务设施库中，圆角边框和图案采用独立路径',()=>{
@@ -67,8 +67,8 @@ test('吊板文字换乘复用数字的换乘/Transfer轮廓、角度与墨区�
     assert.equal(ts.length,2);assert.deepEqual(ts.map(n=>n.label),['换乘','Transfer']);
     ts.forEach((n,i)=>{
       assert.equal(n.tag,'path');assert.equal(n.attrs.d,ns[i].attrs.d);assert.deepEqual(n.matrix.slice(0,4),ns[i].matrix.slice(0,4));
-      const p=projection(n,tc.x+tc.width/2,tc.y+tc.height/2,direction),q=projection(ns[i],nc.cx,nc.cy,direction);
-      assert.ok(Math.abs((Math.min(...p.map(p=>p.out))-tc.width/2)-(Math.min(...q.map(p=>p.out))-nc.r))<1e-7,'间距按墨区与标识边缘匹配');
+      const p=projection(n,tc.cx,tc.cy,direction),q=projection(ns[i],nc.cx,nc.cy,direction);
+      assert.ok(Math.abs((Math.min(...p.map(p=>p.out))-tc.r)-(Math.min(...q.map(p=>p.out))-nc.r))<1e-7,'间距按墨区与标识边缘匹配');
       p.forEach(p=>assert.ok(p.x>=0&&p.x<=named.width&&p.y>=0&&p.y<=named.height,'说明文字不裁切'));
     });
   }

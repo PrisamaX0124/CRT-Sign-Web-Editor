@@ -9,7 +9,7 @@
   <link rel="preload" href="fonts-subsets/MiSans-Regular/00.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="fonts.css?v=fdf72247cc96">
   <link rel="stylesheet" href="style.css?v=e4eee72c1294">
-  <link rel="stylesheet" href="platform.css?v=f004633cd0c1">
+  <link rel="stylesheet" href="platform.css?v=da6922459770">
   <link rel="stylesheet" href="project-dialog.css?v=95fecd011ee2">
   <link rel="stylesheet" href="image-upload.css?v=acaca4cf84e1">
   <link rel="stylesheet" href="editor-interface.css?v=28f6051f110c">
@@ -84,6 +84,16 @@
         <button id="reverse-stations" title="倒转站点顺序，行车方向单独设置" aria-label="倒转站点顺序"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 19V5m-4 4 4-4 4 4M16 5v14m-4-4 4 4 4-4"/></svg>倒序</button>
       </div>
       <div id="station-list" role="group" aria-label="线路站点"></div>
+      <section id="branch-section" class="branch-section" aria-label="线路支线">
+        <div class="branch-section-heading">
+          <div class="branch-section-meta">
+            <span class="branch-section-title">支线</span>
+            <span id="branch-count">0 / 2</span>
+          </div>
+          <button type="button" class="btn branch-add-btn" id="add-branch">＋ 添加支线</button>
+        </div>
+        <div id="branch-list"></div>
+      </section>
       <div class="station-list-actions"><button class="btn" id="add-station">＋ 添加站点</button><button class="btn" id="batch-stations">批量编辑</button></div>
       </div>
       <div id="preset-library" class="library-pane" hidden><div id="preset-list"></div><button class="btn" id="save-preset">＋ 保存当前标识牌为预设</button></div>
@@ -290,7 +300,7 @@
         <div id="property-selection" hidden>
           <p class="element-type-label" id="property-selection-name" hidden></p>
           <section class="panel-section platform-section" id="station-properties" data-property-tab="edit" hidden>
-            <div class="section-heading"><h2 class="section-title">站点内容</h2><span id="current-station-label" hidden>本站</span></div>
+            <div class="section-heading"><h2 class="section-title">站点内容</h2><div class="station-heading-tags"><span id="station-branch-label" hidden></span><span id="current-station-label" hidden>本站</span></div></div>
             <div class="field"><label for="station-code">站点编号</label><input id="station-code" type="text" maxlength="8"></div>
             <div class="field"><label for="station-zh">中文站名</label><input id="station-zh" type="text" maxlength="80"></div>
             <div class="field">
@@ -316,11 +326,13 @@
             <button type="button" class="btn" id="add-text-transfer">＋ 文字线路</button>
             <p id="transfer-empty" class="field-help">还没有换乘线路</p>
             <div id="transfer-colors"></div>
-            <details id="transfer-bulk">
+            <details id="transfer-bulk" class="panel-advanced">
               <summary>高级：批量文本填写</summary>
-              <div class="field"><label class="sr-only" for="station-transfers">批量填写换乘线路</label>
-                <input id="station-transfers" type="text" placeholder="如 1,5" aria-describedby="transfer-help">
-                <small id="transfer-help">推荐优先使用上方按钮可视化添加。批量格式用逗号分隔，文字线路写为 碧桐线~Bitong Line:#0057B8。</small>
+              <div class="panel-advanced-body">
+                <div class="field"><label class="sr-only" for="station-transfers">批量填写换乘线路</label>
+                  <input id="station-transfers" type="text" placeholder="如 1,5" aria-describedby="transfer-help">
+                  <small id="transfer-help">推荐优先使用上方按钮可视化添加。批量格式用逗号分隔，文字线路写为 碧桐线~Bitong Line:#0057B8。</small>
+                </div>
               </div>
             </details>
           </section>
@@ -454,7 +466,7 @@
   </dialog>
   <dialog id="preset-dialog"><form method="dialog"><div class="batch-heading"><h2>保存标识牌预设</h2><button type="button" class="dialog-close" data-control-icon="close" aria-label="关闭预设保存"></button></div><div class="field"><label for="preset-name">预设名称</label><input id="preset-name" type="text" maxlength="80" required autofocus></div><p class="field-help">保存当前版式、线路站点、本站、行车方向、尺寸、颜色与位置微调。</p><p id="preset-error" role="alert"></p><div class="batch-buttons"><button class="btn btn-primary" id="save-preset-confirm">保存预设</button></div></form></dialog>
   <script src="js/editor-navigation.js?v=24aef96e2410"></script>
-  <script src="js/core.js?v=2ff74904fcd4"></script>
+  <script src="js/core.js?v=acb5b4968719"></script>
   <script src="js/pinyin.js"></script>
   <script src="js/templates.js"></script>
   <script src="fonts-subsets/manifest.js?v=3c910ad57ca3"></script>
@@ -464,7 +476,7 @@
   <script src="js/editor-controls.js?v=4f1d9cd68a65"></script>
   <script src="js/context-menu.js?v=2bf64d2dee30"></script>
   <script src="js/notifications.js?v=3753fb2d6028"></script>
-  <script src="js/editor-workflow.js?v=962d87eedcf6"></script>
+  <script src="js/editor-workflow.js?v=833fe81bdb1f"></script>
   <script src="js/editor-panels.js?v=9bcdebbfe14f"></script>
   <script src="js/property-tabs.js?v=3bf1ec5addf4"></script>
   <script src="js/preview-zoom.js?v=7b5ca567f6e8"></script>
@@ -474,30 +486,30 @@
   <script src="js/exporters.js?v=9448d85e2b12"></script>
   <script src="js/image-upload.js?v=8d411cabd618"></script>
   <script src="js/image-upload-dialog.js?v=c2c10b20959b"></script>
-  <script src="js/platform/state.js?v=8372139ef1bf"></script>
+  <script src="js/platform/state.js?v=f39c6d8ff029"></script>
   <script src="js/platform/reference.js?v=f85baf435985"></script>
   <script src="js/platform/vertical-reference.js?v=d33f02a8670a"></script>
-  <script src="js/platform/route.js?v=c93e6e840e80"></script>
-  <script src="js/platform/hanging.js?v=02d7dee1e5ce"></script>
-  <script src="js/platform/vertical.js?v=67a438f33c51"></script>
-  <script src="js/platform/information.js?v=b78d8458ca84"></script>
+  <script src="js/platform/route.js?v=08da9b12e756"></script>
+  <script src="js/platform/hanging.js?v=cef27d909c9a"></script>
+  <script src="js/platform/vertical.js?v=395cc2d8cf86"></script>
+  <script src="js/platform/information.js?v=e5c4bf29513b"></script>
   <script src="js/platform/render.js?v=eeb6a1d0ac55"></script>
   <script src="js/platform/presets.js?v=2c17628965aa"></script>
-  <script src="js/platform/clipboard.js?v=cae039adbd56"></script>
+  <script src="js/platform/clipboard.js?v=f6a359c0423e"></script>
   <script src="assets/platform-patterns.js?v=0939027aeb7c"></script>
-  <script src="js/platform/patterns.js?v=aa029c6c971b"></script>
+  <script src="js/platform/patterns.js?v=e3e2f04eef4e"></script>
   <script src="js/storage.js?v=3e63266dfdd4"></script>
   <script src="vendor/zip.min.js?v=2.25.0"></script>
-  <script src="js/platform/batch.js?v=5e53684e2a15"></script>
-  <script src="js/platform/batch-dialog.js?v=a3752865b710"></script>
+  <script src="js/platform/batch.js?v=233c9467ba74"></script>
+  <script src="js/platform/batch-dialog.js?v=1c353b8bb9d4"></script>
   <script src="js/projects/manager.js?v=7644031e9e31"></script>
   <script src="js/projects/store.js?v=8bc6b7a5edc7"></script>
   <script src="js/projects/thumbnails.js?v=13161802f345"></script>
   <script src="js/projects/dialog.js?v=2a8e720a5be3"></script>
   <script src="js/platform/projects.js?v=d5f2e25b8922"></script>
-  <script src="js/platform/main.js?v=c149a3f955a2"></script>
+  <script src="js/platform/main.js?v=65617a93ca26"></script>
   <script src="js/editor-settings.js?v=b75c29247902"></script>
-  <script src="js/mobile-lite.js?v=dec5f871aa44"></script>
+  <script src="js/mobile-lite.js?v=fe7ff6a777be"></script>
   <script src="js/editor-tutorial.js?v=9ab5436f5730"></script>
 </body>
 </html>

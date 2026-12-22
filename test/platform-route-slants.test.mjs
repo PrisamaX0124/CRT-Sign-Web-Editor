@@ -38,15 +38,22 @@ test('非换乘本站的活动色条分界与圆标外缘相切，左右行斜�
   assert.ok(direction*(a[0]-c.cx)<0,'切线在当前行车方向一侧');
  }
 });
-test('文字换乘色块与双语随行车方向共享 ±45° 旋转，墨区仍位于色块内部',()=>{
+test('文字换乘采用球棍圆形样式，双语墨区全部位于圆内',()=>{
  for(const direction of [-1,1])for(const count of [1,2,3,6]) {
   let state=S.settings(createStationProject(S),{direction});const id=state.stations[3].id;
   state=S.patchStation(state,id,{transfers:Array.from({length:count},(_,i)=>i%2?{number:'2',color:'#009B77'}:{type:'text',nameZh:'机场线',nameEn:'Airport Line',color:'#0057B8'})});
   const scene=R.metrics(state,measure),cards=scene.nodes.filter(n=>n.attrs['data-station-id']===id&&n.attrs['data-role']==='transfer-text-badge');
-  cards.forEach(card=>{
-   assert.ok(card.matrix);const m=card.matrix;near(m[0],Math.SQRT1_2);near(m[1],direction*Math.SQRT1_2);near(m[2],-direction*Math.SQRT1_2);near(m[3],Math.SQRT1_2);
-   const texts=scene.nodes.filter(n=>n.attrs['data-station-id']===id&&/transfer-text-(zh|en)$/.test(n.attrs['data-role'])&&JSON.stringify(n.matrix)===JSON.stringify(m));assert.equal(texts.length,2);
-   for(const n of texts){const b=n.bounds,a=card.attrs;assert.ok(b.x>=a.x&&b.x+b.width<=a.x+a.width);assert.ok(b.y>=a.y&&b.y+b.height<=a.y+a.height);}
+  const texts=scene.nodes.filter(n=>n.attrs['data-station-id']===id&&/transfer-text-(zh|en)$/.test(n.attrs['data-role']));
+  assert.equal(texts.length,cards.length*2);
+  cards.forEach((card,idx)=>{
+   assert.equal(card.tag,'circle');
+   const pair=texts.slice(idx*2,idx*2+2);
+   for(const n of pair){
+    const b=n.bounds;
+    for(const [x,y] of [[b.x,b.y],[b.x+b.width,b.y],[b.x+b.width,b.y+b.height],[b.x,b.y+b.height]]){
+     assert.ok(Math.hypot(x-card.attrs.cx,y-card.attrs.cy)<=card.attrs.r+1e-4,'文字墨区须位于圆标内');
+    }
+   }
   });
  }
 });
@@ -57,18 +64,19 @@ test('非换乘本站微调后，分界切线跟随可见圆标位置',()=>{
   near(Math.abs(dy*(c.cx+12)-dx*(c.cy-8)+b[0]*a[1]-b[1]*a[0])/Math.hypot(dx,dy),c.r+c['stroke-width']/2);
  }
 });
-function corners(n){const b=n.bounds||{x:n.attrs.x,y:n.attrs.y,width:n.attrs.width,height:n.attrs.height},m=n.matrix||[1,0,0,1,0,0];return [[b.x,b.y],[b.x+b.width,b.y],[b.x+b.width,b.y+b.height],[b.x,b.y+b.height]].map(([x,y])=>[m[0]*x+m[2]*y+m[4],m[1]*x+m[3]*y+m[5]]);}
-test('首末站、密集线路及混合六换乘的旋转色块不越界且彼此不重叠',()=>{
+test('首末站、密集线路及混合六换乘的圆形文字标不越界且彼此不重叠',()=>{
  for(const direction of [-1,1])for(const height of [192,256])for(const count of [2,10,40])for(const index of [0,count-1])for(const transfers of [1,2,3,6]) {
   const stations=Array.from({length:count},(_,i)=>({id:'stop-'+i,code:String(i+1).padStart(2,'0'),zh:'站点',en:'Station',transfers:[]}));
   let state=S.settings(S.replaceStations(createStationProject(S),stations),{direction});state=S.setHangingHeight(state,height);
   state=S.patchStation(state,stations[index].id,{transfers:Array.from({length:transfers},()=>({type:'text',nameZh:'机场线',nameEn:'Airport Line',color:'#0057B8'}))});
   const scene=R.metrics(state,measure),cards=scene.nodes.filter(n=>n.attrs['data-role']==='transfer-text-badge');
-  for(const n of cards)for(const [x,y] of corners(n))assert.ok(x>=0&&x<=scene.width&&y>=0&&y<=scene.height,'rotated badge fits output');
-  // Parallel rotated rectangles are disjoint when separated on either local axis.
+  for(const n of cards){
+   const {cx,cy,r}=n.attrs;
+   assert.ok(cx-r>=0&&cx+r<=scene.width&&cy-r>=0&&cy+r<=scene.height,'circular badge fits output');
+  }
   for(let i=0;i<cards.length;i++)for(let j=i+1;j<cards.length;j++){
-   const a=cards[i].attrs,b=cards[j].attrs,dx=(a.x+a.width/2)-(b.x+b.width/2),dy=(a.y+a.height/2)-(b.y+b.height/2);
-   assert.ok(Math.abs((dx+direction*dy)*Math.SQRT1_2)>(a.width+b.width)/2||Math.abs((-direction*dx+dy)*Math.SQRT1_2)>(a.height+b.height)/2,'separate rotated cards');
+   const a=cards[i].attrs,b=cards[j].attrs;
+   assert.ok(Math.hypot(a.cx-b.cx,a.cy-b.cy)>a.r+b.r-1e-6,'separate circular badges');
   }
  }
 });

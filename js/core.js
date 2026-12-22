@@ -347,6 +347,73 @@
     m.x=cx-m.width/2;m.y=centerY-m.height/2;return m;
   }
 
+  /** 圆形换乘标内的文字排版：按实测墨区将中文或中英文双行完整约束在圆内留白中。 */
+  function circleTextMetrics(nameZh, nameEn, measure, cx, cy, radius) {
+    var zh = typeof nameZh === 'string' ? nameZh.trim() : '';
+    var en = typeof nameEn === 'string' ? nameEn.trim() : '';
+    var safe = radius * .86;
+    function measureLine(value, family, size) {
+      var ink = measure.ink(value, family, 400, size);
+      var ascent = measure.ascent(value, family, 400, size);
+      var descent = measure.descent(value, family, 400, size);
+      return {
+        abl: ink.abl,
+        width: Math.max(.001, ink.abl + ink.abr),
+        height: Math.max(.001, ascent + descent),
+        ascent: ascent,
+        size: size,
+      };
+    }
+    if (!en || !zh) {
+      var text = zh || en;
+      var family = zh ? FONT_ZH : FONT_EN;
+      var size = radius * 1.12;
+      var m = measureLine(text, family, size);
+      for (var i = 0; i < 12; i++) {
+        m = measureLine(text, family, size);
+        var corner = Math.hypot(m.width / 2, m.height / 2);
+        var factor = Math.min(1, safe / Math.max(.001, corner), (radius * 1.15) / m.height, (safe * 1.92) / m.width);
+        if (factor >= .9999) break;
+        size *= Math.max(.1, factor) * .995;
+      }
+      m = measureLine(text, family, size);
+      m.x = cx - m.width / 2;
+      m.y = cy - m.height / 2;
+      return zh ? { zh: m, en: null } : { zh: null, en: m };
+    }
+    var zhSize = radius * .72, enSize = radius * .44;
+    var zm, em, gap, totalH, zhTop, enTop;
+    for (var j = 0; j < 14; j++) {
+      zm = measureLine(zh, FONT_ZH, zhSize);
+      em = measureLine(en, FONT_EN, enSize);
+      gap = Math.max(radius * .07, (zm.height + em.height) * .12);
+      totalH = zm.height + gap + em.height;
+      zhTop = -totalH / 2;
+      var zhBottom = zhTop + zm.height;
+      enTop = zhBottom + gap;
+      var enBottom = totalH / 2;
+      var rZh = Math.hypot(zm.width / 2, Math.max(Math.abs(zhTop), Math.abs(zhBottom)));
+      var rEn = Math.hypot(em.width / 2, Math.max(Math.abs(enTop), Math.abs(enBottom)));
+      var kZh = Math.min(1, safe / Math.max(.001, rZh));
+      var kEn = Math.min(1, safe / Math.max(.001, rEn));
+      if (kZh >= .9995 && kEn >= .9995) break;
+      if (kZh < 1) zhSize *= Math.max(.1, kZh) * .992;
+      if (kEn < 1) enSize *= Math.max(.1, kEn) * .992;
+      if (enSize > zhSize * .85) enSize = zhSize * .85;
+    }
+    zm = measureLine(zh, FONT_ZH, zhSize);
+    em = measureLine(en, FONT_EN, enSize);
+    gap = Math.max(radius * .07, (zm.height + em.height) * .12);
+    totalH = zm.height + gap + em.height;
+    zhTop = -totalH / 2;
+    enTop = zhTop + zm.height + gap;
+    zm.x = cx - zm.width / 2;
+    zm.y = cy + zhTop;
+    em.x = cx - em.width / 2;
+    em.y = cy + enTop;
+    return { zh: zm, en: em };
+  }
+
   /**
    * 创建基于 Canvas 2D 的文本宽度测量器。
    * 返回 measure(text, family, weight, sizePx) → px 宽度；
@@ -464,6 +531,7 @@
     paletteOptions: paletteOptions,
     isPalette: isPalette,
     badgeTextMetrics: badgeTextMetrics,
+    circleTextMetrics: circleTextMetrics,
     createCanvasMeasurer: createCanvasMeasurer,
   };
 })(typeof window !== 'undefined' ? window : globalThis);
