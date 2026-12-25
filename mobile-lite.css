@@ -697,8 +697,11 @@
   opacity: 1;
   visibility: visible;
   pointer-events: auto;
-  will-change: transform, opacity;
   animation: ml-sheet-enter 200ms var(--motion-enter) both;
+}
+
+:root[data-layout="mobile-lite"] :is(.editor-left, .editor-right, .ml-rows-sheet).ml-sheet-entering {
+  will-change: transform, opacity;
 }
 
 :root[data-layout="mobile-lite"] :is(.editor-left, .editor-right, .ml-rows-sheet).ml-sheet-closing {
@@ -1054,7 +1057,7 @@
   gap: 5px;
 }
 
-:root[data-layout="mobile-lite"] .palette-grid:has(.direction-card) {
+:root[data-layout="mobile-lite"] .palette-grid.direction-grid {
   grid-template-columns: repeat(6, minmax(0, 1fr));
 }
 
@@ -2145,6 +2148,11 @@ dialog#mobile-tutorial-dialog::backdrop {
   box-shadow: var(--glass-shadow-floating);
   -webkit-backdrop-filter: blur(14px) saturate(170%);
   backdrop-filter: blur(14px) saturate(170%);
+}
+:root[data-layout="mobile-lite"][data-editor-glass="on"] .preview-zoom-viewport[data-zoom-transition="true"] ~ .ml-zoom-pill {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background: var(--panel-bg);
 }
 :root[data-layout="mobile-lite"][data-editor-glass="on"] :is(.ml-popover-backdrop, .modal-mask, [data-modal-closing]),
 :root[data-layout="mobile-lite"][data-editor-glass="on"] dialog::backdrop {

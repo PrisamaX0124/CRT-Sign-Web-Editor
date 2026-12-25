@@ -26,6 +26,7 @@
 
   var fontDataPromises = {};
   var chunkDataPromises = {};
+  var fontBlobCache = new Map();
 
   function blobToDataURL(blob, fallbackMime) {
     return new Promise(function (resolve, reject) {
@@ -353,22 +354,59 @@
     return rules.join('\n');
   }
 
+  function buildFontBlobs(used, embedData) {
+    var blobs = [];
+    var emitted = {};
+    Object.keys(used || {}).forEach(function (key) {
+      if (!used[key]) return;
+      var file = FONT_FILES[key];
+      var data = embedData && embedData[file];
+      if (!data || emitted[file]) return;
+      emitted[file] = true;
+      var sig = Array.isArray(data)
+        ? data.map(function (c) { return c && (c.url || c.unicodeRange) || ''; }).join('|')
+        : (typeof data === 'string' ? 'str:' + data.length : '');
+      var cacheKey = key + ':' + file + ':' + sig;
+      var cached = fontBlobCache.get(cacheKey);
+      if (!cached) {
+        var single = {};
+        single[key] = true;
+        var singleData = {};
+        singleData[file] = data;
+        var css = buildFontCSS(single, singleData);
+        cached = css ? new Blob([css + '\n']) : null;
+        if (fontBlobCache.size > 128) fontBlobCache.clear();
+        if (cached) fontBlobCache.set(cacheKey, cached);
+      }
+      if (cached) blobs.push(cached);
+    });
+    return blobs;
+  }
+
   // ─── 导出 SVG ──────────────────────────────────────────────
+
+  /** 生成干净的导出 <svg> 节点（可复用已算好的 layout，避免重复排版）。 */
+  function buildExportSVGNode(sign, measure, embedData, precomputedLayout) {
+    var layout = precomputedLayout || Render.layoutSign(sign, measure);
+    var svg = document.createElementNS(Core.SVG_NS, 'svg');
+    Render.renderSignInto(svg, sign, measure, { clean: true, layout: layout });
+    svg.setAttribute('width', layout.width);
+    svg.setAttribute('height', layout.height);
+    if (embedData) {
+      var css = buildFontCSS(collectUsedFonts(sign), embedData);
+      if (css) {
+        var style = document.createElementNS(Core.SVG_NS, 'style');
+        style.textContent = css;
+        svg.insertBefore(style, svg.firstChild);
+      }
+    }
+    return { svg: svg, layout: layout };
+  }
 
   /** 生成自包含 SVG 字符串（内嵌字体） */
   function buildExportSVGString(sign, measure, embedData) {
-    var layout = Render.layoutSign(sign, measure);
-    var svg = document.createElementNS(Core.SVG_NS, 'svg');
-    Render.renderSignInto(svg, sign, measure, { clean: true });
-    svg.setAttribute('width', layout.width);
-    svg.setAttribute('height', layout.height);
-    var css = buildFontCSS(collectUsedFonts(sign), embedData);
-    if (css) {
-      var style = document.createElementNS(Core.SVG_NS, 'style');
-      style.textContent = css;
-      svg.insertBefore(style, svg.firstChild);
-    }
-    var xml = new XMLSerializer().serializeToString(svg);
+    var built = buildExportSVGNode(sign, measure, embedData);
+    var xml = new XMLSerializer().serializeToString(built.svg);
     return '<?xml version="1.0" encoding="UTF-8"?>\n' + xml;
   }
 
@@ -392,6 +430,17 @@
 
   // ─── 导出 PNG ──────────────────────────────────────────────
 
+  /** 按输出倍率分级计算超采样：1× 最高 4×、2× 最高 2×（总有效采样仍达 4×）、4× 直接 1× 光栅化。 */
+  function samplingForExport(width, height, scale) {
+    var maxSampling = scale >= 4 ? 1 : scale >= 2 ? 2 : 4;
+    return Math.max(1, Math.min(
+      maxSampling,
+      Math.floor(32768 / width),
+      Math.floor(32768 / height),
+      Math.floor(Math.sqrt(16777216 / (width * height)))
+    ));
+  }
+
   /** Rasterize vectors at the sampling size, never upscale an already decoded bitmap. */
   function rasterizePNG(source, size, scale, signal) {
     return new Promise(function (resolve, reject) {
@@ -401,22 +450,40 @@
       if ([1, 2, 4].indexOf(scale) < 0 || !Number.isFinite(width) || !Number.isFinite(height) || width < 1 || height < 1 || width > 32768 || height > 32768 || width * height > 67108864) {
         reject(new Error('PNG 尺寸超出支持范围，请降低导出倍率或标识牌尺寸')); return;
       }
-      // Small signs get 4x supersampling. Bound the temporary surface for large exports.
-      var sampling = Math.max(1, Math.min(4, Math.floor(32768 / width), Math.floor(32768 / height), Math.floor(Math.sqrt(16777216 / (width * height)))));
-      var svg;
+      var sampling = samplingForExport(width, height, scale);
+      var svg, fontBlobs = null;
       if (typeof source === 'string') {
         var doc = new DOMParser().parseFromString(source, 'image/svg+xml');
         svg = doc.documentElement;
         if (svg.localName !== 'svg' || doc.querySelector('parsererror')) { reject(new Error('SVG 光栅化失败')); return; }
+      } else if (source && source.svg && Array.isArray(source.fontBlobs)) {
+        svg = source.svg;
+        fontBlobs = source.fontBlobs;
       } else {
-        // 批量导出时，重新解析每张图的内嵌字体会占用主线程。
-        svg = source.cloneNode(true);
+        fontBlobs = source && Array.isArray(source._fontBlobs) ? source._fontBlobs : null;
+        // 批量导出时，避免反复拷贝和解析内嵌字体节点。
+        svg = fontBlobs ? source : source.cloneNode(true);
       }
       // viewBox keeps the original layout while width/height select actual raster resolution.
+      var prevViewBox = fontBlobs ? svg.getAttribute('viewBox') : null;
+      var prevWidth = fontBlobs ? svg.getAttribute('width') : null;
+      var prevHeight = fontBlobs ? svg.getAttribute('height') : null;
       if (!svg.hasAttribute('viewBox')) svg.setAttribute('viewBox', '0 0 ' + size.width + ' ' + size.height);
       svg.setAttribute('width', width * sampling); svg.setAttribute('height', height * sampling);
       var str = new XMLSerializer().serializeToString(svg);
-      var url = URL.createObjectURL(new Blob([str], { type: 'image/svg+xml;charset=utf-8' })), img = new Image();
+      if (fontBlobs) {
+        if (prevViewBox === null) svg.removeAttribute('viewBox'); else svg.setAttribute('viewBox', prevViewBox);
+        if (prevWidth === null) svg.removeAttribute('width'); else svg.setAttribute('width', prevWidth);
+        if (prevHeight === null) svg.removeAttribute('height'); else svg.setAttribute('height', prevHeight);
+      }
+      var svgBlob;
+      if (fontBlobs && fontBlobs.length) {
+        var rootEnd = str.indexOf('>') + 1;
+        svgBlob = new Blob([str.slice(0, rootEnd), '<style>', ...fontBlobs, '</style>', str.slice(rootEnd)], { type: 'image/svg+xml;charset=utf-8' });
+      } else {
+        svgBlob = new Blob([str], { type: 'image/svg+xml;charset=utf-8' });
+      }
+      var url = URL.createObjectURL(svgBlob), img = new Image();
       var canvas;
       function releaseImage() {
         img.onload = img.onerror = null;
@@ -451,9 +518,10 @@
 
   function createImage(sign, measure, scale = 1) {
     return ensureFontData(sign).then(function (embedData) {
-      var size = Render.layoutSign(sign, measure);
-      var source = buildExportSVGString(sign, measure, embedData);
-      return rasterizePNG(source, size, scale).then(function (image) {
+      var built = buildExportSVGNode(sign, measure, null);
+      var size = built.layout;
+      var fontBlobs = buildFontBlobs(collectUsedFonts(sign), embedData);
+      return rasterizePNG({ svg: built.svg, fontBlobs: fontBlobs }, size, scale).then(function (image) {
         return { image: image, width: Math.round(size.width * scale), height: Math.round(size.height * scale) };
       });
     });
@@ -531,7 +599,10 @@
     collectUsedCharacters: collectUsedCharacters,
     collectSceneCharacters: collectSceneCharacters,
     buildFontCSS: buildFontCSS,
+    buildFontBlobs: buildFontBlobs,
+    buildExportSVGNode: buildExportSVGNode,
     buildExportSVGString: buildExportSVGString,
+    samplingForExport: samplingForExport,
     rasterizePNG: rasterizePNG,
     createImage: createImage,
     copyPNGToClipboard: copyPNGToClipboard,

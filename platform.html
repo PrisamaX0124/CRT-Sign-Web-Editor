@@ -8,12 +8,12 @@
   <script src="js/editor-preferences.js?v=e00c6ecbce8a"></script>
   <link rel="preload" href="fonts-subsets/MiSans-Regular/00.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="fonts.css?v=fdf72247cc96">
-  <link rel="stylesheet" href="style.css?v=60f2dcefd4dc">
+  <link rel="stylesheet" href="style.css?v=84b75647fc53">
   <link rel="stylesheet" href="platform.css?v=72e6061e2de7">
   <link rel="stylesheet" href="project-dialog.css?v=95473e3c30f5">
   <link rel="stylesheet" href="image-upload.css?v=bafe4eba611a">
-  <link rel="stylesheet" href="editor-interface.css?v=216060cb2558">
-  <link rel="stylesheet" href="mobile-lite.css?v=b8b7641c32a2">
+  <link rel="stylesheet" href="editor-interface.css?v=f6124bb2626a">
+  <link rel="stylesheet" href="mobile-lite.css?v=f1a39736b8ef" media="(max-width: 768px)">
 </head>
 <body class="editor-page platform-page" data-editor="platform">
   <div id="loading-overlay" hidden></div>
@@ -29,15 +29,15 @@
           <div class="editor-choices" id="editor-choices" hidden>
             <a href="index.html">
               <span>导向标识</span>
-              <img src="assets/editor-previews/guidance.png?v=5ad1811fd030" width="384" height="152" alt="">
+              <img src="assets/editor-previews/guidance.png?v=5ad1811fd030" width="384" height="152" alt="" loading="lazy" decoding="async">
             </a>
             <a href="index.html?editor=transfer">
               <span>换乘标识</span>
-              <img src="assets/editor-previews/transfer.png?v=fb719a33cf0f" width="384" height="152" alt="">
+              <img src="assets/editor-previews/transfer.png?v=fb719a33cf0f" width="384" height="152" alt="" loading="lazy" decoding="async">
             </a>
             <a href="platform.html" aria-current="page">
               <span>站台标识</span>
-              <img src="assets/editor-previews/platform.png" width="384" height="152" alt="">
+              <img src="assets/editor-previews/platform.png" width="384" height="152" alt="" loading="lazy" decoding="async">
             </a>
           </div>
         </nav>
@@ -465,23 +465,23 @@
   <dialog id="branch-delete-dialog" aria-labelledby="branch-delete-title"><form method="dialog"><div class="batch-heading"><h2 id="branch-delete-title">删除支线</h2><button type="button" class="dialog-close" data-control-icon="close" aria-label="取消删除支线"></button></div><p id="branch-delete-message" class="branch-delete-message"></p><div class="batch-buttons"><button type="button" class="btn" id="branch-delete-cancel">取消</button><button type="submit" class="btn" id="branch-delete-confirm" data-control-icon="delete">删除支线</button></div></form></dialog>
   <script src="js/editor-navigation.js?v=24aef96e2410"></script>
   <script src="js/core.js?v=515a497c3971"></script>
-  <script src="js/pinyin.js"></script>
-  <script src="js/templates.js"></script>
+  <script src="js/pinyin.js?v=d45e58a8813c"></script>
+  <script src="js/templates.js?v=67e12305db82"></script>
   <script src="fonts-subsets/manifest.js?v=3c910ad57ca3"></script>
-  <script src="js/font-manager.js?v=35c145161a91"></script>
+  <script src="js/font-manager.js?v=27baad331006"></script>
   <script src="js/editor-motion.js?v=de6c62607d3a"></script>
   <script src="js/editor-loader.js?v=5a05ea5478cf"></script>
-  <script src="js/editor-controls.js?v=802000529b13"></script>
+  <script src="js/editor-controls.js?v=1946516d1149"></script>
   <script src="js/context-menu.js?v=2bf64d2dee30"></script>
   <script src="js/notifications.js?v=3753fb2d6028"></script>
-  <script src="js/editor-workflow.js?v=833fe81bdb1f"></script>
+  <script src="js/editor-workflow.js?v=0e32c6c4f9f3"></script>
   <script src="js/editor-panels.js?v=e7642e215b48"></script>
   <script src="js/property-tabs.js?v=3bf1ec5addf4"></script>
-  <script src="js/preview-zoom.js?v=6f842de19719"></script>
+  <script src="js/preview-zoom.js?v=7a6411828652"></script>
   <script src="js/palettes.js?v=6b78e06411fb"></script>
   <script src="js/palette-manager.js?v=aa6b3a4276e4"></script>
-  <script src="js/color-picker.js?v=b2af3974ae6e"></script>
-  <script src="js/exporters.js?v=9448d85e2b12"></script>
+  <script src="js/color-picker.js?v=a2266229b97a"></script>
+  <script src="js/exporters.js?v=231e6d90c393"></script>
   <script src="js/image-upload.js?v=8d411cabd618"></script>
   <script src="js/image-upload-dialog.js?v=c2c10b20959b"></script>
   <script src="js/platform/state.js?v=afd646558577"></script>
@@ -497,17 +497,16 @@
   <script src="assets/platform-patterns.js?v=0939027aeb7c"></script>
   <script src="js/platform/patterns.js?v=1ef5005f06c9"></script>
   <script src="js/storage.js?v=3e63266dfdd4"></script>
-  <script src="vendor/zip.min.js?v=2.25.0"></script>
-  <script src="js/platform/batch.js?v=233c9467ba74"></script>
-  <script src="js/platform/batch-dialog.js?v=1c353b8bb9d4"></script>
-  <script src="js/projects/manager.js?v=7644031e9e31"></script>
+  <script src="js/platform/batch.js?v=0b4ee100a24c"></script>
+  <script src="js/platform/batch-dialog.js?v=8729d97f73a4"></script>
+  <script src="js/projects/manager.js?v=5c95781e2b25"></script>
   <script src="js/projects/store.js?v=8bc6b7a5edc7"></script>
   <script src="js/projects/thumbnails.js?v=13161802f345"></script>
   <script src="js/projects/dialog.js?v=2a8e720a5be3"></script>
   <script src="js/platform/projects.js?v=d5f2e25b8922"></script>
-  <script src="js/platform/main.js?v=d8d3269ad341"></script>
+  <script src="js/platform/main.js?v=06eb4535de61"></script>
   <script src="js/editor-settings.js?v=ae4a3bcfc8ee"></script>
-  <script src="js/mobile-lite.js?v=d87ef8519a98"></script>
-  <script src="js/editor-tutorial.js?v=9ab5436f5730"></script>
+  <script src="js/mobile-lite.js?v=fb9971503444"></script>
+  <script src="js/editor-tutorial.js?v=42d40ccf8b92"></script>
 </body>
 </html>

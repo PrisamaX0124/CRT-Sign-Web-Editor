@@ -257,17 +257,6 @@
     const entry = { select, wrapper, trigger, valueSpan, iconOnly };
     selectMap.set(select, entry);
 
-    if (select.id) {
-      document.addEventListener('click', event => {
-        const label = event.target.closest?.('label[for="' + CSS.escape(select.id) + '"]');
-        if (label && !wrapper.contains(event.target)) {
-          event.preventDefault();
-          trigger.focus({ preventScroll: true });
-          openDropdown(entry);
-        }
-      });
-    }
-
     trigger.addEventListener('click', event => {
       event.preventDefault();
       event.stopPropagation();
@@ -495,21 +484,51 @@
     }
   }
 
-  function scan(root = document) {
+  const SEGMENTED_SELECTOR = '.mode-tabs, .property-tabs, .palette-tabs, .library-tabs, #transfer-arrangements, .seg-group, .alignment-buttons[data-align], .project-view-buttons';
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+
+  function shouldSkipNode(node) {
+    if (!node) return true;
+    if (node.nodeType !== undefined && node.nodeType !== 1 && node.nodeType !== 9 && node.nodeType !== 11) return true;
+    if (node.namespaceURI === SVG_NS) return true;
+    const id = node.id;
+    if (id === 'sign-overlay' || id === 'toasts' || id === 'guidance-selection-layer' ||
+        id === 'transfer-selection-layer' || id === 'element-multi-outlines') return true;
+    if (node.classList && (node.classList.contains('ml-track') || node.classList.contains('ml-context-bar') ||
+        node.classList.contains('canvas-selection-box') || node.classList.contains('toast'))) return true;
+    return false;
+  }
+
+  function scan(root = typeof document !== 'undefined' ? document : null) {
     if (!root || !root.querySelectorAll) return;
-    const segmentedSelector = '.mode-tabs, .property-tabs, .palette-tabs, .library-tabs, #transfer-arrangements, .seg-group, .alignment-buttons[data-align], .project-view-buttons';
+    const isDocument = typeof document !== 'undefined' && root === document;
+    if (!isDocument && shouldSkipNode(root)) return;
     if (root.matches?.('select')) enhanceSelect(root);
     if (root.matches?.('input[type="range"]')) enhanceRange(root);
     if (root.matches?.('details')) enhanceDetails(root);
-    if (root.matches?.(segmentedSelector)) enhanceSegmented(root);
+    if (root.matches?.(SEGMENTED_SELECTOR)) enhanceSegmented(root);
 
+    if (!isDocument && root.firstElementChild === null) return;
     root.querySelectorAll('select').forEach(enhanceSelect);
     root.querySelectorAll('input[type="range"]').forEach(enhanceRange);
     root.querySelectorAll('details').forEach(enhanceDetails);
-    root.querySelectorAll(segmentedSelector).forEach(enhanceSegmented);
+    root.querySelectorAll(SEGMENTED_SELECTOR).forEach(enhanceSegmented);
   }
 
   function wireGlobalEvents() {
+    document.addEventListener('click', event => {
+      const label = event.target?.closest?.('label[for]');
+      if (!label) return;
+      const forId = label.getAttribute('for');
+      if (!forId) return;
+      const select = document.getElementById(forId);
+      const entry = select && selectMap.get(select);
+      if (!entry || entry.wrapper.contains(event.target)) return;
+      event.preventDefault();
+      entry.trigger.focus({ preventScroll: true });
+      openDropdown(entry);
+    });
+
     document.addEventListener('pointerdown', event => {
       if (!activeDropdown) return;
       if (dropdownMenu?.contains(event.target) || activeDropdown.wrapper.contains(event.target)) return;
@@ -565,7 +584,7 @@
     const observer = new MutationObserver(records => {
       for (const record of records) {
         for (const node of record.addedNodes) {
-          if (node.nodeType === 1) scan(node);
+          if (!shouldSkipNode(node)) scan(node);
         }
       }
     });

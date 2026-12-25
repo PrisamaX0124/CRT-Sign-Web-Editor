@@ -74,6 +74,7 @@
   let previousPanelSelection;
 
   let renderedPresets;
+  const presetCardCache = new Map();
   function readPresets() {
     const records = App.state.presets || [];
     const shared = readLegacyPresets() || [];
@@ -104,6 +105,10 @@
   function renderPresets() {
     renderedPresets = App.state.presets;
     const cards = readPresets().map(record => {
+      const cacheKey = record.id;
+      const cacheState = record.state || record.project;
+      const cached = presetCardCache.get(cacheKey);
+      if (cached && cached.state === cacheState && cached.name === record.name) return cached.node;
       let project;
       try { project = record.state || state.deserialize(record.project); }
       catch { /* 保留删除入口，便于清理无法载入的旧预设。 */ }
@@ -131,12 +136,15 @@
           ? records && writePresets(records.filter(item => 'legacy:' + item.id !== record.id))
           : records?.includes(record) && App.update(current => global.SignCore.removeProjectPreset(current, record.id), null, { replaceProject: true });
         if (removed) {
+          presetCardCache.delete(cacheKey);
           renderPresets();
           workspace.querySelector('[data-transfer-library="presets"]').focus();
           notice('已删除预设「' + record.name + '」', 'success');
         }
       });
-      return createElement('div', { class: 'platform-preset', 'data-preset-id': record.id }, [load, remove]);
+      const node = createElement('div', { class: 'platform-preset', 'data-preset-id': record.id }, [load, remove]);
+      presetCardCache.set(cacheKey, { state: cacheState, name: record.name, node });
+      return node;
     });
     const count = renderedPresets?.length || 0;
     if (cards.length > count) {
@@ -208,8 +216,14 @@
         render();
         return true;
       }
-      const saved = state.serialize(next);
-      if (saved === state.serialize(App.state)) return false;
+      if (next === App.state) return false;
+      const samePresets = next.presets === App.state.presets;
+      const compareProject = project => {
+        if (!samePresets) return state.serialize(project);
+        const { presets: _p, ...boardPart } = project;
+        return JSON.stringify(boardPart);
+      };
+      if (compareProject(next) === compareProject(App.state)) return false;
       if (options?.replaceProject) {
         pushChange(history.undo, projectSnapshot());
         history.redo.length = 0;
@@ -228,7 +242,7 @@
         selected = undefined;
         propertyScroll.scrollTop = 0;
       }
-      commit(next, saved);
+      commit(next);
       return true;
     },
   };
@@ -302,9 +316,9 @@
     return { host, select };
   });
 
-  function commit(next, saved = state.serialize(next), selection = selected?.key) {
+  function commit(next, _saved, selection = selected?.key) {
     App.state = next;
-    autosave.schedule(saved);
+    autosave.schedule();
     render(selection);
   }
 
@@ -522,6 +536,11 @@
     }
   }
 
+  function paintHoverOutline() {
+    const selectedKey = selected?.key || null;
+    placeTransferOutline(hoverOutline, hoveredKey && hoveredKey !== selectedKey ? hoveredKey : null, false);
+  }
+
   function syncSelectionOutlines(reveal) {
     const selectedKey = selected?.key || null;
     placeTransferOutline(hoverOutline, hoveredKey && hoveredKey !== selectedKey ? hoveredKey : null, false);
@@ -532,6 +551,10 @@
 
   function positionToolbar() {
     syncSelectionOutlines(false);
+    if (global.MobileLite?.isActive?.()) {
+      global.EditorMotion.setToolbarVisible(toolbar, false);
+      return;
+    }
     const target = vector.querySelector('[aria-pressed="true"]');
     const bounds = target?.getBoundingClientRect();
     const frame = preview.getBoundingClientRect();
@@ -754,7 +777,16 @@
     await App.ready;
     const layout = drawing.layout(project, App.measure);
     const fonts = await global.SignExporters.ensureUsedFontData(layout.usedFonts, { scene: layout });
-    return { layout, source: drawing.exportVector(layout, fonts) };
+    const vectorNode = drawing.exportNode ? drawing.exportNode(layout, fonts) : null;
+    let cachedSource = null;
+    return {
+      layout,
+      vectorNode,
+      get source() {
+        if (cachedSource === null) cachedSource = drawing.exportVector(layout, fonts);
+        return cachedSource;
+      },
+    };
   }
 
   function exportBaseName(project) {
@@ -775,10 +807,11 @@
     if (copyImage) copyImage.disabled = true;
     const dismissProgress = notice('正在导出…');
     try {
-      const { layout, source } = await prepareExport(project);
+      const prepared = await prepareExport(project);
+      const { layout } = prepared;
       const file = format === 'svg'
-        ? new Blob([source], { type: 'image/svg+xml;charset=utf-8' })
-        : await global.SignExporters.rasterizePNG(source, layout, scale);
+        ? new Blob([prepared.source], { type: 'image/svg+xml;charset=utf-8' })
+        : await global.SignExporters.rasterizePNG(prepared.vectorNode || prepared.source, layout, scale);
       const storage = global.SignStorage;
       storage.download(file, exportBaseName(project) + '-' + storage.timestamp() + '.' + format);
       notice('已导出 ' + format.toUpperCase(), 'success');
@@ -798,8 +831,8 @@
     if (copyImage) copyImage.disabled = true;
     const dismissProgress = notice('正在复制 PNG…');
     try {
-      const blobPromise = prepareExport(project).then(({ layout, source }) =>
-        global.SignExporters.rasterizePNG(source, layout, scale),
+      const blobPromise = prepareExport(project).then(prepared =>
+        global.SignExporters.rasterizePNG(prepared.vectorNode || prepared.source, prepared.layout, scale),
       );
       await global.SignExporters.copyPNGToClipboard(blobPromise);
       notice('PNG 已复制到剪贴板', 'success');
@@ -842,18 +875,18 @@
   vector.addEventListener('pointermove', event => {
     const target = event.target.closest('[data-transfer-element]');
     const next = target ? target.dataset.transferElement : null;
-    if (next !== hoveredKey) { hoveredKey = next; syncSelectionOutlines(false); }
+    if (next !== hoveredKey) { hoveredKey = next; paintHoverOutline(); }
   });
   vector.addEventListener('pointerleave', () => {
-    if (hoveredKey) { hoveredKey = null; syncSelectionOutlines(false); }
+    if (hoveredKey) { hoveredKey = null; paintHoverOutline(); }
   });
   vector.addEventListener('focusin', event => {
     const target = event.target.closest('[data-transfer-element]');
     const next = target ? target.dataset.transferElement : null;
-    if (next !== hoveredKey) { hoveredKey = next; syncSelectionOutlines(false); }
+    if (next !== hoveredKey) { hoveredKey = next; paintHoverOutline(); }
   });
   vector.addEventListener('focusout', () => {
-    if (hoveredKey) { hoveredKey = null; syncSelectionOutlines(false); }
+    if (hoveredKey) { hoveredKey = null; paintHoverOutline(); }
   });
   arrangementPicker.addEventListener('click', event => {
     const button = event.target.closest('[data-transfer-arrangement]');
@@ -947,8 +980,8 @@
   exportImage.addEventListener('click', () => exportSign('png'));
   if (copyImage) copyImage.addEventListener('click', copySignPNG);
   global.ImageUploadDialog.addButton(exportVector, async () => {
-    const { layout, source } = await prepareExport(App.state);
-    return global.SignExporters.rasterizePNG(source, layout);
+    const prepared = await prepareExport(App.state);
+    return global.SignExporters.rasterizePNG(prepared.vectorNode || prepared.source, prepared.layout);
   });
   exportVector.addEventListener('click', () => exportSign('svg'));
   element('transfer-export-project').addEventListener('click', exportProject);
@@ -1328,12 +1361,6 @@
   ];
   const transferSampleText = '换乘 号线 Transfer Line 0123456789/' +
     Object.values(App.state.boards || {}).flatMap(b => (b.lines || []).map(l => (l.name || '') + (l.englishName || ''))).join('');
-  if (global.SignFontManager) {
-    global.SignFontManager.watchFontUpdates(() => {
-      App.measure = global.SignCore.createCanvasMeasurer();
-      render();
-    });
-  }
   autosave = App.autosave = global.SignProjectDialog.init(App, {
     editor: 'transfer', graphic: vector, notice, exportProject,
     fileInput: element('transfer-project-import-file'), deserialize: readProject,
@@ -1426,6 +1453,12 @@
     if (loader) loader.setStage('workspace', 'active', 0.6, '重新测量并绘制', '正在渲染换乘标识…');
     App.measure = global.SignCore.createCanvasMeasurer();
     render();
+    if (global.SignFontManager) {
+      global.SignFontManager.watchFontUpdates(() => {
+        App.measure = global.SignCore.createCanvasMeasurer();
+        render();
+      });
+    }
     if (loader) {
       loader.setStage('workspace', 'done', 1, '界面已就绪');
       loader.finish('准备就绪');
@@ -1435,4 +1468,7 @@
     loader?.finish('使用备用字体继续');
     notice('字体加载失败，预览使用备用字体', 'warning');
   });
+  if (typeof global.dispatchEvent === 'function' && typeof global.Event === 'function') {
+    global.dispatchEvent(new global.Event('editor-app-ready'));
+  }
 })(window);

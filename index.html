@@ -15,13 +15,21 @@
   <script src="js/editor-preferences.js?v=e00c6ecbce8a"></script>
   <link rel="preload" href="fonts-subsets/MiSans-Regular/00.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="fonts.css?v=fdf72247cc96">
-  <link rel="stylesheet" href="style.css?v=60f2dcefd4dc">
-  <link rel="stylesheet" href="platform.css?v=72e6061e2de7">
-  <link rel="stylesheet" href="transfer.css?v=37ddac1f5c28">
+  <link rel="stylesheet" href="style.css?v=84b75647fc53">
+  <script>
+    if (new URLSearchParams(location.search).get('editor') === 'transfer') {
+      for (const href of ['platform.css?v=72e6061e2de7', 'transfer.css?v=37ddac1f5c28']) {
+        const link = document.createElement('link');
+        link.rel = 'stylesheet';
+        link.href = href;
+        document.head.append(link);
+      }
+    }
+  </script>
   <link rel="stylesheet" href="project-dialog.css?v=95473e3c30f5">
   <link rel="stylesheet" href="image-upload.css?v=bafe4eba611a">
-  <link rel="stylesheet" href="editor-interface.css?v=216060cb2558">
-  <link rel="stylesheet" href="mobile-lite.css?v=b8b7641c32a2">
+  <link rel="stylesheet" href="editor-interface.css?v=f6124bb2626a">
+  <link rel="stylesheet" href="mobile-lite.css?v=f1a39736b8ef" media="(max-width: 768px)">
 </head>
 <body class="editor-page" data-editor="guidance">
 
@@ -40,15 +48,15 @@
           <div class="editor-choices" id="editor-choices" hidden>
             <a href="index.html" aria-current="page">
               <span>导向标识</span>
-              <img src="assets/editor-previews/guidance.png?v=5ad1811fd030" width="384" height="152" alt="">
+              <img src="assets/editor-previews/guidance.png?v=5ad1811fd030" width="384" height="152" alt="" loading="lazy" decoding="async">
             </a>
             <a href="index.html?editor=transfer">
               <span>换乘标识</span>
-              <img src="assets/editor-previews/transfer.png?v=fb719a33cf0f" width="384" height="152" alt="">
+              <img src="assets/editor-previews/transfer.png?v=fb719a33cf0f" width="384" height="152" alt="" loading="lazy" decoding="async">
             </a>
             <a href="platform.html">
               <span>站台标识</span>
-              <img src="assets/editor-previews/platform.png" width="384" height="152" alt="">
+              <img src="assets/editor-previews/platform.png" width="384" height="152" alt="" loading="lazy" decoding="async">
             </a>
           </div>
         </nav>
@@ -418,36 +426,36 @@
   <div id="modal-root"></div>
 
   <script src="js/core.js?v=515a497c3971"></script>
-  <script src="js/pinyin.js"></script>
-  <script src="js/templates.js"></script>
+  <script src="js/pinyin.js?v=d45e58a8813c"></script>
+  <script src="js/templates.js?v=67e12305db82"></script>
   <script src="fonts-subsets/manifest.js?v=3c910ad57ca3"></script>
-  <script src="js/font-manager.js?v=35c145161a91"></script>
+  <script src="js/font-manager.js?v=27baad331006"></script>
   <script src="js/palettes.js?v=6b78e06411fb"></script>
   <script src="js/palette-manager.js?v=aa6b3a4276e4"></script>
   <script src="js/icons.js?v=56f8223a7f88"></script>
   <script src="js/directions.js?v=ee4de99a856a"></script>
   <script src="js/state.js?v=14135bacc7bc"></script>
-  <script src="js/render.js?v=21e2c804fa4f"></script>
+  <script src="js/render.js?v=21bbe87b0af9"></script>
   <script src="js/editor-motion.js?v=de6c62607d3a"></script>
   <script src="js/editor-loader.js?v=5a05ea5478cf"></script>
-  <script src="js/editor-controls.js?v=802000529b13"></script>
+  <script src="js/editor-controls.js?v=1946516d1149"></script>
   <script src="js/context-menu.js?v=2bf64d2dee30"></script>
   <script src="js/notifications.js?v=3753fb2d6028"></script>
-  <script src="js/editor-workflow.js?v=833fe81bdb1f"></script>
+  <script src="js/editor-workflow.js?v=0e32c6c4f9f3"></script>
   <script src="js/editor-panels.js?v=e7642e215b48"></script>
   <script src="js/property-tabs.js?v=3bf1ec5addf4"></script>
-  <script src="js/preview-zoom.js?v=6f842de19719"></script>
-  <script src="js/element-alignment.js?v=a31b896e9f69"></script>
+  <script src="js/preview-zoom.js?v=7a6411828652"></script>
+  <script src="js/element-alignment.js?v=8c9aa157aaf5"></script>
   <script src="js/ui.js?v=39c685611515"></script>
   <script src="js/clipboard.js?v=db53737a7543"></script>
   <script src="js/presets.js?v=c27f1656b2a2"></script>
   <script src="js/storage.js?v=3e63266dfdd4"></script>
-  <script src="js/exporters.js?v=9448d85e2b12"></script>
+  <script src="js/exporters.js?v=231e6d90c393"></script>
   <script src="js/image-upload.js?v=8d411cabd618"></script>
   <script src="js/image-upload-dialog.js?v=c2c10b20959b"></script>
-  <script src="js/color-picker.js?v=b2af3974ae6e"></script>
-  <script src="js/panel.js?v=8b2b89d4620b"></script>
-  <script src="js/interact.js?v=2c079bb3d5b7"></script>
+  <script src="js/color-picker.js?v=a2266229b97a"></script>
+  <script src="js/panel.js?v=2f9dc269caa0"></script>
+  <script src="js/interact.js?v=0f355c78c016"></script>
   <script>
     if (new URLSearchParams(location.search).get('editor') === 'transfer') {
       document.title = 'CRT标识编辑器 - 换乘标识';
@@ -469,18 +477,29 @@
     }
   </script>
   <script src="js/editor-navigation.js?v=24aef96e2410"></script>
-  <script src="js/projects/manager.js?v=7644031e9e31"></script>
+  <script src="js/projects/manager.js?v=5c95781e2b25"></script>
   <script src="js/projects/store.js?v=8bc6b7a5edc7"></script>
   <script src="js/projects/thumbnails.js?v=13161802f345"></script>
   <script src="js/projects/dialog.js?v=2a8e720a5be3"></script>
-  <script src="js/main.js?v=1997b327f679"></script>
-  <script src="assets/platform-patterns.js?v=0939027aeb7c"></script>
-  <script src="js/platform/patterns.js?v=1ef5005f06c9"></script>
-  <script src="js/transfer/state.js?v=a7fcd6608db0"></script>
-  <script src="js/transfer/render.js?v=74cf76bb31c9"></script>
-  <script src="js/transfer/main.js?v=89011b014b1c"></script>
+  <script src="js/main.js?v=f2bf670c7a1b"></script>
+  <script>
+    if (document.body.dataset.editor === 'transfer') {
+      for (const src of [
+        'assets/platform-patterns.js?v=0939027aeb7c',
+        'js/platform/patterns.js?v=1ef5005f06c9',
+        'js/transfer/state.js?v=a7fcd6608db0',
+        'js/transfer/render.js?v=e50dd051aec1',
+        'js/transfer/main.js?v=f1d411316df4',
+      ]) {
+        const script = document.createElement('script');
+        script.src = src;
+        script.async = false;
+        document.body.append(script);
+      }
+    }
+  </script>
   <script src="js/editor-settings.js?v=ae4a3bcfc8ee"></script>
-  <script src="js/mobile-lite.js?v=d87ef8519a98"></script>
-  <script src="js/editor-tutorial.js?v=9ab5436f5730"></script>
+  <script src="js/mobile-lite.js?v=fb9971503444"></script>
+  <script src="js/editor-tutorial.js?v=42d40ccf8b92"></script>
 </body>
 </html>

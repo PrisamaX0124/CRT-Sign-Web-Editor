@@ -4075,3 +4075,8 @@ input[type="range"].custom-range:disabled { opacity: 0.45; cursor: default; }
   border-radius: 10px;
 }
 .clipboard-history[hidden] { display: none; }
+
+/* 桌面端在 mobile-lite.css 按媒体查询延后解析时仍确保 Lite 专属壳层彻底隐藏 */
+:root:not([data-layout="mobile-lite"]) :is(.ml-topbar, .ml-track, .ml-bottom-bar, .ml-zoom-pill, .ml-rows-sheet, .ml-popover-backdrop, .ml-export-sheet, .ml-more-sheet, .ml-switcher-menu, .ml-sheet-bar) {
+  display: none !important;
+}

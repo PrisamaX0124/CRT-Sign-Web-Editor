@@ -161,6 +161,9 @@
     if (!button) return;
     const hasWarnings = count > 0;
     const compact = Boolean(options?.compact);
+    const sig = count + ':' + (compact ? '1' : '0');
+    if (button._reviewTriggerSig === sig) return;
+    button._reviewTriggerSig = sig;
     const badgeText = hasWarnings
       ? (compact ? count + ' 处' : count + ' 处待确认')
       : (compact ? '' : '已通过');
@@ -341,7 +344,9 @@
     const items = inspectDetails(editor, project, layout);
     syncTrigger(button, items.length, { compact: true });
     const mobileButton = document.querySelector?.('[data-ml-review]');
-    if (mobileButton) syncTrigger(mobileButton, items.length, { compact: false });
+    if (mobileButton && !mobileButton.closest?.('.ml-export-sheet[hidden]')) {
+      syncTrigger(mobileButton, items.length, { compact: false });
+    }
     button.onclick = () => openReviewDialog(editor, items);
   }
 

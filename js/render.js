@@ -567,9 +567,10 @@
    * 贴左从左缘流式排列、贴右从右缘流式排列、居中成组；通道间可能重叠（设计之内）。
    * 动态宽度模式一律左起排列。
    */
-  function layoutRowElements(row, h, measure, signWidth, alignEnabled) {
-    var slots = row.elements.map(function (el) {
-      return { id: el.id, width: computeElementWidth(el, h, measure) };
+  function layoutRowElements(row, h, measure, signWidth, alignEnabled, precomputed) {
+    var slots = row.elements.map(function (el, idx) {
+      var mt = precomputed ? precomputed[idx] : elementMetrics(el, h, measure);
+      return { id: el.id, width: mt.width, metrics: mt };
     });
     var centerTotal = 0;
     var i, a;
@@ -758,14 +759,48 @@
     return rows.some((row, index) => row !== sign.rows[index]) ? { ...sign, rows } : sign;
   }
 
-  /** 完整布局：每行 y、每元素 x/width */
+  /** 只读判定单个元素能否沿视觉方向移动一格，不构造新状态对象。 */
+  function canMoveVisualElement(sign, layout, elementId, direction) {
+    if ((direction !== -1 && direction !== 1) || !sign || !elementId) return false;
+    for (let index = 0; index < sign.rows.length; index++) {
+      const row = sign.rows[index];
+      const pos = row.elements.findIndex(el => el.id === elementId);
+      if (pos < 0) continue;
+      if (row.elements.length < 2) return false;
+      if (!row.elements.some(el => el.props.positionOffset)) {
+        return direction < 0 ? pos > 0 : pos < row.elements.length - 1;
+      }
+      if (!layout?.rows?.[index]) return direction < 0 ? pos > 0 : pos < row.elements.length - 1;
+      const entries = rowEntries(row, layout.rows[index]).sort((first, second) => first.box.x - second.box.x);
+      const visualPos = entries.findIndex(entry => entry.element.id === elementId);
+      if (visualPos < 0) return false;
+      return direction < 0 ? visualPos > 0 : visualPos < entries.length - 1;
+    }
+    return false;
+  }
+
+  /** 完整布局：每行 y、每元素 x/width（每元素仅计算一次 metrics 并复用到绘制） */
   function layoutSign(sign, measure) {
     var h = sign.rowHeight;
-    var width = computeSignWidth(sign, measure);
+    var rowMetrics = sign.rows.map(function (row) {
+      return row.elements.map(function (el) { return elementMetrics(el, h, measure); });
+    });
+    var width;
+    if (sign.widthMode === 'fixed') {
+      width = sign.width;
+    } else {
+      var maxRowW = h;
+      for (var wi = 0; wi < rowMetrics.length; wi++) {
+        var rowW = 0;
+        for (var wj = 0; wj < rowMetrics[wi].length; wj++) rowW += rowMetrics[wi][wj].width;
+        if (rowW > maxRowW) maxRowW = rowW;
+      }
+      width = Math.round(maxRowW);
+    }
     var height = h * sign.rows.length;
     var alignEnabled = sign.widthMode === 'fixed';
     var rows = sign.rows.map(function (row, ri) {
-      var elements = layoutRowElements(row, h, measure, width, alignEnabled);
+      var elements = layoutRowElements(row, h, measure, width, alignEnabled, rowMetrics[ri]);
       var top = ri * h;
       const placed = row.elements.some(element => element.props.positionOffset?.anchor);
       const boxWidths = elements.map(slot => Math.ceil(Math.max(slot.width, 1)));
@@ -1100,7 +1135,7 @@
     if (!opts.clean) {
       g.setAttribute('data-element-id', el.id);
     }
-    var mt = elementMetrics(el, rowHeight, measure);
+    var mt = opts.metrics || elementMetrics(el, rowHeight, measure);
     var w = Math.max(mt.width, 1);
     // 背景与命中框宽度向上取整：与相邻元素的取整平移相互覆盖，
     // 消除同色背景元素之间的亚像素透明缝
@@ -1146,8 +1181,12 @@
    */
   function renderSignInto(svg, sign, measure, opts) {
     var options = opts || {};
-    var layout = layoutSign(sign, measure);
-    while (svg.firstChild) svg.removeChild(svg.firstChild);
+    var layout = options.layout || layoutSign(sign, measure);
+    var fragment = typeof document.createDocumentFragment === 'function' ? document.createDocumentFragment() : null;
+    var target = fragment || svg;
+    if (!fragment) {
+      while (svg.firstChild) svg.removeChild(svg.firstChild);
+    }
     svg.setAttribute('viewBox', '0 0 ' + layout.width + ' ' + layout.height);
     svg.setAttribute('xmlns', Core.SVG_NS);
     var frameColor = sign.frameColor || Core.LEGACY_SIGN_FRAME_COLOR;
@@ -1164,14 +1203,14 @@
         ' H' + clipRect.x + ' Z';
       clipPath.appendChild(mk('path', { d: clipD }));
       defs.appendChild(clipPath);
-      svg.appendChild(defs);
+      target.appendChild(defs);
       bgClipAttr = 'url(#' + clipId + ')';
     }
     if (!options.clean && svg.style) {
       // 非整数设备缩放下，SVG 边缘与对齐后的外框之间可能有半像素差，用灰框色托底避免露缝。
       svg.style.backgroundColor = clipRect ? frameColor : '';
     }
-    svg.appendChild(mk('rect', {
+    target.appendChild(mk('rect', {
       class: 'sign-bg', x: 0, y: 0,
       width: layout.width, height: layout.height, fill: sign.backgroundColor,
       'clip-path': bgClipAttr,
@@ -1196,7 +1235,7 @@
           right: (clipRect.x + clipRect.width - box.x) / slot.scale,
           bottom: (clipRect.y + clipRect.height - box.y) / slot.scale,
         } : null;
-        var rendered = renderElement(el, sign.rowHeight, measure, { clean: options.clean, bgClip: elementBgClip });
+        var rendered = renderElement(el, sign.rowHeight, measure, { clean: options.clean, bgClip: elementBgClip, metrics: slot.metrics });
         var transform = 'translate(' + box.x + ',' + box.y + ')';
         if (slot.scale !== 1) transform += ' scale(' + slot.scale + ')';
         rendered.node.setAttribute('transform', transform);
@@ -1214,7 +1253,15 @@
           ri === 0, ri === sign.rows.length - 1),
           frameColor);
       }
-      svg.appendChild(rowG);
+      target.appendChild(rowG);
+    }
+    if (fragment) {
+      if (typeof svg.replaceChildren === 'function') {
+        svg.replaceChildren(fragment);
+      } else {
+        while (svg.firstChild) svg.removeChild(svg.firstChild);
+        svg.appendChild(fragment);
+      }
     }
     return layout;
   }
@@ -1228,7 +1275,7 @@
       xmlns: Core.SVG_NS,
     });
     if (maxWidth) svg.setAttribute('width', Math.min(w, maxWidth));
-    var rendered = renderElement(el, rowHeight, measure, { clean: true });
+    var rendered = renderElement(el, rowHeight, measure, { clean: true, metrics: mt });
     svg.appendChild(rendered.node);
     return { node: svg, width: w, height: rowHeight };
   }
@@ -1257,6 +1304,7 @@
     moveFreeElements: moveFreeElements,
     placeFreeElement: placeFreeElement,
     moveVisualElementsBy: moveVisualElementsBy,
+    canMoveVisualElement: canMoveVisualElement,
     computeSignWidth: computeSignWidth,
     layoutSign: layoutSign,
     rowFrameRects: rowFrameRects,

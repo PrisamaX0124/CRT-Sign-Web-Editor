@@ -18,6 +18,7 @@
     const selectedResults = new Set();
     const reversedResults = new Set();
     const failedResults = new Set();
+    const sceneCache = new WeakMap();
 
     function stationLabel(station) {
       return (station.code.trim() || '无编号') + ' ' + batch.stationName(station) + (station.unopened ? '（暂未开通）' : '');
@@ -218,7 +219,11 @@
         syncDescription();
         try {
           const active = chosenResult(result);
-          scene = global.PlatformRender.metrics(batch.stateForResult(plan, active), app.measure);
+          scene = sceneCache.get(active);
+          if (!scene) {
+            scene = global.PlatformRender.metrics(batch.stateForResult(plan, active), app.measure);
+            sceneCache.set(active, scene);
+          }
           const drawing = global.PlatformExport.drawSVG(scene);
           drawing.setAttribute('aria-hidden', 'true');
           picture.replaceChildren(drawing);

@@ -323,11 +323,13 @@
     let activePopover = null; // 'export' | 'more' | 'switcher' | null
     let activeTrackRowIndex = 0;
     let syncRafId = 0;
-    let trackSignature = '';
+    let trackStructureSignature = '';
+    let trackContentSignature = '';
     let rowsSignature = '';
     let contextBarSignature = '';
     let lastDimsText = '';
     const sheetCloseTimers = new WeakMap();
+    const sheetEnterTimers = new WeakMap();
 
     function prefersReducedMotion() {
       return document.documentElement.dataset.editorMotion === 'reduced'
@@ -341,15 +343,21 @@
         clearTimeout(timer);
         sheetCloseTimers.delete(panel);
       }
-      panel.classList.remove('ml-sheet-closing');
+      const enterTimer = sheetEnterTimers.get(panel);
+      if (enterTimer) {
+        clearTimeout(enterTimer);
+        sheetEnterTimers.delete(panel);
+      }
+      panel.classList.remove('ml-sheet-closing', 'ml-sheet-entering');
       panel.style.removeProperty('--ml-closing-height');
     }
 
     const layoutQuery = global.matchMedia('(max-width: ' + MAX_WIDTH + 'px)');
 
-    function syncColorPickerInert() {
+    function syncColorPickerInert(scope) {
+      const root = scope || document;
       const lite = isActive();
-      for (const opt of document.querySelectorAll('.color-picker .cp-options')) {
+      for (const opt of root.querySelectorAll('.color-picker .cp-options')) {
         if (lite) {
           if (opt.dataset.desktopHidden === undefined) opt.dataset.desktopHidden = String(opt.hidden);
           opt.hidden = false;
@@ -655,11 +663,24 @@
         const active = panel === target;
         panel.classList.toggle('ml-sheet-active', active);
         panel.classList.toggle('ml-sheet-expanded', active && sheetExpanded);
+        if (active && !prefersReducedMotion()) {
+          panel.classList.add('ml-sheet-entering');
+          const finishEnter = () => {
+            const t = sheetEnterTimers.get(panel);
+            if (t) { clearTimeout(t); sheetEnterTimers.delete(panel); }
+            panel.classList.remove('ml-sheet-entering');
+          };
+          panel.addEventListener('animationend', finishEnter, { once: true });
+          sheetEnterTimers.set(panel, setTimeout(finishEnter, 240));
+        }
         if (panel === leftPanel || panel === rightPanel) {
           panel.inert = !active;
         }
       }
-      syncColorPickerInert();
+      if (which === 'left' && editor === 'guidance') {
+        global.SignPanel?.ensurePaletteBuilt?.();
+      }
+      syncColorPickerInert(target);
       syncSheetTitles();
       syncBottomNavState();
       syncTrackAddButton();
@@ -1046,17 +1067,60 @@
       activeTrackRowIndex = Math.max(0, Math.min(state.rows.length - 1, activeTrackRowIndex));
 
       const activeRow = state.rows[activeTrackRowIndex];
-      const sig = [
+      const fixed = state.widthMode === 'fixed';
+      const orderedItems = !activeRow || !activeRow.elements.length
+        ? []
+        : fixed
+          ? [
+              ...activeRow.elements.filter(el => (el.props.elementAlign || 'left') === 'left'),
+              ...activeRow.elements.filter(el => el.props.elementAlign === 'center'),
+              ...activeRow.elements.filter(el => el.props.elementAlign === 'right').slice().reverse(),
+            ]
+          : activeRow.elements;
+      const structureSig = [
         state.rows.length,
         activeTrackRowIndex,
-        selectedId || '',
         state.widthMode || '',
-        ...(activeRow ? activeRow.elements.map(el =>
-          `${el.id}:${el.props.elementAlign || 'left'}:${guidanceElementCaption(el)}:${guidanceElementDotColor(el) || ''}`,
-        ) : []),
+        ...orderedItems.map(el => `${el.id}:${fixed ? (el.props.elementAlign || 'left') : ''}`),
       ].join('|');
-      if (sig === trackSignature) return;
-      trackSignature = sig;
+      const contentSig = [
+        structureSig,
+        selectedId || '',
+        ...orderedItems.map(el => `${guidanceElementCaption(el)}:${guidanceElementDotColor(el) || ''}`),
+      ].join('|');
+      if (contentSig === trackContentSignature) return;
+      trackContentSignature = contentSig;
+
+      if (structureSig === trackStructureSignature && orderedItems.length) {
+        for (let idx = 0; idx < trackRowsEl.children.length; idx++) {
+          trackRowsEl.children[idx].setAttribute('aria-pressed', String(idx === activeTrackRowIndex));
+        }
+        const chips = trackItemsEl.querySelectorAll('.ml-track-chip');
+        if (chips.length === orderedItems.length) {
+          for (let i = 0; i < orderedItems.length; i++) {
+            const el = orderedItems[i];
+            const chip = chips[i];
+            chip.setAttribute('aria-pressed', String(el.id === selectedId));
+            const dotColor = guidanceElementDotColor(el);
+            let dot = chip.querySelector('.ml-track-dot');
+            if (dotColor) {
+              if (!dot) {
+                dot = document.createElement('span');
+                dot.className = 'ml-track-dot';
+                chip.prepend(dot);
+              }
+              dot.style.background = dotColor;
+            } else if (dot) {
+              dot.remove();
+            }
+            const textEl = chip.querySelector('.ml-track-chip-text');
+            const caption = guidanceElementCaption(el);
+            if (textEl && textEl.textContent !== caption) textEl.textContent = caption;
+          }
+          return;
+        }
+      }
+      trackStructureSignature = structureSig;
 
       if (state.rows.length > 1) {
         trackRowsEl.replaceChildren(...state.rows.map((row, idx) => {
@@ -1084,7 +1148,6 @@
         return;
       }
 
-      const fixed = state.widthMode === 'fixed';
       const lanes = fixed
         ? [
             { id: 'left', label: '左', items: activeRow.elements.filter(el => (el.props.elementAlign || 'left') === 'left') },
@@ -1271,17 +1334,17 @@
         }
         const { rowIndex, index, element } = found;
         const row = global.App.state.rows[rowIndex];
-        const canLeft = global.SignRender?.moveVisualElementsBy
-          ? global.SignRender.moveVisualElementsBy(global.App.state, global.App.layout, [element.id], -1) !== global.App.state
+        const canLeft = global.SignRender?.canMoveVisualElement
+          ? global.SignRender.canMoveVisualElement(global.App.state, global.App.layout, element.id, -1)
           : index > 0;
-        const canRight = global.SignRender?.moveVisualElementsBy
-          ? global.SignRender.moveVisualElementsBy(global.App.state, global.App.layout, [element.id], 1) !== global.App.state
+        const canRight = global.SignRender?.canMoveVisualElement
+          ? global.SignRender.canMoveVisualElement(global.App.state, global.App.layout, element.id, 1)
           : Boolean(row && index < row.elements.length - 1);
         const currentAlign = element.props.elementAlign || 'left';
         const sig = `g:${element.id}:${activeSheet !== 'left'}:${global.App.state.widthMode}:${currentAlign}:${canLeft}:${canRight}`;
         if (sig === contextBarSignature) return;
         contextBarSignature = sig;
-        if (activeSheet === 'right') syncColorPickerInert();
+        if (activeSheet === 'right') syncColorPickerInert(rightPanel);
 
         navTabs.hidden = true;
         contextBar.hidden = false;
@@ -1350,7 +1413,7 @@
         const sig = `p:${key}:${singleStation}:${isCurrent}:${stationIdx}:${stationCount}:${isBranchStation}`;
         if (sig === contextBarSignature) return;
         contextBarSignature = sig;
-        if (activeSheet === 'right') syncColorPickerInert();
+        if (activeSheet === 'right') syncColorPickerInert(rightPanel);
 
         navTabs.hidden = true;
         contextBar.hidden = false;
@@ -1406,7 +1469,7 @@
         const sig = `t:${hasPatternTab}:${hasTurn}`;
         if (sig === contextBarSignature) return;
         contextBarSignature = sig;
-        if (activeSheet === 'right') syncColorPickerInert();
+        if (activeSheet === 'right') syncColorPickerInert(rightPanel);
 
         navTabs.hidden = true;
         contextBar.hidden = false;
@@ -1625,13 +1688,21 @@
     api.openTutorial = openTutorial;
     api.maybeOpenTutorial = maybeOpenTutorial;
     api.openPanel = openPanel;
-    api.sync = syncAll;
+    api.sync = scheduleSync;
     api.closeSheets = closeSheets;
 
     layoutQuery.addEventListener('change', applyLayoutAttribute);
     applyLayoutAttribute();
 
     (async () => {
+      if (!global.App?.ready && editor === 'transfer') {
+        await new Promise(resolve => {
+          if (global.App?.ready) { resolve(); return; }
+          const onReady = () => { global.removeEventListener('editor-app-ready', onReady); resolve(); };
+          global.addEventListener('editor-app-ready', onReady);
+          setTimeout(onReady, 5000);
+        });
+      }
       try { if (global.App?.ready) await global.App.ready; } catch { /* 忽略字体超时 */ }
       if (isActive()) {
         syncAll();

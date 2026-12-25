@@ -661,6 +661,12 @@ input.settings-switch[type="checkbox"] {
   contain: layout style;
 }
 
+:root[data-editor-glass="on"] .floating-toolbar[hidden],
+:root[data-editor-glass="on"] .preview-zoom-viewport:is([data-zoom-transition="true"], [data-dragging="true"]) ~ .floating-toolbar {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
 /* 三套编辑器浮动工具栏常压在纯白或彩色牌面上，毛玻璃下提升底色遮盖力与标签、图标、分隔线对比度 */
 :root[data-editor-glass="on"] .floating-toolbar {
   background: var(--glass-surface-menu);
@@ -747,6 +753,12 @@ input.settings-switch[type="checkbox"] {
   box-shadow: var(--glass-shadow-dialog);
   -webkit-backdrop-filter: var(--glass-blur-dialog);
   backdrop-filter: var(--glass-blur-dialog);
+  isolation: isolate;
+  contain: layout style;
+}
+
+:root[data-editor-glass="on"] :is(.project-list, #batch-generation-previews, .pm-body, .export-review-body) {
+  contain: layout paint style;
 }
 
 :root[data-editor-glass="on"] :is(

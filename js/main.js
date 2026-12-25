@@ -57,7 +57,63 @@
     var initialState = SignStorage.loadAutosave() || SignState.createSign();
     var fontPlan = initialFontLoadPlan(initialState);
 
-    App.ready = loader.loadFonts(fontPlan.specs, {
+    App.state = initialState;
+    App.prefs = SignStorage.loadPrefs();
+
+    function serializeProject() { return SignState.serializeSign(App.state); }
+    App.exportProject = function () {
+      SignStorage.exportProject(serializeProject, 'sign-project-' + SignStorage.timestamp() + '.json', SignUI.toast);
+    };
+    const library = SignProjects.createLibrary({
+      databaseName: 'public-guidance-projects',
+      legacyKey: SignStorage.AUTOSAVE_KEY,
+      legacyName: '原有导向项目',
+      createDefault: SignState.createSign,
+      serialize: SignState.serializeSign,
+      deserialize: SignState.deserializeSign,
+      projectMigration: {
+        key: 'legacy-guidance-presets-v1',
+        apply: SignPresets.migrateLegacy,
+        onError: () => SignUI.toast('旧版预设暂未迁入，原数据仍在浏览器中', 'warning'),
+      },
+      describe: state => ({
+        rowCount: state.rows.length,
+        elementCount: state.rows.reduce((count, row) => count + row.elements.length, 0),
+        presetCount: state.presets?.length || 0,
+      }),
+    });
+
+    SignInteract.init();
+    SignClipboard.init();
+    wireStaticButtons();
+    loader.setStage('projects', 'active', 0.25, '读取偏好与存档', '正在读取本地项目…');
+    App.autosave = SignProjectDialog.init(App, {
+      library,
+      editor: 'guidance',
+      graphic: document.getElementById('sign-svg'),
+      fileInput: document.getElementById('guidance-project-file'),
+      notice: SignUI.toast,
+      exportProject: App.exportProject,
+      deserialize: SignState.deserializeSign,
+      limitSize: false,
+      drawThumbnail: async (state, signal) => {
+        await App.ready;
+        signal.throwIfAborted();
+        const drawing = document.createElementNS(SignCore.SVG_NS, 'svg');
+        const size = SignRender.renderSignInto(drawing, state, App.measure, { clean: true });
+        return {
+          drawing,
+          size,
+          usedFonts: SignExporters.collectUsedFonts(state),
+          fontOptions: { characters: SignExporters.collectUsedCharacters(state) },
+        };
+      },
+      formatDetails: project => (project.rowCount ?? 0) + ' 行 · ' + (project.elementCount ?? 0) +
+        ' 个元素 · ' + (project.presetCount ?? 0) + ' 个预设',
+    });
+
+    // 字体加载与本地项目初始化并行执行，缩短首屏等待时间。
+    var fontsPromise = loader.loadFonts(fontPlan.specs, {
       sampleText: fontPlan.sampleText,
       timeoutMs: FONT_TIMEOUT_MS,
       slowHintMs: FONT_SLOW_HINT_MS,
@@ -68,66 +124,25 @@
         App.renderAll();
         SignUI.toast('标识牌字体已就绪，已按真实字形重新排版', 'success');
       },
-    }).then(async function (fontsReady) {
-      loader.setStage('projects', 'active', 0.25, '读取偏好与存档', '正在读取本地项目…');
-      App.state = initialState;
-      App.prefs = SignStorage.loadPrefs();
-
-      function serializeProject() { return SignState.serializeSign(App.state); }
-      App.exportProject = function () {
-        SignStorage.exportProject(serializeProject, 'sign-project-' + SignStorage.timestamp() + '.json', SignUI.toast);
-      };
-      const library = SignProjects.createLibrary({
-        databaseName: 'public-guidance-projects',
-        legacyKey: SignStorage.AUTOSAVE_KEY,
-        legacyName: '原有导向项目',
-        createDefault: SignState.createSign,
-        serialize: SignState.serializeSign,
-        deserialize: SignState.deserializeSign,
-        projectMigration: {
-          key: 'legacy-guidance-presets-v1',
-          apply: SignPresets.migrateLegacy,
-          onError: () => SignUI.toast('旧版预设暂未迁入，原数据仍在浏览器中', 'warning'),
-        },
-        describe: state => ({
-          rowCount: state.rows.length,
-          elementCount: state.rows.reduce((count, row) => count + row.elements.length, 0),
-          presetCount: state.presets?.length || 0,
-        }),
-      });
-
-      SignInteract.init();
-      SignClipboard.init();
-      wireStaticButtons();
-      App.autosave = SignProjectDialog.init(App, {
-        library,
-        editor: 'guidance',
-        graphic: document.getElementById('sign-svg'),
-        fileInput: document.getElementById('guidance-project-file'),
-        notice: SignUI.toast,
-        exportProject: App.exportProject,
-        deserialize: SignState.deserializeSign,
-        limitSize: false,
-        drawThumbnail: async (state, signal) => {
-          await App.ready;
-          signal.throwIfAborted();
-          const drawing = document.createElementNS(SignCore.SVG_NS, 'svg');
-          const size = SignRender.renderSignInto(drawing, state, App.measure, { clean: true });
-          return {
-            drawing,
-            size,
-            usedFonts: SignExporters.collectUsedFonts(state),
-            fontOptions: { characters: SignExporters.collectUsedCharacters(state) },
-          };
-        },
-        formatDetails: project => (project.rowCount ?? 0) + ' 行 · ' + (project.elementCount ?? 0) +
-          ' 个元素 · ' + (project.presetCount ?? 0) + ' 个预设',
-      });
-      await App.autosave.ready;
+    });
+    var projectPromise = App.autosave.ready.then(function () {
       loader.setStage('projects', 'done', 1, '已同步本地项目');
+    });
+
+    App.ready = Promise.all([fontsPromise, projectPromise]).then(function (results) {
+      var fontsReady = results[0];
       loader.setStage('workspace', 'active', 0.5, '构建元素库与画布', '正在渲染标识牌…');
       App.measure = SignCore.createCanvasMeasurer();
-      SignPanel.buildPalette();
+      if (global.MobileLite?.isActive?.()) {
+        // 手机 Lite 版默认不展开元素抽屉，首帧后再空闲构建元素库预览 SVG。
+        if (typeof global.requestIdleCallback === 'function') {
+          global.requestIdleCallback(function () { SignPanel.ensurePaletteBuilt?.(); }, { timeout: 600 });
+        } else {
+          global.setTimeout(function () { SignPanel.ensurePaletteBuilt?.(); }, 120);
+        }
+      } else {
+        SignPanel.buildPalette();
+      }
       App.renderAll();
       loader.setStage('workspace', 'done', 1, '界面已就绪');
       loader.finish('准备就绪');
@@ -138,7 +153,9 @@
           App.renderAll();
         });
       }
-      document.fonts.ready.then(function () { App.measure = SignCore.createCanvasMeasurer(); App.renderAll(); });
+      if (!fontsReady && document.fonts && document.fonts.status !== 'loaded') {
+        document.fonts.ready.then(function () { App.measure = SignCore.createCanvasMeasurer(); App.renderAll(); });
+      }
     });
   }
 

@@ -1104,30 +1104,42 @@
     let enabled = toggle.getAttribute('aria-pressed') === 'true';
     let guidePosition = null;
     let guideAnimation;
+    let touchMoveBlocking = false;
 
-    function showOverlay(overlayData, layoutWidth, layoutHeight) {
+    function blockTouchScroll(event) {
+      if (session?.pointerType === 'touch' && event.touches.length === 1 && event.cancelable) event.preventDefault();
+    }
+
+    function setTouchScrollBlock(active) {
+      if (active === touchMoveBlocking) return;
+      touchMoveBlocking = active;
+      if (active) document.addEventListener('touchmove', blockTouchScroll, { capture: true, passive: false });
+      else document.removeEventListener('touchmove', blockTouchScroll, true);
+    }
+
+    function showOverlay(overlayData, layoutWidth, layoutHeight, cachedBounds) {
       if (!overlayData) {
         sketchLayer.replaceChildren();
         sketchLayer.setAttribute('hidden', '');
         delete paper.dataset.sketchOverlay;
         return;
       }
-      const bounds = graphic.getBoundingClientRect();
+      const bounds = cachedBounds || graphic.getBoundingClientRect();
       if (!bounds.width || !bounds.height) return;
       paper.dataset.sketchOverlay = 'true';
       renderSketchOverlay(sketchLayer, overlayData, layoutWidth, layoutHeight || bounds.height, bounds.width, bounds.height);
     }
 
-    function showGuide(position, width, overlayData, layoutHeight) {
+    function showGuide(position, width, overlayData, layoutHeight, cachedBounds) {
       if (overlayData !== undefined) {
-        showOverlay(overlayData, width, layoutHeight);
+        showOverlay(overlayData, width, layoutHeight, cachedBounds);
       } else if (position === null) {
         showOverlay(null);
       }
       if (position === guidePosition) return;
       guidePosition = position;
       const previous = guideAnimation;
-      const opacity = guide.hidden ? 0 : Number(global.getComputedStyle(guide).opacity);
+      const opacity = guide.hidden ? 0 : 1;
       previous?.cancel();
       if (position === null) {
         const fade = guideAnimation = global.EditorMotion.play(guide, [{ opacity }, { opacity: 0 }], 'dismiss');
@@ -1146,6 +1158,7 @@
       if (!session) return;
       const { pointer, selection } = session;
       session = null;
+      setTouchScrollBlock(false);
       if (paper.hasPointerCapture(pointer)) paper.releasePointerCapture(pointer);
       if (!selection) return;
       if (frame !== null) global.cancelAnimationFrame(frame);
@@ -1170,12 +1183,13 @@
         identifier, pointer: event.pointerId, pointerType: event.pointerType, startBounds: bounds,
         startX: event.clientX, startY: event.clientY, bypassSnap: Boolean(event.altKey),
       };
+      if (event.pointerType === 'touch') setTouchScrollBlock(true);
       if (event.pointerType === 'mouse') event.preventDefault();
     }
 
-    function movementAt(point) {
+    function movementAt(point, cachedBounds) {
       const { canvasWidth, canvasHeight, frameWidth, contentInsets, moving, others, limits, selectedRows } = session.selection;
-      const bounds = graphic.getBoundingClientRect();
+      const bounds = cachedBounds || graphic.getBoundingClientRect();
       if (!bounds.width || !bounds.height) return null;
       const scale = bounds.width / canvasWidth;
       const initial = session.startBounds;
@@ -1193,13 +1207,15 @@
         frameWidth: frameWidth || 0,
         contentInsets,
       });
-      return { ...aligned, rowDistance, references, snapActive };
+      return { ...aligned, rowDistance, references, snapActive, bounds, scale };
     }
 
     function draw() {
       frame = null;
       if (!session?.selection || !session.point) return;
-      const movement = movementAt(session.point);
+      // 单帧内只读取一次画布几何并透传给后续对齐与辅助线渲染，避免写后读强制回流。
+      const bounds = graphic.getBoundingClientRect();
+      const movement = movementAt(session.point, bounds);
       if (!movement) { cancel(); return; }
       if (movement.distance !== session.previousDistance || movement.rowDistance !== session.previousRowDistance) {
         preview.removeAttribute('hidden');
@@ -1219,7 +1235,7 @@
       const canvasWidth = session.selection.canvasWidth;
       const canvasHeight = session.previewSnapshot?.canvasHeight || session.selection.canvasHeight;
       if (!enabled) {
-        showGuide(null, canvasWidth, null, canvasHeight);
+        showGuide(null, canvasWidth, null, canvasHeight, bounds);
         return;
       }
 
@@ -1231,7 +1247,7 @@
           movement.references,
           canvasWidth,
           movement.distance,
-          graphic.getBoundingClientRect().width / canvasWidth,
+          movement.scale,
           session.selection.limits,
           movement.snapActive && session.guideFits,
           {
@@ -1261,7 +1277,7 @@
           measurements: movement.measurements,
         };
       }
-      showGuide(movement.snapActive && session.guideFits ? movement.guide : null, canvasWidth, overlayData, canvasHeight);
+      showGuide(movement.snapActive && session.guideFits ? movement.guide : null, canvasWidth, overlayData, canvasHeight, bounds);
     }
 
     function queueDraw() {
@@ -1301,11 +1317,7 @@
     document.addEventListener('pointercancel', finish);
     document.addEventListener('touchstart', event => {
       if (session?.pointerType === 'touch' && event.touches.length > 1) cancel();
-    }, true);
-    // 部分浏览器仍会在图形上开始滚动，导致正在移动的元素收到取消事件。
-    document.addEventListener('touchmove', event => {
-      if (session?.pointerType === 'touch' && event.touches.length === 1 && event.cancelable) event.preventDefault();
-    }, { capture: true, passive: false });
+    }, { capture: true, passive: true });
     // 触摸开始时由图形接收指针，控制交给牌面后，图形也会发出失去控制的事件。
     paper.addEventListener('lostpointercapture', event => {
       if (event.target === paper) finish(event);

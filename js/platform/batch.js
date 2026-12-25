@@ -100,26 +100,54 @@
     return { ...plan.project, mode: plan.mode, currentId: result.station.id, direction: result.direction, verticalSwapped: result.verticalSwapped };
   }
 
+  let zipLoadPromise = null;
+  function ensureZipLoaded() {
+    if (global.zip) return Promise.resolve(global.zip);
+    if (zipLoadPromise) return zipLoadPromise;
+    if (typeof document === 'undefined') return Promise.reject(new Error('无法加载 ZIP 打包模块'));
+    zipLoadPromise = new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = 'vendor/zip.min.js?v=2.25.0';
+      script.onload = () => {
+        if (global.zip) resolve(global.zip);
+        else { zipLoadPromise = null; reject(new Error('ZIP 打包模块初始化失败')); }
+      };
+      script.onerror = () => {
+        zipLoadPromise = null;
+        script.remove();
+        reject(new Error('无法加载 ZIP 打包模块，请检查网络连接'));
+      };
+      document.head.appendChild(script);
+    });
+    return zipLoadPromise;
+  }
+
   function allowBrowserUpdate() {
     return new Promise(resolve => setTimeout(resolve, 0));
   }
 
   async function buildArchive(plan, results, formats, signal, report) {
-    const output = new global.zip.BlobWriter('application/zip');
-    const archive = new global.zip.ZipWriter(output, { signal });
     const total = results.length * (Number(Boolean(formats.svg)) + Number(Boolean(formats.png)));
     let done = 0;
+    report(done, total);
+    if (!global.zip) await ensureZipLoaded();
+    signal.throwIfAborted();
+    const output = new global.zip.BlobWriter('application/zip');
+    const archive = new global.zip.ZipWriter(output, { signal });
     const exporter = global.PlatformExport;
+    let writeQueue = Promise.resolve();
 
-    async function addFile(filename, file, options) {
-      signal.throwIfAborted();
-      await archive.add(filename, new global.zip.BlobReader(file), options);
-      signal.throwIfAborted();
-      report(++done, total);
+    function enqueueFile(filename, file, options) {
+      writeQueue = writeQueue.then(async () => {
+        signal.throwIfAborted();
+        await archive.add(filename, new global.zip.BlobReader(file), options);
+        signal.throwIfAborted();
+        report(++done, total);
+      });
+      return writeQueue;
     }
 
     try {
-      report(done, total);
       for (const result of results) {
         await allowBrowserUpdate();
         signal.throwIfAborted();
@@ -127,22 +155,24 @@
         signal.throwIfAborted();
         if (formats.svg) {
           const file = new Blob([prepared.source], { type: 'image/svg+xml;charset=utf-8' });
-          await addFile(result.filename + '.svg', file);
+          enqueueFile(result.filename + '.svg', file);
         }
         if (formats.png) {
           const file = await exporter.pngBlob(prepared.drawing, prepared.size, formats.scale, signal);
           // PNG 已经压缩，再压缩一次通常只会增加等待时间。
-          await addFile(result.filename + '.png', file, { level: 0 });
+          enqueueFile(result.filename + '.png', file, { level: 0 });
         }
       }
+      await writeQueue;
       const file = await archive.close();
       signal.throwIfAborted();
       return file;
     } catch (error) {
+      await writeQueue.catch(() => {});
       await output.writable.abort(error).catch(() => {});
       throw error;
     }
   }
 
-  global.PlatformBatch = { createPlan, oppositeResult, stateForResult, buildArchive, stationName, directionName, verticalName, terminalName, allowBrowserUpdate };
+  global.PlatformBatch = { createPlan, oppositeResult, stateForResult, buildArchive, ensureZipLoaded, stationName, directionName, verticalName, terminalName, allowBrowserUpdate };
 })(typeof window !== 'undefined' ? window : globalThis);

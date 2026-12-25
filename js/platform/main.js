@@ -47,9 +47,15 @@
       }
       if (next === App.state) return false;
       var sameImage = next.linePattern && App.state.linePattern && next.linePattern.image === App.state.linePattern.image;
-      var compare = sameImage && next.linePattern.image
-        ? function (state) { return JSON.stringify(Object.assign({}, state, { linePattern: Object.assign({}, state.linePattern, { image: null }) })); }
-        : JSON.stringify;
+      var samePresets = next.presets === App.state.presets;
+      var compare = function (state) {
+        var copy = Object.assign({}, state);
+        if (samePresets) copy.presets = null;
+        if (sameImage && state.linePattern && state.linePattern.image) {
+          copy.linePattern = Object.assign({}, state.linePattern, { image: null });
+        }
+        return JSON.stringify(copy);
+      };
       if (compare(next) === compare(App.state)) return false;
       var now = Date.now();
       if (!(key && key === groupKey && ((options && options.continuous) || now - groupTime < 800))) {
@@ -309,7 +315,7 @@
       }
     }
     var toolbar = $('platform-element-toolbar'), item = findElement(App.selectedKey);
-    if (!item || !primaryRect) {
+    if (global.MobileLite?.isActive?.() || !item || !primaryRect) {
       global.EditorMotion.setToolbarVisible(toolbar, false);
       return;
     }
@@ -1093,35 +1099,49 @@
     var drag = stationDrag;
     if (!drag || !drag.ghost) return;
     var listEl = drag.listEl, scrollEl = drag.scrollEl;
-    var listBox = listEl.getBoundingClientRect();
-    var scrollBox = scrollEl.getBoundingClientRect();
-    var cards = drag.cards, from = drag.from, button = drag.button;
-    var y = drag.y - listBox.top - listEl.clientTop + listEl.scrollTop;
-    // 卡片动画中的位置会随每一帧变化，落点始终按列表原有的行位置判断。
-    var gap = pointerInStationList(drag, scrollBox) ? cards.filter(function (card) {
-      return y > card.offsetTop + card.offsetHeight / 2;
-    }).length : null;
+    var listBox = drag.listBox || listEl.getBoundingClientRect();
+    var scrollBox = drag.scrollBox || scrollEl.getBoundingClientRect();
+    var cards = drag.cards, metrics = drag.cardMetrics, from = drag.from, button = drag.button;
+    var y = drag.y - listBox.top - drag.listClientTop + scrollEl.scrollTop;
+    // 卡片动画中的位置会随每一帧变化，落点始终按起拖时缓存的原行位置判断，避免每帧 100+ 次 offsetTop 读取。
+    var gap = null;
+    if (pointerInStationList(drag, scrollBox)) {
+      gap = 0;
+      for (var i = 0; i < metrics.length; i++) {
+        if (y > metrics[i].top + metrics[i].height / 2) gap++;
+      }
+    }
     if (gap === drag.gap) return;
     drag.gap = gap;
     var to = gap === null ? from : gap > from ? gap - 1 : gap;
-    var step = from + 1 < cards.length ? cards[from + 1].offsetTop - button.offsetTop : button.offsetTop - cards[from - 1].offsetTop;
+    var step = drag.step;
     cards.forEach(function (card, index) {
       var distance = index >= to && index < from ? step : index > from && index <= to ? -step : 0;
       card.style.translate = distance ? '0 ' + distance + 'px' : '';
     });
     listEl.classList.toggle('station-drop-active', gap !== null);
     if (gap === null) return;
-    var next = cards[to + 1];
-    var top = to <= from ? cards[to].offsetTop : next ? next.offsetTop - step : cards[to].offsetTop + cards[to].offsetHeight - button.offsetHeight;
+    var nextMetric = metrics[to + 1];
+    var top = to <= from ? metrics[to].top : nextMetric ? nextMetric.top - step : metrics[to].top + metrics[to].height - drag.btnHeight;
     listEl.style.setProperty('--station-gap-top', top + 'px');
-    listEl.style.setProperty('--station-gap-height', button.offsetHeight + 'px');
-    listEl.style.setProperty('--station-gap-left', button.offsetLeft + 'px');
-    listEl.style.setProperty('--station-gap-width', button.offsetWidth + 'px');
+    listEl.style.setProperty('--station-gap-height', drag.btnHeight + 'px');
+    listEl.style.setProperty('--station-gap-left', drag.btnLeft + 'px');
+    listEl.style.setProperty('--station-gap-width', drag.btnWidth + 'px');
+  }
+  function inStationAutoScrollZone(drag) {
+    if (!drag || !drag.scrollBox) return false;
+    var box = drag.scrollBox, zone = 36;
+    return pointerInStationList(drag, box) && (drag.y < box.top + zone || drag.y > box.bottom - zone);
+  }
+  function ensureStationScrollLoop(drag) {
+    if (!drag || !drag.ghost || drag.frame || !inStationAutoScrollZone(drag)) return;
+    drag.frame = global.requestAnimationFrame(scrollStationDrag);
   }
   function scrollStationDrag() {
     var drag = stationDrag;
     if (!drag || !drag.ghost) return;
-    var scrollEl = drag.scrollEl, box = scrollEl.getBoundingClientRect();
+    drag.frame = 0;
+    var scrollEl = drag.scrollEl, box = drag.scrollBox || scrollEl.getBoundingClientRect();
     if (pointerInStationList(drag, box)) {
       var previous = scrollEl.scrollTop;
       var zone = 36;
@@ -1134,18 +1154,34 @@
       if (delta) {
         scrollEl.scrollTop += delta;
         if (scrollEl.scrollTop !== previous) updateStationDrop();
+        drag.frame = global.requestAnimationFrame(scrollStationDrag);
       }
     }
-    drag.frame = global.requestAnimationFrame(scrollStationDrag);
+  }
+  function blockStationTouchMove(event) {
+    if (stationDrag?.active) event.preventDefault();
   }
 
   function activateStationDrag(drag) {
     if (!drag || drag.ghost) return;
     if (drag.timer) { clearTimeout(drag.timer); drag.timer = null; }
     var bounds = drag.button.getBoundingClientRect();
+    drag.listBox = drag.listEl.getBoundingClientRect();
+    drag.scrollBox = drag.scrollEl.getBoundingClientRect();
+    drag.listClientTop = drag.listEl.clientTop;
+    drag.cardMetrics = drag.cards.map(function (c) { return { top: c.offsetTop, height: c.offsetHeight }; });
+    drag.btnLeft = drag.button.offsetLeft;
+    drag.btnWidth = drag.button.offsetWidth;
+    drag.btnHeight = drag.button.offsetHeight;
+    drag.step = drag.from + 1 < drag.cardMetrics.length
+      ? drag.cardMetrics[drag.from + 1].top - drag.cardMetrics[drag.from].top
+      : drag.cardMetrics[drag.from].top - drag.cardMetrics[drag.from - 1].top;
     drag.grabX = drag.startX - bounds.left;
     drag.grabY = drag.startY - bounds.top;
+    drag.ghostOriginX = bounds.left;
+    drag.ghostOriginY = bounds.top;
     drag.active = true;
+    document.addEventListener('touchmove', blockStationTouchMove, { passive: false });
     if (drag.longPress) {
       try { global.navigator?.vibrate?.(15); } catch {}
     }
@@ -1161,11 +1197,12 @@
     drag.ghost.style.width = bounds.width + 'px';
     drag.ghost.style.setProperty('--list-line-color', drag.listEl.style.getPropertyValue('--list-line-color'));
     drag.ghost.style.setProperty('--list-line-fg', drag.listEl.style.getPropertyValue('--list-line-fg'));
-    drag.ghost.style.left = (drag.x - drag.grabX) + 'px';
-    drag.ghost.style.top = (drag.y - drag.grabY) + 'px';
+    drag.ghost.style.left = drag.ghostOriginX + 'px';
+    drag.ghost.style.top = drag.ghostOriginY + 'px';
+    drag.ghost.style.translate = ((drag.x - drag.grabX) - drag.ghostOriginX) + 'px ' + ((drag.y - drag.grabY) - drag.ghostOriginY) + 'px';
     document.body.appendChild(drag.ghost);
     global.EditorMotion?.play(drag.ghost, [{ transform: 'scale(0.985)', opacity: .88 }, { transform: 'scale(1.02)', opacity: .98 }], 'control');
-    drag.frame = global.requestAnimationFrame(scrollStationDrag);
+    ensureStationScrollLoop(drag);
     updateStationDrop();
   }
 
@@ -1193,10 +1230,12 @@
     var drag = stationDrag;
     if (!drag) return;
     stationDrag = null;
+    document.removeEventListener('touchmove', blockStationTouchMove);
     if (drag.timer) { clearTimeout(drag.timer); drag.timer = null; }
+    if (drag.moveFrame) { global.cancelAnimationFrame(drag.moveFrame); drag.moveFrame = 0; }
     try { drag.listEl.releasePointerCapture?.(drag.pointer); } catch {}
     if (!drag.ghost) return;
-    global.cancelAnimationFrame(drag.frame);
+    if (drag.frame) global.cancelAnimationFrame(drag.frame);
     var listEl = drag.listEl;
     var commit = !cancel && drag.gap !== null;
     if (commit) listEl.classList.add('station-order-committing');
@@ -1301,12 +1340,15 @@
     } else {
       event.preventDefault();
     }
-    drag.ghost.style.left = (drag.x - drag.grabX) + 'px';
-    drag.ghost.style.top = (drag.y - drag.grabY) + 'px';
-    updateStationDrop();
-  }, { passive: false });
-  document.addEventListener('touchmove', function (event) {
-    if (stationDrag?.active) event.preventDefault();
+    if (!drag.moveFrame) {
+      drag.moveFrame = global.requestAnimationFrame(function () {
+        if (!stationDrag || !stationDrag.ghost) return;
+        stationDrag.moveFrame = 0;
+        stationDrag.ghost.style.translate = ((stationDrag.x - stationDrag.grabX) - stationDrag.ghostOriginX) + 'px ' + ((stationDrag.y - stationDrag.grabY) - stationDrag.ghostOriginY) + 'px';
+        updateStationDrop();
+        ensureStationScrollLoop(stationDrag);
+      });
+    }
   }, { passive: false });
   document.addEventListener('pointerup', function (event) {
     if (stationDrag?.pointer !== event.pointerId) return;
@@ -2253,11 +2295,19 @@
     var scene = R.metrics(state, App.measure);
     var fonts = await SignExporters.ensureUsedFontData(scene.usedFonts, { scene: scene });
     if (signal) signal.throwIfAborted();
-    var drawing = drawExportSVG(scene, fonts);
+    var drawing = drawExportSVG(scene, null);
+    drawing._fontBlobs = SignExporters.buildFontBlobs ? SignExporters.buildFontBlobs(scene.usedFonts, fonts) : null;
+    if (!drawing._fontBlobs) {
+      drawing = drawExportSVG(scene, fonts);
+    }
+    var cachedSource = null;
     return {
       drawing: drawing,
       size: scene.output,
-      get source() { return serializeExportSVG(drawing); },
+      get source() {
+        if (cachedSource === null) cachedSource = serializeExportSVG(drawExportSVG(scene, fonts));
+        return cachedSource;
+      },
     };
   }
   async function exportFile(format) {
@@ -2352,13 +2402,10 @@
           notice('标识牌字体已就绪，已按真实字形重新排版', 'success');
         },
       }).then(function (ok) {
-        refreshAfterFonts();
         if (!ok) notice('部分字体加载较慢，将在后台继续重试；也可在「设置」导入本机字体', 'warning');
+        return ok;
       })
-    : Promise.all(platformSpecs.map(function (spec) { return document.fonts.load(spec.css, platformSampleText); })).then(refreshAfterFonts).catch(function (err) { notice('字体加载失败，当前使用备用字体：' + err.message, 'warning'); });
-  if (global.SignFontManager) {
-    global.SignFontManager.watchFontUpdates(refreshAfterFonts);
-  }
+    : Promise.all(platformSpecs.map(function (spec) { return document.fonts.load(spec.css, platformSampleText); })).then(function () { return true; }).catch(function (err) { notice('字体加载失败，当前使用备用字体：' + err.message, 'warning'); return false; });
   global.PlatformBatchDialog.init(App, notice);
 
   function registerContextMenus() {
@@ -2762,6 +2809,10 @@
     if (loader) loader.setStage('projects', 'done', 1, '已同步本地项目');
   });
   App.ready = Promise.all([fontsReady, projectReady]).then(function () {
+    refreshAfterFonts();
+    if (global.SignFontManager) {
+      global.SignFontManager.watchFontUpdates(refreshAfterFonts);
+    }
     if (loader) {
       loader.setStage('workspace', 'done', 1, '已渲染站台标识');
       loader.finish('准备就绪');

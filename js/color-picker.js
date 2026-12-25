@@ -73,17 +73,20 @@
     manage.addEventListener('click', function () {
       global.SignPaletteManager.open({ getCity: opts.getCity, onSelect: opts.onCityChange });
     });
+    swatches.addEventListener('click', function (ev) {
+      var btn = ev.target && ev.target.closest ? ev.target.closest('.cp-swatch') : null;
+      if (!btn || !swatches.contains(btn)) return;
+      if (btn.dataset.color) commit(btn.dataset.color);
+    });
     function renderSwatches() {
       syncPaletteSelect(citySelect, city);
       revision = global.SignPalettes ? global.SignPalettes.revision() : 0;
       colorButtons = Core.citySwatches(city).map(function (color) {
         var fg = Core.contrastTextColor(color.bg);
         var labelClass = 'cp-swatch-label' + (color.short && color.short.length >= 2 ? ' is-two-char' : '');
-        var button = h('button', { type: 'button', class: 'cp-swatch', title: color.name,
+        return h('button', { type: 'button', class: 'cp-swatch', title: color.name,
           'aria-label': color.name, 'data-color': color.bg, style: 'background:' + color.bg + ';color:' + fg },
           color.short ? [h('span', { class: labelClass, 'aria-hidden': 'true', text: color.short })] : []);
-        button.addEventListener('click', function () { commit(color.bg); });
-        return button;
       });
       swatches.replaceChildren(...colorButtons, customColor);
       paint();

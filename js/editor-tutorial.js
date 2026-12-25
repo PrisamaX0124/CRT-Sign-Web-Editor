@@ -939,6 +939,9 @@
 
   document.addEventListener('DOMContentLoaded', async () => {
     if (window.top !== window) return;
+    if (!window.App?.ready) {
+      await new Promise(resolve => window.addEventListener('editor-app-ready', resolve, { once: true }));
+    }
     try { await window.App.ready; }
     catch { return; }
     if (window.MobileLite?.isActive?.()) return;

@@ -432,16 +432,15 @@
         left: left - viewport.scrollLeft, top: top - viewport.scrollTop,
         availableWidth: viewport.clientWidth - spacing.horizontalSpace,
         availableHeight: viewport.clientHeight - spacing.verticalSpace,
+        pendingX: event.clientX, pendingY: event.clientY, frame: 0,
       };
     }
 
-    function moveDrag(event) {
-      if (drag?.pointer !== event.pointerId) return;
-      const horizontalDistance = event.clientX - drag.x;
-      const verticalDistance = event.clientY - drag.y;
-      if (!drag.moved && Math.hypot(horizontalDistance, verticalDistance) < 5) return;
-      drag.moved = true;
-      viewport.dataset.dragging = 'true';
+    function paintDrag() {
+      if (!drag) return;
+      drag.frame = 0;
+      const horizontalDistance = drag.pendingX - drag.x;
+      const verticalDistance = drag.pendingY - drag.y;
       const horizontal = positionForAnchor(drag.left + horizontalDistance, 0, pixelSize(width * scale), drag.availableWidth);
       const vertical = positionForAnchor(drag.top + verticalDistance, 0, pixelSize(height * scale), drag.availableHeight);
       if (fitting) {
@@ -455,9 +454,31 @@
       if (viewport.scrollTop !== vertical.scroll) viewport.scrollTop = vertical.scroll;
     }
 
+    function moveDrag(event) {
+      if (drag?.pointer !== event.pointerId) return;
+      const horizontalDistance = event.clientX - drag.x;
+      const verticalDistance = event.clientY - drag.y;
+      if (!drag.moved && Math.hypot(horizontalDistance, verticalDistance) < 5) return;
+      drag.moved = true;
+      drag.pendingX = event.clientX;
+      drag.pendingY = event.clientY;
+      viewport.dataset.dragging = 'true';
+      if (typeof global.requestAnimationFrame === 'function') {
+        if (!drag.frame) drag.frame = global.requestAnimationFrame(paintDrag);
+      } else {
+        paintDrag();
+      }
+    }
+
     function stopDrag(event) {
       if (!drag || (event && drag.pointer !== event.pointerId)) return;
-      const { pointer, moved } = drag;
+      const finished = drag;
+      if (finished.frame) {
+        global.cancelAnimationFrame?.(finished.frame);
+        finished.frame = 0;
+        paintDrag();
+      }
+      const { pointer, moved } = finished;
       drag = null;
       if (viewport.hasPointerCapture(pointer)) viewport.releasePointerCapture(pointer);
       delete viewport.dataset.dragging;
@@ -506,7 +527,7 @@
       if (!lockedScroll) return;
       if (viewport.scrollLeft !== lockedScroll.left) viewport.scrollLeft = lockedScroll.left;
       if (viewport.scrollTop !== lockedScroll.top) viewport.scrollTop = lockedScroll.top;
-    });
+    }, { passive: true });
     viewport.addEventListener('click', event => {
       if (!suppressClick) return;
       event.preventDefault();
@@ -572,6 +593,18 @@
       }
     }
 
+    function onPinchTouchMove(event) {
+      if (!pinch || locked || event.touches.length !== 2) return;
+      const metrics = touchMetrics(event.touches);
+      if (!(metrics.distance > 0)) return;
+      if (event.cancelable) event.preventDefault();
+      fitting = false;
+      pinch.currentScale = scaleFromPinch(pinch.startScale, pinch.startDistance, metrics.distance);
+      pinch.currentX = metrics.x;
+      pinch.currentY = metrics.y;
+      if (!pinch.frame) pinch.frame = global.requestAnimationFrame(paintPinchPreview);
+    }
+
     viewport.addEventListener('touchstart', event => {
       if (locked || !width || !height || event.touches.length !== 2) return;
       const metrics = touchMetrics(event.touches);
@@ -598,19 +631,9 @@
         lastPercent: -1,
         frame: 0,
       };
+      // 仅在双指捏合期间挂非被动 touchmove，确保平时单指滚动由浏览器合成线程零阻塞处理。
+      viewport.addEventListener('touchmove', onPinchTouchMove, { passive: false });
       if (event.cancelable) event.preventDefault();
-    }, { passive: false });
-
-    viewport.addEventListener('touchmove', event => {
-      if (!pinch || locked || event.touches.length !== 2) return;
-      const metrics = touchMetrics(event.touches);
-      if (!(metrics.distance > 0)) return;
-      if (event.cancelable) event.preventDefault();
-      fitting = false;
-      pinch.currentScale = scaleFromPinch(pinch.startScale, pinch.startDistance, metrics.distance);
-      pinch.currentX = metrics.x;
-      pinch.currentY = metrics.y;
-      if (!pinch.frame) pinch.frame = global.requestAnimationFrame(paintPinchPreview);
     }, { passive: false });
 
     function stopPinch(event) {
@@ -618,6 +641,7 @@
       if (event && event.touches && event.touches.length >= 2) return;
       const finished = pinch;
       pinch = null;
+      viewport.removeEventListener('touchmove', onPinchTouchMove);
       if (finished.frame) global.cancelAnimationFrame(finished.frame);
       clearPinchTransform();
       apply(finished.currentScale, {
@@ -631,8 +655,8 @@
       clickTimer = setTimeout(() => { suppressClick = false; }, 120);
     }
 
-    viewport.addEventListener('touchend', stopPinch);
-    viewport.addEventListener('touchcancel', stopPinch);
+    viewport.addEventListener('touchend', stopPinch, { passive: true });
+    viewport.addEventListener('touchcancel', stopPinch, { passive: true });
 
     function runResizeRefresh() {
       resizeTimer = 0;
@@ -660,6 +684,7 @@
       stopZoom();
       stopDrag();
       if (pinch) {
+        viewport.removeEventListener('touchmove', onPinchTouchMove);
         if (pinch.frame) global.cancelAnimationFrame(pinch.frame);
         pinch = null;
         clearPinchTransform();

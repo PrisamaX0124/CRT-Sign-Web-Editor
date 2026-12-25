@@ -156,60 +156,76 @@
 
   // ─── 覆盖层渲染 ────────────────────────────────────────────
 
+  var lastOverlaySignature = '';
+
   function renderOverlay(layout, state) {
     positionMovement?.cancelActive();
     finishRowDrag(false, false);
     if (palettePointerDrag?.active) cancelPalettePointerDrag();
     resetPaletteDrop();
-    // 保留两个指示器（挂在 overlay 底部），清掉其余
-    Array.prototype.slice.call(overlay.children).forEach(function (child) {
-      if (child !== elIndicator && child !== rowIndicator) child.remove();
-    });
     hideIndicators();
 
-    var totalH = layout.height || 1;
-    state.rows.forEach(function (row, i) {
-      var rl = layout.rows[i];
-      var band = h('div', {
-        class: 'row-band',
-        'data-row-index': i,
-        style: {
-          top: (rl.y / totalH * 100) + '%',
-          height: (rl.height / totalH * 100) + '%',
-        },
+    var isLite = Boolean(global.MobileLite?.isActive?.());
+    var overlaySig = isLite
+      ? 'lite'
+      : state.rows.map(function (row, i) {
+          var rl = layout.rows[i];
+          return row.id + ':' + rl.y + ':' + rl.height;
+        }).join('|') + '|' + (layout.height || 1);
+
+    if (overlaySig !== lastOverlaySignature) {
+      lastOverlaySignature = overlaySig;
+      // 保留两个指示器（挂在 overlay 底部），清掉其余
+      Array.prototype.slice.call(overlay.children).forEach(function (child) {
+        if (child !== elIndicator && child !== rowIndicator) child.remove();
       });
 
-      if (state.rows.length > 1) {
-        var handle = h('div', { class: 'row-handle', title: '拖动调整行顺序', text: '≡' });
-        handle.addEventListener('pointerdown', function (ev) {
-          // 触控拖动由样式限制，取消默认行为会导致部分浏览器无法正常点击。
-          if (ev.pointerType === 'mouse') ev.preventDefault();
-          ev.stopPropagation();
-          startRowDrag(ev, i);
+      if (!isLite) {
+        var totalH = layout.height || 1;
+        state.rows.forEach(function (row, i) {
+          var rl = layout.rows[i];
+          var band = h('div', {
+            class: 'row-band',
+            'data-row-index': i,
+            style: {
+              top: (rl.y / totalH * 100) + '%',
+              height: (rl.height / totalH * 100) + '%',
+            },
+          });
+
+          if (state.rows.length > 1) {
+            var handle = h('div', { class: 'row-handle', title: '拖动调整行顺序', text: '≡' });
+            handle.addEventListener('pointerdown', function (ev) {
+              // 触控拖动由样式限制，取消默认行为会导致部分浏览器无法正常点击。
+              if (ev.pointerType === 'mouse') ev.preventDefault();
+              ev.stopPropagation();
+              startRowDrag(ev, i);
+            });
+            band.appendChild(handle);
+          }
+
+          var actions = h('div', { class: 'row-actions' });
+          var saveBtn = SignUI.presetSaveButton(function (ev) {
+            ev.stopPropagation();
+            SignPresets.promptSave(rl.id);
+          }, { title: '将此行保存到当前项目的预设' });
+          var delBtn = h('button', {
+            class: 'row-del', text: '删除行', 'data-control-icon': 'delete',
+            title: state.rows.length > 1 ? '删除此行' : '至少保留一行',
+          });
+          if (state.rows.length <= 1) delBtn.disabled = true;
+          delBtn.addEventListener('click', function (ev) {
+            ev.stopPropagation();
+            confirmDeleteRow(i);
+          });
+          actions.appendChild(saveBtn);
+          actions.appendChild(delBtn);
+          band.appendChild(actions);
+
+          overlay.appendChild(band);
         });
-        band.appendChild(handle);
       }
-
-      var actions = h('div', { class: 'row-actions' });
-      var saveBtn = SignUI.presetSaveButton(function (ev) {
-        ev.stopPropagation();
-        SignPresets.promptSave(rl.id);
-      }, { title: '将此行保存到当前项目的预设' });
-      var delBtn = h('button', {
-        class: 'row-del', text: '删除行', 'data-control-icon': 'delete',
-        title: state.rows.length > 1 ? '删除此行' : '至少保留一行',
-      });
-      if (state.rows.length <= 1) delBtn.disabled = true;
-      delBtn.addEventListener('click', function (ev) {
-        ev.stopPropagation();
-        confirmDeleteRow(i);
-      });
-      actions.appendChild(saveBtn);
-      actions.appendChild(delBtn);
-      band.appendChild(actions);
-
-      overlay.appendChild(band);
-    });
+    }
 
     var empty = state.rows.every(function (r) { return r.elements.length === 0; });
     document.getElementById('empty-hint').hidden = !empty;
@@ -333,11 +349,28 @@
     }
   }
 
+  function syncHoverOverlay() {
+    if (!selectionLayer || !App.layout) return;
+    var layout = App.layout;
+    var ids = App.selectedIds();
+    var hoverFound = !altInspectActive && hoveredElementId && ids.indexOf(hoveredElementId) < 0
+      ? findSlotById(hoveredElementId) : null;
+    if (hoverFound) {
+      var w = parseFloat(svg.style.width) || svg.getBoundingClientRect().width;
+      var scale = layout.width ? (w / layout.width) : 1;
+      placePercentBox(hoverBox, hoverFound.slot.box, layout, scale);
+      hoverBox.hidden = false;
+    } else {
+      hoverBox.hidden = true;
+    }
+  }
+
   function onCanvasPointerMove(ev) {
-    var nextId = elementIdAtPoint(ev);
+    var g = ev.target && ev.target.closest ? ev.target.closest('g.element') : null;
+    var nextId = g && svg.contains(g) ? g.getAttribute('data-element-id') : null;
     if (nextId !== hoveredElementId) {
       hoveredElementId = nextId;
-      syncSelectionOverlay(false);
+      syncHoverOverlay();
       if (altInspectActive) syncAltInspect();
     }
   }
@@ -345,7 +378,7 @@
   function onCanvasPointerLeave() {
     if (hoveredElementId !== null) {
       hoveredElementId = null;
-      syncSelectionOverlay(false);
+      syncHoverOverlay();
       if (altInspectActive) syncAltInspect();
     }
   }
@@ -1058,6 +1091,7 @@
   function positionElementToolbar() {
     syncSelectionOverlay(false);
     if (altInspectActive) syncAltInspect();
+    if (global.MobileLite?.isActive?.()) return;
     if (!elementToolbar || elementToolbar.hidden || !svg) return;
     // 不插入DOM，也不重建按钮：移动/调边距后焦点仍留在当前按钮。
     var selected = Array.prototype.slice.call(svg.querySelectorAll('g.element.selected'));
@@ -1484,15 +1518,16 @@
     if (rowDrag || ev.button !== 0) return;
     var point = toSignPoint(ev);
     if (!point) return;
-    rowDrag = { from: fromIndex, to: fromIndex, pointer: ev.pointerId, startY: point.y, clientY: ev.clientY };
+    var scale = App.layout?.height ? (svg.getBoundingClientRect().height / App.layout.height) : 1;
+    rowDrag = { from: fromIndex, to: fromIndex, pointer: ev.pointerId, startY: point.y, clientY: ev.clientY, scale: scale, frame: 0, pendingEv: null };
     document.addEventListener('pointermove', onRowDragMove);
     document.addEventListener('pointerup', onRowDragEnd);
     document.addEventListener('pointercancel', onRowDragEnd);
   }
 
-  function onRowDragMove(ev) {
+  function applyRowDragMove(ev) {
     var drag = rowDrag;
-    if (!drag || ev.pointerId !== drag.pointer) return;
+    if (!drag) return;
     var point = toSignPoint(ev);
     if (!point) return;
     var layout = App.layout;
@@ -1513,7 +1548,7 @@
     drag.to = boundary > drag.from ? boundary - 1 : boundary;
     var distance = Core.clamp(point.y - drag.startY, -row.y, layout.height - row.y - row.height);
     drag.ghost.style.translate = '0 ' + distance + 'px';
-    var scale = svg.getBoundingClientRect().height / layout.height;
+    var scale = drag.scale || (svg.getBoundingClientRect().height / layout.height);
     drag.graphics.forEach(function (node, index) {
       var offset = index >= drag.to && index < drag.from ? row.height : index > drag.from && index <= drag.to ? -row.height : 0;
       node.style.translate = offset ? '0 ' + offset + 'px' : '';
@@ -1524,15 +1559,35 @@
     rowIndicator.style.height = row.height / layout.height * 100 + '%';
   }
 
+  function onRowDragMove(ev) {
+    var drag = rowDrag;
+    if (!drag || ev.pointerId !== drag.pointer) return;
+    if (!drag.frame) {
+      applyRowDragMove(ev);
+      if (!rowDrag) return;
+      drag.frame = window.requestAnimationFrame(function () {
+        if (!rowDrag) return;
+        rowDrag.frame = 0;
+        var latest = rowDrag.pendingEv;
+        rowDrag.pendingEv = null;
+        if (latest) applyRowDragMove(latest);
+      });
+    } else {
+      drag.pendingEv = ev;
+    }
+  }
+
   function onRowDragEnd(ev) {
     if (!rowDrag || ev.pointerId !== rowDrag.pointer) return;
-    if (ev.type === 'pointerup' && rowDrag.ghost) onRowDragMove(ev);
+    if (rowDrag.frame) { window.cancelAnimationFrame(rowDrag.frame); rowDrag.frame = 0; }
+    if (ev.type === 'pointerup' && (rowDrag.ghost || rowDrag.pendingEv)) applyRowDragMove(ev);
     finishRowDrag(ev.type === 'pointerup');
   }
 
   function finishRowDrag(commit, animate = true) {
     var drag = rowDrag;
     if (!drag) return;
+    if (drag.frame) { window.cancelAnimationFrame(drag.frame); drag.frame = 0; }
     detachRowDragListeners();
     rowDrag = null;
     if (!drag.ghost) return;
@@ -1798,7 +1853,12 @@
     }
   }
 
+  var paletteDragFrame = 0;
+  var paletteDragPending = null;
+
   function resetPaletteDrop() {
+    if (paletteDragFrame) { window.cancelAnimationFrame(paletteDragFrame); paletteDragFrame = 0; }
+    paletteDragPending = null;
     clearRowHighlights();
     elIndicator.style.display = 'none';
     paletteDropTarget = null;
@@ -1841,7 +1901,17 @@
 
     var existing = paletteDropTarget?.kind === 'new' ? paletteDropTarget.element : null;
     var payload = existing ? null : palettePayload || readDragPayload(ev, kind);
-    updatePalettePreviewAt(ev.clientX, ev.clientY, kind, payload, existing);
+    if (!paletteDragFrame) {
+      updatePalettePreviewAt(ev.clientX, ev.clientY, kind, payload, existing);
+      paletteDragFrame = window.requestAnimationFrame(function () {
+        paletteDragFrame = 0;
+        var p = paletteDragPending;
+        paletteDragPending = null;
+        if (p) updatePalettePreviewAt(p.x, p.y, p.kind, p.payload, p.existing);
+      });
+    } else {
+      paletteDragPending = { x: ev.clientX, y: ev.clientY, kind: kind, payload: payload, existing: existing };
+    }
   }
 
   function onPaletteDragLeave(ev) {
@@ -1850,6 +1920,12 @@
 
   function onPaletteDrop(ev) {
     ev.preventDefault();
+    if (paletteDragPending) {
+      var pending = paletteDragPending;
+      paletteDragPending = null;
+      if (paletteDragFrame) { window.cancelAnimationFrame(paletteDragFrame); paletteDragFrame = 0; }
+      updatePalettePreviewAt(pending.x, pending.y, pending.kind, pending.payload, pending.existing);
+    }
     var kind = readDragKind(ev);
     var target = paletteDropTarget;
     var payload = readDragPayload(ev, kind) || palettePayload;

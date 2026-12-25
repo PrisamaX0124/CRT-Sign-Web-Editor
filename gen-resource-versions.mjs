@@ -28,11 +28,17 @@ for (const css of ['style.css', 'mobile-lite.css']) {
 for (const html of ['index.html', 'platform.html']) {
   const url = new URL('./' + html, import.meta.url);
   const original = readFileSync(url, 'utf8');
-  const updated = original.replace(/((?:src|href|data-transfer-href)=")([^"]+?)\?v=[^"]+(")/g, (match, prefix, path, suffix) => {
-    if (path.startsWith('vendor/') || !existsSync(new URL('./' + path, import.meta.url))) return match;
-    if (/\.(png|jpg|jpeg|webp)$/i.test(path)) return match;
-    return `${prefix}${path}?v=${blobHash(path)}${suffix}`;
-  });
+  const updated = original
+    .replace(/((?:src|href|data-transfer-href)=")([^"]+?)\?v=[^"]+(")/g, (match, prefix, path, suffix) => {
+      if (path.startsWith('vendor/') || !existsSync(new URL('./' + path, import.meta.url))) return match;
+      if (/\.(png|jpg|jpeg|webp)$/i.test(path)) return match;
+      return `${prefix}${path}?v=${blobHash(path)}${suffix}`;
+    })
+    .replace(/(')([^']+?)\?v=[0-9a-f]+(')/g, (match, prefix, path, suffix) => {
+      if (path.startsWith('vendor/') || !existsSync(new URL('./' + path, import.meta.url))) return match;
+      if (/\.(png|jpg|jpeg|webp)$/i.test(path)) return match;
+      return `${prefix}${path}?v=${blobHash(path)}${suffix}`;
+    });
   if (updated !== original) {
     writeFileSync(url, updated, 'utf8');
     console.log('已更新版本号:', html);

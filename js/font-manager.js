@@ -11,6 +11,18 @@
   var STORE_NAME = 'local-fonts';
   var SYNC_CHANNEL_NAME = 'crt-sign-fonts-sync';
   var SYNC_STORAGE_KEY = 'crt-sign-fonts-sync-ts';
+  var LOCAL_FONTS_FLAG_KEY = 'crt-sign-has-local-fonts';
+
+  function readLocalFontsFlag() {
+    try { return global.localStorage && global.localStorage.getItem(LOCAL_FONTS_FLAG_KEY); }
+    catch (_) { return null; }
+  }
+
+  function writeLocalFontsFlag(hasAny) {
+    try {
+      if (global.localStorage) global.localStorage.setItem(LOCAL_FONTS_FLAG_KEY, hasAny ? '1' : '0');
+    } catch (_) { /* 忽略存储禁用 */ }
+  }
 
   var SLOTS = {
     zh400: { key: 'zh400', file: 'MiSans-Regular.ttf', family: 'MiSans', weight: 400, label: 'MiSans 常规（400）' },
@@ -513,6 +525,7 @@
       };
       return registerFaceInDocument(slotKey, record).then(function () {
         localFontRecords.set(slotKey, record);
+        writeLocalFontsFlag(true);
         return runTransaction('readwrite', function (store) { return store.put(record); }).catch(function () {});
       }).then(function () {
         broadcastLocalFontChange();
@@ -525,6 +538,7 @@
     if (!SLOTS[slotKey]) return Promise.resolve(false);
     localFontRecords.delete(slotKey);
     unregisterFaceInDocument(slotKey);
+    writeLocalFontsFlag(localFontRecords.size > 0);
     return runTransaction('readwrite', function (store) { return store.delete(slotKey); })
       .catch(function () {})
       .then(function () {
@@ -538,6 +552,7 @@
       localFontRecords.delete(key);
       unregisterFaceInDocument(key);
     });
+    writeLocalFontsFlag(false);
     return runTransaction('readwrite', function (store) { return store.clear(); })
       .catch(function () {})
       .then(function () {
@@ -562,13 +577,18 @@
           unregisterFaceInDocument(key);
         }
       });
+      writeLocalFontsFlag(nextKeys.size > 0);
       return Promise.all(jobs).then(function () { return Array.from(nextKeys); });
     }).catch(function () { return Array.from(localFontRecords.keys()); });
   }
 
   function restoreLocalFonts() {
     if (!restorePromise) {
-      restorePromise = reloadFromDatabase();
+      if (localFontRecords.size === 0 && readLocalFontsFlag() === '0') {
+        restorePromise = Promise.resolve([]);
+      } else {
+        restorePromise = reloadFromDatabase();
+      }
     }
     return restorePromise;
   }

@@ -70,15 +70,16 @@
         }
         while (dirty) {
           if (!current) throw new Error('本地项目尚未打开，请先导出当前内容');
-          const data = serialize(getState());
+          const snapshotState = getState();
+          const data = serialize(snapshotState);
           if (data === savedContent) { dirty = false; break; }
-          const state = deserialize(data);
           const revision = current.revision + 1;
-          const next = { ...current, data, ...describe(state), updatedAt: Math.max(Date.now(), current.updatedAt + 1), revision, contentRevision: revision };
+          const next = { ...current, data, ...describe(snapshotState), updatedAt: Math.max(Date.now(), current.updatedAt + 1), revision, contentRevision: revision };
           status('saving', '保存中');
           current = await store.write(next, current.revision);
           savedContent = data;
-          dirty = serialize(getState()) !== data;
+          const latestState = getState();
+          dirty = latestState !== snapshotState && serialize(latestState) !== data;
           onCurrent(current); publish(current);
         }
         status('saved', '已保存');

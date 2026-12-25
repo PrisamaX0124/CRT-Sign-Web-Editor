@@ -339,6 +339,19 @@
     return graphics;
   }
 
+  function exportNode(scene, fontData) {
+    const vector = shape('svg', {});
+    draw(vector, scene, true);
+    if (global.SignExporters?.buildFontBlobs) {
+      vector._fontBlobs = global.SignExporters.buildFontBlobs(scene.usedFonts, fontData);
+    } else {
+      const style = shape('style', {});
+      style.textContent = global.SignExporters.buildFontCSS(scene.usedFonts, fontData);
+      vector.prepend(style);
+    }
+    return vector;
+  }
+
   function exportVector(scene, fontData) {
     const vector = shape('svg', {});
     draw(vector, scene, true);
@@ -348,5 +361,5 @@
     return '<?xml version="1.0" encoding="UTF-8"?>\n' + new XMLSerializer().serializeToString(vector);
   }
 
-  global.TransferRender = { layout, draw, exportVector };
+  global.TransferRender = { layout, draw, exportNode, exportVector };
 })(typeof window !== 'undefined' ? window : globalThis);

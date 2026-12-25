@@ -189,11 +189,19 @@
     return content;
   }
 
+  var paletteBuilt = false;
+
   function buildPalette() {
     var root = document.getElementById('palette');
+    if (!root) return;
+    paletteBuilt = true;
     root.innerHTML = '';
     root.appendChild(buildPaletteTabs());
     root.appendChild(buildPaletteContent());
+  }
+
+  function ensurePaletteBuilt() {
+    if (!paletteBuilt) buildPalette();
   }
 
   /** 选项卡切换只更新活动态与内容，保留选项卡的焦点和 DOM。 */
@@ -303,14 +311,25 @@
     }
   }
 
+  var presetCardCache = new Map();
+
   function buildPresetCards() {
     var nodes = [];
     var items = Presets.list();
     if (items.length === 0) {
+      presetCardCache.clear();
       nodes.push(h('div', { class: 'palette-empty', text: '本项目还没有预设。可在右侧「项目」中保存整牌，或在牌面上保存单行。' }));
       return nodes;
     }
+    var liveIds = new Set();
     items.forEach(function (preset) {
+      liveIds.add(preset.id);
+      var cached = presetCardCache.get(preset.id);
+      var projectId = App.projects?.current?.id || '';
+      if (cached && cached.board === preset.board && cached.name === preset.name && cached.projectId === projectId) {
+        nodes.push(cached.node);
+        return;
+      }
       var del = h('button', {
         class: 'preset-delete', type: 'button', title: '删除预设',
         'aria-label': '删除预设：' + preset.name, 'data-control-icon': 'delete',
@@ -340,8 +359,10 @@
         ev.preventDefault();
         card.click();
       });
+      presetCardCache.set(preset.id, { board: preset.board, name: preset.name, projectId: projectId, node: card });
       nodes.push(card);
     });
+    presetCardCache.forEach(function (_, id) { if (!liveIds.has(id)) presetCardCache.delete(id); });
     return nodes;
   }
 
@@ -1407,6 +1428,27 @@
     });
   }
 
+  var iconGridTemplates = {};
+
+  function getIconGridTemplate(curCat) {
+    if (iconGridTemplates[curCat]) return iconGridTemplates[curCat];
+    var lib = global.SignIcons;
+    var tpl = h('div', { class: 'icon-grid' });
+    Object.keys(lib.ALL).forEach(function (id) {
+      var icon = global.SignDirections.iconForIdentifier(id);
+      if (icon.cat !== curCat) return;
+      var svg = document.createElementNS(Core.SVG_NS, 'svg');
+      svg.setAttribute('viewBox', icon.vb);
+      svg.innerHTML = icon.body.replace(/fill="(?:#000(?:000)?|black)"/gi, 'fill="currentColor"');
+      var b = h('button', { type: 'button', class: 'icon-pick', 'data-icon-id': id, title: icon.name, 'aria-label': icon.name }, [
+        h('div', { class: 'icon-thumb' }, [svg]),
+      ]);
+      tpl.appendChild(b);
+    });
+    iconGridTemplates[curCat] = tpl;
+    return tpl;
+  }
+
   /**
    * 图标选择器：按当前元素图标的分类展示缩略图网格
    * （方向图标元素显示 12 向箭头，服务图标元素显示服务设施）+ 颜色 + 自定义上传。
@@ -1414,20 +1456,13 @@
   function buildIconFields(root, el, live) {
     var lib = global.SignIcons;
     var curCat = lib.get(live().props.icon).cat;
-    var grid = h('div', { class: 'icon-grid' });
-    var btns = [];
-    Object.keys(lib.ALL).forEach(function (id) {
-      var icon = global.SignDirections.iconForIdentifier(id);
-      if (icon.cat !== curCat) return;
-      var svg = document.createElementNS(Core.SVG_NS, 'svg');
-      svg.setAttribute('viewBox', icon.vb);
-      svg.innerHTML = icon.body.replace(/fill="(?:#000(?:000)?|black)"/gi, 'fill="currentColor"');
-      var b = h('button', { type: 'button', class: 'icon-pick', title: icon.name, 'aria-label': icon.name }, [
-        h('div', { class: 'icon-thumb' }, [svg]),
-      ]);
-      b.addEventListener('click', function () { patchProps(el.id, { icon: id, customImage: null, customName: '' }); });
-      btns.push({ b: b, id: id });
-      grid.appendChild(b);
+    var grid = getIconGridTemplate(curCat).cloneNode(true);
+    var btns = Array.prototype.map.call(grid.children, function (b) {
+      return { b: b, id: b.dataset.iconId };
+    });
+    grid.addEventListener('click', function (ev) {
+      var btn = ev.target && ev.target.closest ? ev.target.closest('.icon-pick[data-icon-id]') : null;
+      if (btn) patchProps(el.id, { icon: btn.dataset.iconId, customImage: null, customName: '' });
     });
     var fileInput = h('input', { type: 'file', accept: '.png,.webp,.jpg,.jpeg,.svg,image/png,image/webp,image/jpeg,image/svg+xml', hidden: true });
     var uploadBtn = h('button', { type: 'button', class: 'btn', text: '上传自定义图标 / 徽标' });
@@ -1588,6 +1623,7 @@
   global.SignPanel = {
     TYPE_NAMES: TYPE_NAMES,
     buildPalette: buildPalette,
+    ensurePaletteBuilt: ensurePaletteBuilt,
     buildColorPicker: buildColorPicker,
     syncRightPanel: syncRightPanel,
     sampleElement: sampleElement,
