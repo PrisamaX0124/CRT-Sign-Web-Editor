@@ -16,6 +16,28 @@ function isChromatic(hex) {
   return Math.max(red, green, blue) - Math.min(red, green, blue) >= 30;
 }
 
+function extractBackgroundStops(svg) {
+  const gradient = svg.match(/<linearGradient\b[^>]*id="[^"]*-bg"[^>]*>([\s\S]*?)<\/linearGradient>/i);
+  if (!gradient) return [];
+  return [...gradient[1].matchAll(/stop-color="#([0-9a-f]{6})"/gi)].map(match => match[1].toUpperCase());
+}
+
+function extractBorderStyle(svg) {
+  const rect = svg.match(/<rect\b[^>]*x="0\.75"[^>]*>/i);
+  if (!rect) return null;
+  const stroke = rect[0].match(/stroke="([^"]+)"/i)?.[1]?.toUpperCase() || '';
+  const opacity = rect[0].match(/stroke-opacity="([^"]+)"/i)?.[1] || '';
+  return `${stroke}@${opacity}`;
+}
+
+function extractForegroundColors(svg) {
+  const withoutDefs = svg.replace(/<defs>[\s\S]*?<\/defs>/i, '');
+  const withoutFrame = withoutDefs.replace(/<rect\b[^>]*(?:width="32"|x="0\.75")[^>]*\/>/gi, '');
+  return new Set(
+    [...withoutFrame.matchAll(/(?:fill|stroke)="#([0-9a-f]{6})"/gi)].map(match => match[1].toUpperCase()),
+  );
+}
+
 test('三个编辑器各自拥有独立的彩色圆角矢量图标', () => {
   const names = ['guidance', 'transfer', 'platform'];
   const contents = names.map(name => {
@@ -29,6 +51,47 @@ test('三个编辑器各自拥有独立的彩色圆角矢量图标', () => {
     return svg.trim();
   });
   assert.equal(new Set(contents).size, 3, '三个编辑器的图标内容应互不相同');
+});
+
+function extractSheenStops(svg) {
+  const gradient = svg.match(/<linearGradient\b[^>]*id="[^"]*-sheen"[^>]*>([\s\S]*?)<\/linearGradient>/i);
+  if (!gradient) return [];
+  return [...gradient[1].matchAll(/stop-opacity="([^"]+)"/gi)].map(match => match[1]);
+}
+
+test('三个编辑器的图标与 Favicon 采用统一暗底、光泽、内描边及纯白主图形配点睛色风格', () => {
+  const names = ['guidance', 'transfer', 'platform'];
+  const icons = names.map(name => ({
+    name,
+    svg: readText(`assets/editor-icons/${name}.svg`),
+  }));
+
+  const bgStops = icons.map(({ svg }) => extractBackgroundStops(svg).join('->'));
+  assert.deepEqual(
+    [...new Set(bgStops)],
+    ['283956->162134'],
+    `三个编辑器图标应沿用换乘图标统一的深冷暗底渐变 #283956->#162134，当前为: ${bgStops.join(', ')}`,
+  );
+
+  const sheens = icons.map(({ svg }) => extractSheenStops(svg).join('->'));
+  assert.equal(new Set(sheens).size, 1, `三个编辑器图标应共用同一套顶部光泽，当前为: ${sheens.join(', ')}`);
+
+  const borders = icons.map(({ svg }) => extractBorderStyle(svg));
+  assert.deepEqual(
+    [...new Set(borders)],
+    ['#FFFFFF@0.16'],
+    `三个编辑器图标应共用同一套内描边样式，当前为: ${borders.join(', ')}`,
+  );
+
+  const accentSets = [];
+  for (const { name, svg } of icons) {
+    const fgColors = extractForegroundColors(svg);
+    assert.ok(fgColors.has('FFFFFF'), `${name}.svg 主图形应使用统一的纯白前景色 #FFFFFF`);
+    const accents = [...fgColors].filter(hex => hex !== 'FFFFFF' && isChromatic(hex));
+    assert.ok(accents.length >= 1, `${name}.svg 应保留至少一种鲜明点睛标识色`);
+    accentSets.push(accents.sort().join('+'));
+  }
+  assert.equal(new Set(accentSets).size, 3, '三个编辑器图标的点睛标识色组合应各有区分');
 });
 
 test('三个编辑器页面均在页眉切换器左侧显示对应图标并配置页面图标', () => {

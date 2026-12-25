@@ -1,21 +1,21 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
   <defs>
     <linearGradient id="platform-bg" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#7F4BD4"/>
-      <stop offset="100%" stop-color="#5625A5"/>
+      <stop offset="0%" stop-color="#283956"/>
+      <stop offset="100%" stop-color="#162134"/>
     </linearGradient>
     <linearGradient id="platform-sheen" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.18"/>
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.16"/>
       <stop offset="50%" stop-color="#FFFFFF" stop-opacity="0"/>
     </linearGradient>
   </defs>
   <rect width="32" height="32" rx="8" fill="url(#platform-bg)"/>
   <rect width="32" height="32" rx="8" fill="url(#platform-sheen)"/>
-  <rect x="0.75" y="0.75" width="30.5" height="30.5" rx="7.25" fill="none" stroke="#FFFFFF" stroke-opacity="0.18" stroke-width="1.5"/>
-  <rect x="4" y="14.5" width="12" height="3" rx="1.5" fill="#FFFFFF"/>
-  <rect x="16" y="14.5" width="12" height="3" rx="1.5" fill="#FFFFFF" fill-opacity="0.42"/>
-  <circle cx="6.5" cy="16" r="2.8" fill="#FFFFFF"/>
-  <circle cx="25.5" cy="16" r="2.8" fill="#FFFFFF" fill-opacity="0.8"/>
-  <circle cx="16" cy="16" r="5.8" fill="#FFFFFF"/>
-  <circle cx="16" cy="16" r="2.8" fill="#5D2BAE"/>
+  <rect x="0.75" y="0.75" width="30.5" height="30.5" rx="7.25" fill="none" stroke="#FFFFFF" stroke-opacity="0.16" stroke-width="1.5"/>
+  <path d="M7.5 24.5 24.5 7.5" fill="none" stroke="#26D6A1" stroke-width="3.8" stroke-linecap="round"/>
+  <path d="M6.5 16h19" fill="none" stroke="#A874FF" stroke-width="4" stroke-linecap="round"/>
+  <circle cx="7.5" cy="24.5" r="2.6" fill="#FFFFFF"/>
+  <circle cx="24.5" cy="7.5" r="2.6" fill="#FFFFFF"/>
+  <circle cx="16" cy="16" r="5" fill="#FFFFFF"/>
+  <circle cx="16" cy="16" r="2.2" fill="#A874FF"/>
 </svg>

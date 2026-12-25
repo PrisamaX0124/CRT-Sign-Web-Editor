@@ -299,9 +299,9 @@ input, select {
   border-radius: 4.5px;
   background: center / contain no-repeat;
 }
-.editor-choices a[href="index.html"] span::before { background-image: url("assets/editor-icons/guidance.svg"); }
-.editor-choices a[href="index.html?editor=transfer"] span::before { background-image: url("assets/editor-icons/transfer.svg"); }
-.editor-choices a[href="platform.html"] span::before { background-image: url("assets/editor-icons/platform.svg"); }
+.editor-choices a[href="index.html"] span::before { background-image: url("assets/editor-icons/guidance.svg?v=61568dc11b0f"); }
+.editor-choices a[href="index.html?editor=transfer"] span::before { background-image: url("assets/editor-icons/transfer.svg?v=d2558a8a95ad"); }
+.editor-choices a[href="platform.html"] span::before { background-image: url("assets/editor-icons/platform.svg?v=8aa185f7455f"); }
 .editor-choices img {
   flex: none;
   width: 184px;

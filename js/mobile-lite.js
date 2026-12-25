@@ -389,12 +389,14 @@
     }
 
     // ─── 1. 顶部极简栏 ───
+    const switchIconSrc = document.querySelector('.editor-switch-icon')?.getAttribute('src') || '';
+    const iconQuery = switchIconSrc.includes('?') ? switchIconSrc.slice(switchIconSrc.indexOf('?')) : '';
     const topbar = document.createElement('div');
     topbar.className = 'ml-topbar';
     topbar.innerHTML = `
       <div class="ml-topbar-left">
         <button type="button" class="ml-brand-btn" data-ml-action="switcher" aria-expanded="false" aria-label="切换编辑器，当前为${config.shortTitle}">
-          <img class="ml-brand-icon" src="assets/editor-icons/${editor}.svg" width="20" height="20" alt="" aria-hidden="true">
+          <img class="ml-brand-icon" src="assets/editor-icons/${editor}.svg${iconQuery}" width="20" height="20" alt="" aria-hidden="true">
           <span class="ml-brand-label">${config.shortTitle}</span>
           <span class="ml-brand-badge">Lite</span>
           ${iconSvg('chevron')}

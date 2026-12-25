@@ -1,18 +1,19 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
   <defs>
     <linearGradient id="guidance-bg" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#FFD83B"/>
-      <stop offset="100%" stop-color="#F0AE00"/>
+      <stop offset="0%" stop-color="#283956"/>
+      <stop offset="100%" stop-color="#162134"/>
     </linearGradient>
     <linearGradient id="guidance-sheen" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.4"/>
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.16"/>
       <stop offset="50%" stop-color="#FFFFFF" stop-opacity="0"/>
     </linearGradient>
   </defs>
   <rect width="32" height="32" rx="8" fill="url(#guidance-bg)"/>
   <rect width="32" height="32" rx="8" fill="url(#guidance-sheen)"/>
-  <rect x="0.75" y="0.75" width="30.5" height="30.5" rx="7.25" fill="none" stroke="#8C5A00" stroke-opacity="0.22" stroke-width="1.5"/>
-  <path d="M12 10.5 6.5 16 12 21.5M8 16h7.5" fill="none" stroke="#18181B" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-  <rect x="18" y="10.2" width="8.5" height="3.8" rx="1.9" fill="#18181B"/>
-  <rect x="18" y="17.8" width="6" height="3.4" rx="1.7" fill="#18181B" fill-opacity="0.76"/>
+  <rect x="0.75" y="0.75" width="30.5" height="30.5" rx="7.25" fill="none" stroke="#FFFFFF" stroke-opacity="0.16" stroke-width="1.5"/>
+  <path d="M11.2 7.5 6.6 12.1l4.6 4.6M8 12.1h6.8" fill="none" stroke="#FFFFFF" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="17.4" y="8.2" width="9.4" height="3.2" rx="1.6" fill="#FFFFFF"/>
+  <rect x="17.4" y="13.4" width="6.6" height="3" rx="1.5" fill="#FFFFFF" fill-opacity="0.62"/>
+  <rect x="5" y="22" width="22" height="4" rx="2" fill="#FFD426"/>
 </svg>

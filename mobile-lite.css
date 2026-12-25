@@ -388,9 +388,9 @@
   background: center / contain no-repeat;
 }
 
-.ml-switcher-menu a[href="index.html"] span::before { background-image: url("assets/editor-icons/guidance.svg"); }
-.ml-switcher-menu a[href="index.html?editor=transfer"] span::before { background-image: url("assets/editor-icons/transfer.svg"); }
-.ml-switcher-menu a[href="platform.html"] span::before { background-image: url("assets/editor-icons/platform.svg"); }
+.ml-switcher-menu a[href="index.html"] span::before { background-image: url("assets/editor-icons/guidance.svg?v=61568dc11b0f"); }
+.ml-switcher-menu a[href="index.html?editor=transfer"] span::before { background-image: url("assets/editor-icons/transfer.svg?v=d2558a8a95ad"); }
+.ml-switcher-menu a[href="platform.html"] span::before { background-image: url("assets/editor-icons/platform.svg?v=8aa185f7455f"); }
 
 .ml-switcher-menu img {
   width: 124px;
