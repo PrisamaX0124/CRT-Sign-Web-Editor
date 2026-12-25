@@ -66,11 +66,14 @@ test('手机 Lite 版动效仅使用 GPU 合成属性，禁止抽屉 height/box-
   assert.ok(backdropMatch, '应定义 .ml-popover-backdrop');
   assert.doesNotMatch(backdropMatch[0], /backdrop-filter:\s*blur\(/, '全屏遮罩不得使用 backdrop-filter: blur');
 
-  // 3. 手机版紧凑浮层与工具栏应启用轻量毛玻璃
+  // 3. 手机版紧凑浮层与工具栏由统一毛玻璃开关控制，开启时启用轻量毛玻璃
   for (const selector of ['.ml-topbar', '.ml-bottom-bar', '.ml-zoom-pill', '.ml-export-sheet']) {
     assert.ok(css.includes(selector), `mobile-lite.css 应包含 ${selector}`);
   }
-  assert.match(css, /backdrop-filter:\s*blur\(1[0-4]px\)\s*saturate\(/, '手机版浮层应启用轻量毛玻璃效果');
+  const glassIdx = css.indexOf(':root[data-layout="mobile-lite"][data-editor-glass="on"]');
+  assert.ok(glassIdx > 0, 'mobile-lite.css 应仅在 data-editor-glass="on" 下开启毛玻璃');
+  assert.doesNotMatch(css.slice(0, glassIdx), /backdrop-filter:\s*blur\(/, '手机版默认关闭态不得残留无条件毛玻璃模糊');
+  assert.match(css.slice(glassIdx), /backdrop-filter:\s*blur\(1[0-4]px\)\s*saturate\(/, '手机版开启毛玻璃后应启用轻量毛玻璃效果');
 
   // 4. 引导圆点不得动画 width（避免触发重排）
   const dotMatch = css.match(/\.ml-tut-dot\s*\{[^}]*\}/);
@@ -78,11 +81,13 @@ test('手机 Lite 版动效仅使用 GPU 合成属性，禁止抽屉 height/box-
   assert.doesNotMatch(dotMatch[0], /transition:[^;]*\bwidth\b/, '引导圆点不得过渡 width');
 });
 
-test('右键菜单具备通透毛玻璃样式与 GPU 入场动效', () => {
+test('右键菜单具备统一毛玻璃开关控制与 GPU 入场动效', () => {
   const css = readFileSync(new URL('../style.css', import.meta.url), 'utf8');
+  const interfaceCss = readFileSync(new URL('../editor-interface.css', import.meta.url), 'utf8');
   const menuMatch = css.match(/\.context-menu\s*\{[^}]*\}/);
   assert.ok(menuMatch, '应定义 .context-menu');
-  assert.match(menuMatch[0], /backdrop-filter:\s*blur\(/, '右键菜单应启用毛玻璃 backdrop-filter');
-  assert.match(menuMatch[0], /color-mix\(in srgb,\s*var\(--panel-bg\)/, '右键菜单应具备半透明通透底色');
+  assert.doesNotMatch(menuMatch[0], /backdrop-filter:\s*blur\(/, '默认关闭毛玻璃时右键菜单不应启用 backdrop-filter');
   assert.match(menuMatch[0], /contain:\s*layout style/, '右键菜单应隔离布局与样式计算以保证性能');
+  const glassBlock = interfaceCss.slice(interfaceCss.indexOf(':root[data-editor-glass="on"]'));
+  assert.ok(glassBlock.includes('.context-menu'), '开启毛玻璃后右键菜单应统一启用通透毛玻璃');
 });

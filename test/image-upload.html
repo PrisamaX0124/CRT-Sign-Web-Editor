@@ -128,7 +128,7 @@
         const batchButton = footer.querySelector('#open-batch-generation');
         if (batchButton) {
           const batch = batchButton.getBoundingClientRect();
-          assert(batch.top >= upload.bottom && Math.abs(batch.width - (upload.right - vector.left)) < 2, '站台批量生成应跨两列独立成行');
+          assert(Math.abs(batch.top - upload.top) < 1 && upload.right <= batch.left + 1, '站台批量生成应与 SVG、上传图床并列在第二排');
         }
       });
       await test(name + '从导出区上传原尺寸图片，自动复制 ImgBB 原图地址', async () => {

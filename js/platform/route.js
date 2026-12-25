@@ -47,30 +47,9 @@
     var leadMargin = baseGuide[0] * u;
     var trailMargin = (1536 - baseGuide[9]) * u;
 
-    // 决定支线是否需要双层排布：对侧且不交叉时共用同一支线层，同侧或交叉时分层避免碰撞。
-    var branchTiers = [];
-    var tierCount = 0;
-    if (hasBranches) {
-      var jIndices = branches.map(function (b) {
-        var idx = state.stations.findIndex(function (s) { return s.id === b.junctionId; });
-        return idx >= 0 ? idx : 0;
-      });
-      if (branches.length === 1) {
-        tierCount = 1;
-        branchTiers = [0];
-      } else {
-        var opposite = branches[0].side !== branches[1].side;
-        var leftIdx = branches[0].side === -1 ? jIndices[0] : jIndices[1];
-        var rightIdx = branches[0].side === 1 ? jIndices[0] : jIndices[1];
-        if (opposite && leftIdx < rightIdx) {
-          tierCount = 1;
-          branchTiers = [0, 0];
-        } else {
-          tierCount = 2;
-          branchTiers = [0, 1];
-        }
-      }
-    }
+    // 全图最多两层横线（主线一层 + 支线共用同一层），避免三层叠压或双支线交叉。
+    var branchTiers = hasBranches ? branches.map(function () { return 0; }) : [];
+    var tierCount = hasBranches ? 1 : 0;
 
     var tierHasTransfers = [false, false];
     if (hasBranches) {
@@ -129,7 +108,8 @@
         if (jIdx < 0) jIdx = 0;
         var tier = branchTiers[idx];
         var isFirstCurrent = !!(currentBranchInfo && currentBranchInfo.branchIndex === idx && currentBranchInfo.stationIndex === 0);
-        var isTerminus = (b.side === -1 && jIdx === 0) || (b.side === 1 && jIdx === count - 1);
+        var isFoldBack = b.side !== dir;
+        var isTerminus = !isFoldBack && ((b.side === -1 && jIdx === 0) || (b.side === 1 && jIdx === count - 1));
         return {
           branch: b,
           index: idx,
@@ -137,6 +117,7 @@
           tier: tier,
           y: tierYs[tier],
           side: b.side,
+          isFoldBack: isFoldBack,
           isFirstCurrent: isFirstCurrent,
           isTerminus: isTerminus,
         };
@@ -151,7 +132,7 @@
         }
         if (isLead) {
           return station && station.transfers.length
-            ? (station.transfers.length === 1 ? 108 : 92) * u
+            ? 92 * u
             : Math.max(leadMargin * .56, curBarH * 2.1 + 14 * curUnit);
         }
         return Math.max(trailMargin * .66, curBarH * 1.4 + 14 * curUnit, curTextUnit * 72);
@@ -173,15 +154,27 @@
 
         branchMeta.forEach(function (meta) {
           var dyIter = meta.y - mainY;
-          var startGapIter = (meta.isFirstCurrent ? 34 : 24) * textUnit;
-          var topCornerOff = meta.isTerminus ? Math.max(barH * .76, 26 * unit) : (diagWIter / 2 - barH / 2);
-          var shift = (dyIter + topCornerOff) + startGapIter;
           var bLen = meta.branch.stations.length;
           var outerStop = meta.branch.stations[bLen - 1];
-          if (meta.side === -1) {
-            leftCands.push({ coeff: meta.junctionIndex - (bLen - 1), offset: -shift, margin: endMarginFor(outerStop, true, -1, barH, unit, textUnit) });
+          if (meta.isFoldBack) {
+            var foldGapIter = (meta.isFirstCurrent ? 92 : (meta.branch.showBadge ? 94 : 82)) * textUnit;
+            var outerOff = foldGapIter - (dyIter - barH - diagWIter / 2);
+            if (meta.side === -1) {
+              leftCands.push({ coeff: meta.junctionIndex - (bLen - 1), offset: -outerOff, margin: endMarginFor(outerStop, true, -1, barH, unit, textUnit) });
+              rightCands.push({ coeff: meta.junctionIndex, offset: diagWIter / 2 + dyIter, margin: 14 * u });
+            } else {
+              rightCands.push({ coeff: meta.junctionIndex + (bLen - 1), offset: outerOff, margin: endMarginFor(outerStop, true, 1, barH, unit, textUnit) });
+              leftCands.push({ coeff: meta.junctionIndex, offset: -(diagWIter / 2 + dyIter), margin: 14 * u });
+            }
           } else {
-            rightCands.push({ coeff: meta.junctionIndex + (bLen - 1), offset: shift, margin: endMarginFor(outerStop, true, 1, barH, unit, textUnit) });
+            var startGapIter = (meta.isFirstCurrent ? 34 : 24) * textUnit;
+            var topCornerOff = meta.isTerminus ? Math.max(barH * .76, 26 * unit) : (diagWIter / 2 - barH / 2);
+            var shift = (dyIter + topCornerOff) + startGapIter;
+            if (meta.side === -1) {
+              leftCands.push({ coeff: meta.junctionIndex - (bLen - 1), offset: -shift, margin: endMarginFor(outerStop, true, -1, barH, unit, textUnit) });
+            } else {
+              rightCands.push({ coeff: meta.junctionIndex + (bLen - 1), offset: shift, margin: endMarginFor(outerStop, true, 1, barH, unit, textUnit) });
+            }
           }
         });
 
@@ -212,21 +205,63 @@
       positions = state.stations.map(function (_, i) { return x0 + i * solvedPitch; });
       pitch = solvedPitch > 0 ? solvedPitch : W;
 
+      // 当双支线从同一站或过近站引出时，在单层横线上水平错开两条平行斜臂，避免重叠相交。
+      var diagShift = branchMeta.map(function () { return 0; });
+      if (branchMeta.length === 2) {
+        var diagWCheck = barH * Math.SQRT2;
+        var leftM = branchMeta.find(function (m) { return m.side === -1; });
+        var rightM = branchMeta.find(function (m) { return m.side === 1; });
+        if (leftM && rightM) {
+          var diagRightOf = function (m) {
+            var jx0 = positions[m.junctionIndex];
+            if (m.isFoldBack) return jx0 + (dir === 1 ? diagWCheck / 2 : diagWCheck / 2);
+            var tc = m.isTerminus ? (jx0 + m.side * Math.max(barH * .76, 26 * unit)) : (jx0 + m.side * (diagWCheck / 2 - barH / 2));
+            var to = tc + m.side * barH;
+            return Math.max(to, to - m.side * diagWCheck);
+          };
+          var diagLeftOf = function (m) {
+            var jx0 = positions[m.junctionIndex];
+            if (m.isFoldBack) return jx0 - diagWCheck / 2;
+            var tc = m.isTerminus ? (jx0 + m.side * Math.max(barH * .76, 26 * unit)) : (jx0 + m.side * (diagWCheck / 2 - barH / 2));
+            var to = tc + m.side * barH;
+            return Math.min(to, to - m.side * diagWCheck);
+          };
+          var minDiagGap = barH * 0.75;
+          var deficit = minDiagGap - (diagLeftOf(rightM) - diagRightOf(leftM));
+          if (deficit > 0) {
+            diagShift[leftM.index] = -deficit / 2;
+            diagShift[rightM.index] = deficit / 2;
+          }
+        }
+      }
+
       branchLayouts = branchMeta.map(function (meta) {
         var b = meta.branch, idx = meta.index, jIdx = meta.junctionIndex;
-        var by = meta.y, side = meta.side, jx = positions[jIdx];
+        var by = meta.y, side = meta.side, jx = positions[jIdx] + diagShift[idx];
         var dy = by - y;
         var diagW = barH * Math.SQRT2;
-        // 终点引出时主线外角平滑弯折进入 45° 斜臂，不再多出一段尖角；中间站引出时斜臂从主线底缘引出。
-        var topCornerX = meta.isTerminus
-          ? (jx + side * Math.max(barH * .76, 26 * unit))
-          : (jx + side * (diagW / 2 - barH / 2));
-        var topOuterX = topCornerX + side * barH;
-        var topInnerX = topOuterX - side * diagW;
-        var elbowX = topOuterX + side * (dy - barH);
-        var elbowBotX = topInnerX + side * dy;
-        var startGap = (meta.isFirstCurrent ? 34 : 24) * textUnit;
-        var startX = elbowX + side * startGap;
+        var topCornerX, topOuterX, topInnerX, elbowX, elbowBotX, startX;
+        if (meta.isFoldBack) {
+          // 支线位于行车反侧时，斜臂仍须与列车行驶方向一致（同角 45° 斜下），到底部后再圆角折返至支线侧。
+          topCornerX = jx + dir * (diagW / 2 - barH);
+          topOuterX = jx + dir * (diagW / 2);
+          topInnerX = topOuterX - dir * diagW;
+          elbowX = topInnerX + dir * (dy - barH);
+          elbowBotX = topOuterX + dir * dy;
+          var foldGap = (meta.isFirstCurrent ? 92 : (b.showBadge ? 94 : 82)) * textUnit;
+          startX = elbowX + side * foldGap;
+        } else {
+          // 终点引出时主线外角直折进入 45° 斜臂；中间站引出时斜臂从主线底缘引出。
+          topCornerX = meta.isTerminus
+            ? (jx + side * Math.max(barH * .76, 26 * unit))
+            : (jx + side * (diagW / 2 - barH / 2));
+          topOuterX = topCornerX + side * barH;
+          topInnerX = topOuterX - side * diagW;
+          elbowX = topOuterX + side * (dy - barH);
+          elbowBotX = topInnerX + side * dy;
+          var startGap = (meta.isFirstCurrent ? 34 : 24) * textUnit;
+          startX = elbowX + side * startGap;
+        }
         var bCount = b.stations.length;
         var bPitch = bCount > 1 ? solvedPitch : 0;
         var bUnit = unit;
@@ -254,6 +289,7 @@
           index: idx,
           junctionIndex: jIdx,
           junctionX: jx,
+          isFoldBack: meta.isFoldBack,
           isTerminus: meta.isTerminus,
           tier: meta.tier,
           side: side,
@@ -599,32 +635,14 @@
         numeral(t.number, cx, cy, circleScale, Ref.numbers.transfer, 'transfer-number', Core.contrastTextColor(t.color), 32 * circleScale, 40 * circleScale, 32 * circleScale);
       });
 
-      if (countT !== 1) return;
-      var captionScale = isBranch ? Math.min(scale, circleScale * 0.95) : circleScale;
-      var captionDx = 0, captionDy = 0;
-      if (isBranch) {
-        var enB = Ref.transfer.en.bounds;
-        var enBottom = primary.y + 63.284 * captionScale + Q * captionScale * (enB.y + enB.height - enB.x);
-        var lift = Math.max(0, enBottom - (H - pad));
-        captionDx = -dir * lift * 0.4;
-        captionDy = -lift;
-      }
+      // 支线已位于下方空间，不绘制「换乘 / Transfer」字样避免底缘拥挤或裁切。
+      if (countT !== 1 || isBranch) return;
       [['zh', -70, 37.284], ['en', -61.999, 63.284]].forEach(function (p) {
         var asset = Ref.transfer[p[0]], span = 2 * asset.bounds.x + asset.bounds.width;
         var dx = dir === -1 ? p[1] : -p[1] - Q * span;
         var dy = dir === -1 ? p[2] : p[2] - Q * span;
-        var ox = primary.x + dx * captionScale + captionDx, oy = primary.y + dy * captionScale + captionDy;
-        if (isBranch) {
-          var m = [Q * captionScale, dir * Q * captionScale, -dir * Q * captionScale, Q * captionScale, ox, oy];
-          var b = asset.bounds;
-          var xs = [[b.x, b.y], [b.x + b.width, b.y], [b.x + b.width, b.y + b.height], [b.x, b.y + b.height]].map(function (pt) {
-            return m[0] * pt[0] + m[2] * pt[1] + m[4];
-          });
-          var minX = Math.min.apply(null, xs), maxX = Math.max.apply(null, xs);
-          if (minX < pad) ox += (pad - minX);
-          else if (maxX > W - pad) ox -= (maxX - (W - pad));
-        }
-        outlined(asset, '#000000', 'transfer-caption', [Q * captionScale, dir * Q * captionScale, -dir * Q * captionScale, Q * captionScale, ox, oy], p[0] === 'zh' ? '换乘' : 'Transfer');
+        var ox = primary.x + dx * circleScale, oy = primary.y + dy * circleScale;
+        outlined(asset, '#000000', 'transfer-caption', [Q * circleScale, dir * Q * circleScale, -dir * Q * circleScale, Q * circleScale, ox, oy], p[0] === 'zh' ? '换乘' : 'Transfer');
       });
     }
 
@@ -677,38 +695,64 @@
       return 'none';
     }
 
-    // 构建支线路径：折角外侧采用平滑圆弧圆角（A），内侧保持干脆直角。
+    // 构建支线路径：斜臂始终与列车行驶方向一致，折角外侧采用平滑圆弧圆角（A），内侧保持干脆锐/钝直折角。
     function branchFullPath(bLayout, slantedEnd) {
       var side = bLayout.side, by = bLayout.y, h = bLayout.barH;
       var topY = y + h;
       var outerTip = bLayout.outerTipX;
       var topOuter = bLayout.topOuterX, topInner = bLayout.topInnerX;
       var elbowTop = bLayout.elbowX, elbowBot = bLayout.elbowBotX;
-      var maxFillet = Math.max(1, Math.min(h * .72, Math.abs(outerTip - elbowBot) * .45, (by - topY) * .45));
-      var R = maxFillet / (Math.SQRT2 - 1);
-      var p1x = elbowBot - side * maxFillet * Q, p1y = by + h - maxFillet * Q;
-      var p2x = elbowBot + side * maxFillet, p2y = by + h;
       var d;
-      if (side === -1) {
-        var tipTop = slantedEnd ? outerTip + h : outerTip;
-        // 外侧折角：由 (p1x,p1y) 顺时针 (sweep=1) 圆弧转入底部水平边 (p2x,p2y)
-        d = 'M ' + topOuter + ' ' + topY
-          + ' L ' + topInner + ' ' + topY
-          + ' L ' + p1x + ' ' + p1y
-          + ' A ' + R + ' ' + R + ' 0 0 1 ' + p2x + ' ' + p2y
-          + ' L ' + outerTip + ' ' + (by + h)
-          + ' L ' + tipTop + ' ' + by
-          + ' L ' + elbowTop + ' ' + by + ' Z';
+      if (bLayout.isFoldBack) {
+        var rFold = Math.max(1, Math.min(h * .58, Math.abs(outerTip - elbowBot) * .35 / (Math.SQRT2 + 1), (by - topY) * .45 / (Q * (Math.SQRT2 + 1))));
+        var tFold = rFold * (Math.SQRT2 + 1);
+        var fp1x = elbowBot - dir * tFold * Q, fp1y = by + h - tFold * Q;
+        var fp2x = elbowBot - dir * tFold, fp2y = by + h;
+        if (dir === 1) {
+          var tipTopF = slantedEnd ? outerTip + h : outerTip;
+          d = 'M ' + topInner + ' ' + topY
+            + ' L ' + topOuter + ' ' + topY
+            + ' L ' + fp1x + ' ' + fp1y
+            + ' A ' + rFold + ' ' + rFold + ' 0 0 1 ' + fp2x + ' ' + fp2y
+            + ' L ' + outerTip + ' ' + (by + h)
+            + ' L ' + tipTopF + ' ' + by
+            + ' L ' + elbowTop + ' ' + by + ' Z';
+        } else {
+          var tipTopFR = slantedEnd ? outerTip - h : outerTip;
+          d = 'M ' + topOuter + ' ' + topY
+            + ' L ' + topInner + ' ' + topY
+            + ' L ' + elbowTop + ' ' + by
+            + ' L ' + tipTopFR + ' ' + by
+            + ' L ' + outerTip + ' ' + (by + h)
+            + ' L ' + fp2x + ' ' + fp2y
+            + ' A ' + rFold + ' ' + rFold + ' 0 0 1 ' + fp1x + ' ' + fp1y + ' Z';
+        }
       } else {
-        var tipTopR = slantedEnd ? outerTip - h : outerTip;
-        // 外侧折角：由底部水平边 (p2x,p2y) 顺时针 (sweep=1) 圆弧转入斜臂 (p1x,p1y)
-        d = 'M ' + topInner + ' ' + topY
-          + ' L ' + topOuter + ' ' + topY
-          + ' L ' + elbowTop + ' ' + by
-          + ' L ' + tipTopR + ' ' + by
-          + ' L ' + outerTip + ' ' + (by + h)
-          + ' L ' + p2x + ' ' + p2y
-          + ' A ' + R + ' ' + R + ' 0 0 1 ' + p1x + ' ' + p1y + ' Z';
+        var maxFillet = Math.max(1, Math.min(h * .72, Math.abs(outerTip - elbowBot) * .45, (by - topY) * .45));
+        var R = maxFillet / (Math.SQRT2 - 1);
+        var p1x = elbowBot - side * maxFillet * Q, p1y = by + h - maxFillet * Q;
+        var p2x = elbowBot + side * maxFillet, p2y = by + h;
+        if (side === -1) {
+          var tipTop = slantedEnd ? outerTip + h : outerTip;
+          // 外侧折角：由 (p1x,p1y) 顺时针 (sweep=1) 圆弧转入底部水平边 (p2x,p2y)
+          d = 'M ' + topOuter + ' ' + topY
+            + ' L ' + topInner + ' ' + topY
+            + ' L ' + p1x + ' ' + p1y
+            + ' A ' + R + ' ' + R + ' 0 0 1 ' + p2x + ' ' + p2y
+            + ' L ' + outerTip + ' ' + (by + h)
+            + ' L ' + tipTop + ' ' + by
+            + ' L ' + elbowTop + ' ' + by + ' Z';
+        } else {
+          var tipTopR = slantedEnd ? outerTip - h : outerTip;
+          // 外侧折角：由底部水平边 (p2x,p2y) 顺时针 (sweep=1) 圆弧转入斜臂 (p1x,p1y)
+          d = 'M ' + topInner + ' ' + topY
+            + ' L ' + topOuter + ' ' + topY
+            + ' L ' + elbowTop + ' ' + by
+            + ' L ' + tipTopR + ' ' + by
+            + ' L ' + outerTip + ' ' + (by + h)
+            + ' L ' + p2x + ' ' + p2y
+            + ' A ' + R + ' ' + R + ' 0 0 1 ' + p1x + ' ' + p1y + ' Z';
+        }
       }
       var minX = Math.min(topOuter, topInner, elbowTop, elbowBot, outerTip);
       var maxX = Math.max(topOuter, topInner, elbowTop, elbowBot, outerTip);
@@ -719,27 +763,51 @@
       var side = bLayout.side, by = bLayout.y, h = bLayout.barH;
       var topY = y + h;
       var elbowBot = bLayout.elbowBotX;
-      var maxFillet = Math.max(1, Math.min(h * .72, Math.abs(bPts[bPts.length - 1][0] - elbowBot) * .45, (by - topY) * .45));
-      var R = maxFillet / (Math.SQRT2 - 1);
-      var p1x = elbowBot - side * maxFillet * Q, p1y = by + h - maxFillet * Q;
-      var p2x = elbowBot + side * maxFillet, p2y = by + h;
       var d;
-      if (side === -1) {
-        d = 'M ' + bPts[0][0] + ' ' + bPts[0][1]
-          + ' L ' + bLayout.elbowX + ' ' + by
-          + ' L ' + bLayout.topOuterX + ' ' + topY
-          + ' L ' + bLayout.topInnerX + ' ' + topY
-          + ' L ' + p1x + ' ' + p1y
-          + ' A ' + R + ' ' + R + ' 0 0 1 ' + p2x + ' ' + p2y;
-        for (var i = bPts.length - 1; i >= 1; i--) d += ' L ' + bPts[i][0] + ' ' + bPts[i][1];
-        d += ' Z';
+      if (bLayout.isFoldBack) {
+        var rFold = Math.max(1, Math.min(h * .58, Math.abs(bPts[bPts.length - 1][0] - elbowBot) * .35 / (Math.SQRT2 + 1), (by - topY) * .45 / (Q * (Math.SQRT2 + 1))));
+        var tFold = rFold * (Math.SQRT2 + 1);
+        var fp1x = elbowBot - dir * tFold * Q, fp1y = by + h - tFold * Q;
+        var fp2x = elbowBot - dir * tFold, fp2y = by + h;
+        if (dir === 1) {
+          d = 'M ' + bPts[0][0] + ' ' + bPts[0][1]
+            + ' L ' + bLayout.elbowX + ' ' + by
+            + ' L ' + bLayout.topInnerX + ' ' + topY
+            + ' L ' + bLayout.topOuterX + ' ' + topY
+            + ' L ' + fp1x + ' ' + fp1y
+            + ' A ' + rFold + ' ' + rFold + ' 0 0 1 ' + fp2x + ' ' + fp2y;
+          for (var fi = bPts.length - 1; fi >= 1; fi--) d += ' L ' + bPts[fi][0] + ' ' + bPts[fi][1];
+          d += ' Z';
+        } else {
+          d = 'M ' + bLayout.topOuterX + ' ' + topY
+            + ' L ' + bLayout.topInnerX + ' ' + topY
+            + ' L ' + bLayout.elbowX + ' ' + by;
+          for (var fj = 0; fj < bPts.length; fj++) d += ' L ' + bPts[fj][0] + ' ' + bPts[fj][1];
+          d += ' L ' + fp2x + ' ' + fp2y
+            + ' A ' + rFold + ' ' + rFold + ' 0 0 1 ' + fp1x + ' ' + fp1y + ' Z';
+        }
       } else {
-        d = 'M ' + bLayout.topInnerX + ' ' + topY
-          + ' L ' + bLayout.topOuterX + ' ' + topY
-          + ' L ' + bLayout.elbowX + ' ' + by;
-        for (var j = 0; j < bPts.length; j++) d += ' L ' + bPts[j][0] + ' ' + bPts[j][1];
-        d += ' L ' + p2x + ' ' + p2y
-          + ' A ' + R + ' ' + R + ' 0 0 1 ' + p1x + ' ' + p1y + ' Z';
+        var maxFillet = Math.max(1, Math.min(h * .72, Math.abs(bPts[bPts.length - 1][0] - elbowBot) * .45, (by - topY) * .45));
+        var R = maxFillet / (Math.SQRT2 - 1);
+        var p1x = elbowBot - side * maxFillet * Q, p1y = by + h - maxFillet * Q;
+        var p2x = elbowBot + side * maxFillet, p2y = by + h;
+        if (side === -1) {
+          d = 'M ' + bPts[0][0] + ' ' + bPts[0][1]
+            + ' L ' + bLayout.elbowX + ' ' + by
+            + ' L ' + bLayout.topOuterX + ' ' + topY
+            + ' L ' + bLayout.topInnerX + ' ' + topY
+            + ' L ' + p1x + ' ' + p1y
+            + ' A ' + R + ' ' + R + ' 0 0 1 ' + p2x + ' ' + p2y;
+          for (var i = bPts.length - 1; i >= 1; i--) d += ' L ' + bPts[i][0] + ' ' + bPts[i][1];
+          d += ' Z';
+        } else {
+          d = 'M ' + bLayout.topInnerX + ' ' + topY
+            + ' L ' + bLayout.topOuterX + ' ' + topY
+            + ' L ' + bLayout.elbowX + ' ' + by;
+          for (var j = 0; j < bPts.length; j++) d += ' L ' + bPts[j][0] + ' ' + bPts[j][1];
+          d += ' L ' + p2x + ' ' + p2y
+            + ' A ' + R + ' ' + R + ' 0 0 1 ' + p1x + ' ' + p1y + ' Z';
+        }
       }
       var minX = Math.min(bLayout.topOuterX, bLayout.topInnerX, bLayout.elbowX, elbowBot, bPts[0][0]);
       var maxX = Math.max(bLayout.topOuterX, bLayout.topInnerX, bLayout.elbowX, elbowBot, bPts[0][0]);
@@ -869,7 +937,7 @@
       var textW = Math.max(zhM ? zhM.width : 0, enM ? enM.width : 0);
       var badgeW = Core.clamp(textW + padX * 2, badgeH * 1.6, maxBadgeW);
       var rx = badgeH * .26;
-      var rot = side === 1
+      var rot = dir === 1
         ? [Q, Q, -Q, Q, mx - Q * (mx - my), my - Q * (mx + my)]
         : [Q, -Q, Q, Q, mx - Q * (mx + my), my + Q * (mx - my)];
 
@@ -941,21 +1009,39 @@
       var inflateX = obsPad * Math.SQRT2;
       geo.branches.forEach(function (bLayout) {
         var by = bLayout.y, h = bLayout.barH;
-        // 整个支线覆盖走廊（沿 45° 斜臂外沿至支线末端）：避免主线球棍换乘落入支线上方狭窄空间或压盖支线元素
-        var corridorPoly = bLayout.side === 1
-          ? [
-              [bLayout.topInnerX - inflateX, y + barH],
-              [Math.max(bLayout.topOuterX + inflateX, bLayout.outerTipX + obsPad), y + barH],
-              [Math.max(bLayout.topOuterX + inflateX, bLayout.outerTipX + obsPad), by + h + obsPad],
-              [bLayout.elbowBotX - inflateX, by + h + obsPad],
-            ]
-          : [
-              [Math.min(bLayout.topOuterX - inflateX, bLayout.outerTipX - obsPad), y + barH],
-              [bLayout.topInnerX + inflateX, y + barH],
-              [bLayout.elbowBotX + inflateX, by + h + obsPad],
-              [Math.min(bLayout.topOuterX - inflateX, bLayout.outerTipX - obsPad), by + h + obsPad],
-            ];
-        branchObstacles.push(corridorPoly);
+        if (bLayout.isFoldBack) {
+          // 折返支线覆盖走廊：从支线外端水平延伸至沿行车方向 45° 斜下的外沿，防止主线球棍换乘落入支线站名间隙。
+          var foldCorridor = dir === 1
+            ? [
+                [Math.min(bLayout.outerTipX - obsPad, bLayout.topInnerX - inflateX), y + barH],
+                [bLayout.topOuterX + inflateX, y + barH],
+                [bLayout.elbowBotX + inflateX, by + h + obsPad],
+                [Math.min(bLayout.outerTipX - obsPad, bLayout.topInnerX - inflateX), by + h + obsPad],
+              ]
+            : [
+                [bLayout.topOuterX - inflateX, y + barH],
+                [Math.max(bLayout.outerTipX + obsPad, bLayout.topInnerX + inflateX), y + barH],
+                [Math.max(bLayout.outerTipX + obsPad, bLayout.topInnerX + inflateX), by + h + obsPad],
+                [bLayout.elbowBotX - inflateX, by + h + obsPad],
+              ];
+          branchObstacles.push(foldCorridor);
+        } else {
+          // 整个支线覆盖走廊（沿 45° 斜臂外沿至支线末端）：避免主线球棍换乘落入支线上方狭窄空间或压盖支线元素
+          var corridorPoly = bLayout.side === 1
+            ? [
+                [bLayout.topInnerX - inflateX, y + barH],
+                [Math.max(bLayout.topOuterX + inflateX, bLayout.outerTipX + obsPad), y + barH],
+                [Math.max(bLayout.topOuterX + inflateX, bLayout.outerTipX + obsPad), by + h + obsPad],
+                [bLayout.elbowBotX - inflateX, by + h + obsPad],
+              ]
+            : [
+                [Math.min(bLayout.topOuterX - inflateX, bLayout.outerTipX - obsPad), y + barH],
+                [bLayout.topInnerX + inflateX, y + barH],
+                [bLayout.elbowBotX + inflateX, by + h + obsPad],
+                [Math.min(bLayout.topOuterX - inflateX, bLayout.outerTipX - obsPad), by + h + obsPad],
+              ];
+          branchObstacles.push(corridorPoly);
+        }
         // 斜臂线路牌区域
         if (bLayout.branch.showBadge && ((bLayout.branch.name || '').trim() || (bLayout.branch.nameEn || '').trim())) {
           var topMidX = (bLayout.topOuterX + bLayout.topInnerX) / 2;
@@ -963,7 +1049,7 @@
           var bmx = (topMidX + botMidX) / 2, bmy = (y + barH + by + h / 2) / 2;
           var dSpan = Math.hypot(botMidX - topMidX, (by + h / 2) - (y + barH));
           var bh = Math.max(h * 1.18, 28 * u), bw = Math.max(bh * 1.6, dSpan * .75);
-          var brot = bLayout.side === 1
+          var brot = dir === 1
             ? [Q, Q, -Q, Q, bmx - Q * (bmx - bmy), bmy - Q * (bmx + bmy)]
             : [Q, -Q, Q, Q, bmx - Q * (bmx + bmy), bmy + Q * (bmx - bmy)];
           branchObstacles.push(transformPoly(rectPoly(bmx - bw / 2, bmy - bh / 2, bw, bh, obsPad), brot));
@@ -1036,8 +1122,10 @@
         }
       }
     } else if (enteringMainFromBranch) {
-      var joinTop = currentBLayout.topOuterX - currentBLayout.side * barH;
-      var joinBot = currentBLayout.topOuterX;
+      var joinTop = currentBLayout.isFoldBack
+        ? (currentBLayout.topInnerX - dir * barH)
+        : (currentBLayout.topOuterX - currentBLayout.side * barH);
+      var joinBot = currentBLayout.isFoldBack ? currentBLayout.topInnerX : currentBLayout.topOuterX;
       if (dir === -1) {
         if (leftTerminusBranch) {
           var enterStopL = Math.min(joinTop, positions[0]);

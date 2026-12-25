@@ -14,8 +14,7 @@
   padding: 5px;
   border: 1px solid var(--border);
   border-radius: 10px;
-  background: color-mix(in srgb, var(--panel-bg) 92%, transparent);
-  backdrop-filter: blur(12px);
+  background: var(--panel-bg);
   box-shadow: var(--elevated-shadow);
 }
 #transfer-toolbar-title { padding-inline: 6px; max-width: 108px; font-size: 11px; color: var(--text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

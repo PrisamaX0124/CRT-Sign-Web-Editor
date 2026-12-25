@@ -5,15 +5,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>CRT标识编辑器 - 站台标识</title>
   <link rel="icon" type="image/svg+xml" href="assets/editor-icons/platform.svg?v=ccf1cbd9b4d2">
-  <script src="js/editor-preferences.js?v=a5dec62c88ac"></script>
+  <script src="js/editor-preferences.js?v=e00c6ecbce8a"></script>
   <link rel="preload" href="fonts-subsets/MiSans-Regular/00.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="fonts.css?v=fdf72247cc96">
-  <link rel="stylesheet" href="style.css?v=e4eee72c1294">
-  <link rel="stylesheet" href="platform.css?v=da6922459770">
-  <link rel="stylesheet" href="project-dialog.css?v=95fecd011ee2">
-  <link rel="stylesheet" href="image-upload.css?v=acaca4cf84e1">
-  <link rel="stylesheet" href="editor-interface.css?v=28f6051f110c">
-  <link rel="stylesheet" href="mobile-lite.css?v=25563022cfc0">
+  <link rel="stylesheet" href="style.css?v=a7ee0b8c4b41">
+  <link rel="stylesheet" href="platform.css?v=b30a7458e483">
+  <link rel="stylesheet" href="project-dialog.css?v=95473e3c30f5">
+  <link rel="stylesheet" href="image-upload.css?v=bafe4eba611a">
+  <link rel="stylesheet" href="editor-interface.css?v=f165aef67a78">
+  <link rel="stylesheet" href="mobile-lite.css?v=d58aa333f2a3">
 </head>
 <body class="editor-page platform-page" data-editor="platform">
   <div id="loading-overlay" hidden></div>
@@ -74,28 +74,24 @@
           <button type="button" class="icon-btn collapse-btn" data-panel-toggle data-control-icon="panel-left" aria-controls="platform-content" aria-expanded="true" aria-label="收起线路内容" title="收起线路内容"></button>
         </div>
       </div>
-      <div class="library-tabs" aria-label="内容与预设"><button data-library="stations" aria-pressed="true">站点</button><button data-library="presets" aria-pressed="false">预设</button></div>
+      <div class="library-tabs" id="library-tabs" aria-label="内容与预设">
+        <button type="button" id="library-tab-stations" data-library="stations" aria-pressed="true">站点</button>
+        <button type="button" id="library-tab-presets" data-library="presets" aria-pressed="false">预设</button>
+        <button type="button" class="library-add-branch" id="add-branch" title="添加一条新支线">＋ 添加支线</button>
+      </div>
       <div id="station-library" class="library-pane">
       <div class="station-list-help">
         <div class="shortcut-hints">
           <span class="shortcut-hint"><kbd>拖动</kbd><span class="shortcut-description">排序</span></span>
           <span class="shortcut-hint"><kbd>单击</kbd><span class="shortcut-description">编辑</span></span>
         </div>
+        <span class="ml-station-drag-hint">长按拖动排序</span>
         <button id="reverse-stations" title="倒转站点顺序，行车方向单独设置" aria-label="倒转站点顺序"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 19V5m-4 4 4-4 4 4M16 5v14m-4-4 4 4 4-4"/></svg>倒序</button>
       </div>
       <div id="station-list" role="group" aria-label="线路站点"></div>
-      <section id="branch-section" class="branch-section" aria-label="线路支线">
-        <div class="branch-section-heading">
-          <div class="branch-section-meta">
-            <span class="branch-section-title">支线</span>
-            <span id="branch-count">0 / 2</span>
-          </div>
-          <button type="button" class="btn branch-add-btn" id="add-branch">＋ 添加支线</button>
-        </div>
-        <div id="branch-list"></div>
-      </section>
       <div class="station-list-actions"><button class="btn" id="add-station">＋ 添加站点</button><button class="btn" id="batch-stations">批量编辑</button></div>
       </div>
+      <div id="branch-library" class="library-pane" hidden><div id="branch-list" class="branch-pane-host"></div></div>
       <div id="preset-library" class="library-pane" hidden><div id="preset-list"></div><button class="btn" id="save-preset">＋ 保存当前标识牌为预设</button></div>
     </aside>
     <button type="button" class="expander" data-panel-toggle data-control-icon="panel-right" aria-controls="platform-content" aria-expanded="false" aria-label="展开线路内容" title="展开线路内容" hidden></button>
@@ -169,10 +165,11 @@
             <span role="status">本地自动保存</span>
             <button type="button" hidden>备份项目 JSON</button>
           </div>
+          <span class="editor-footer-divider" aria-hidden="true"></span>
+          <button type="button" class="export-review" id="platform-review">导出前检查</button>
           <span id="platform-selection-status" class="selection-status" role="status"></span>
         </div>
         <div class="editor-footer-controls">
-          <button type="button" class="export-review" id="platform-review">导出前检查</button>
           <details class="footer-shortcuts">
             <summary>快捷键</summary>
             <div class="shortcut-hints" aria-label="快捷操作说明">
@@ -381,14 +378,14 @@
           <button type="button" id="copy-png" class="btn image-export-copy" data-control-icon="copy" aria-label="复制 PNG" title="将当前倍率 PNG 复制到剪贴板"><span class="control-hint" aria-hidden="true"><span>复制 PNG</span></span></button>
         </div>
         <div class="image-export-secondary">
-          <button type="button" id="export-svg" class="btn">导出 SVG</button>
+          <button type="button" id="export-svg" class="btn" data-control-icon="export-svg">导出 SVG</button>
           <button type="button" id="open-batch-generation" class="btn" data-control-icon="batch-generate">批量生成</button>
         </div>
       </div>
       <input id="project-file" type="file" accept=".json,application/json" hidden>
     </aside>
   </div>
-  <dialog id="batch-dialog"><form method="dialog"><div class="batch-heading"><div><h2>批量编辑站点</h2><p class="batch-intro">可从 Excel / WPS 直接复制粘贴（首行可带表头），也可使用竖线「|」分列。</p></div><button value="cancel" class="dialog-close" data-control-icon="close" aria-label="关闭批量编辑"></button></div><div class="batch-columns" aria-label="列顺序说明"><span><b>1</b> 编号</span><span><b>2</b> 中文站名</span><span class="is-optional"><b>3</b> 英文站名</span><span class="is-optional"><b>4</b> 换乘线路</span><span class="is-optional"><b>5</b> 状态</span></div><div class="batch-editor-bar"><div class="batch-editor-meta"><label class="batch-label" for="batch-text">站点数据</label><span id="batch-status" class="batch-status" role="status"></span></div><div class="batch-bar-actions"><button class="btn" type="button" id="batch-insert-sample" title="追加一条包含换乘和暂未开通的示例行">插入示例行</button><button class="btn batch-copy-tsv" type="button" id="batch-copy-tsv" data-control-icon="copy" title="复制为制表符表格，可直接粘贴到 Excel">复制为表格</button></div></div><textarea id="batch-text" rows="12" spellcheck="false" autofocus placeholder="01&#9;沙坪坝&#9;Shapingba&#9;1,9&#9;&#10;02&#9;小龙坎&#9;Xiaolongkan&#9;&#9;暂未开通"></textarea><p id="batch-error" role="alert"></p><div class="batch-footer"><p class="field-help">状态填「暂未开通」表示暂缓开通；按编号与站名保留本站与位置微调，支持撤销。</p><div class="batch-buttons"><button class="btn" value="cancel">取消</button><button class="btn btn-primary" type="button" id="apply-batch">应用站点</button></div></div></form></dialog>
+  <dialog id="batch-dialog"><form method="dialog"><div class="batch-heading"><div><h2>批量编辑站点</h2><p class="batch-intro">可从 Excel / WPS 直接复制粘贴（首行可带表头），也可使用竖线「|」分列。</p></div><button value="cancel" class="dialog-close" data-control-icon="close" aria-label="关闭批量编辑"></button></div><div id="batch-targets" class="batch-targets" role="tablist" aria-label="批量编辑线路对象" hidden></div><p id="batch-target-hint" class="batch-target-hint" hidden></p><div class="batch-columns" aria-label="列顺序说明"><span><b>1</b> 编号</span><span><b>2</b> 中文站名</span><span class="is-optional"><b>3</b> 英文站名</span><span class="is-optional"><b>4</b> 换乘线路</span><span class="is-optional"><b>5</b> 状态</span></div><div class="batch-editor-bar"><div class="batch-editor-meta"><label class="batch-label" for="batch-text">站点数据</label><span id="batch-status" class="batch-status" role="status"></span></div><div class="batch-bar-actions"><button class="btn" type="button" id="batch-insert-sample" title="追加一条包含换乘和暂未开通的示例行">插入示例行</button><button class="btn batch-copy-tsv" type="button" id="batch-copy-tsv" data-control-icon="copy" title="复制为制表符表格，可直接粘贴到 Excel">复制为表格</button></div></div><textarea id="batch-text" rows="12" spellcheck="false" autofocus placeholder="01&#9;沙坪坝&#9;Shapingba&#9;1,9&#9;&#10;02&#9;小龙坎&#9;Xiaolongkan&#9;&#9;暂未开通"></textarea><p id="batch-error" role="alert"></p><div class="batch-footer"><p class="field-help">状态填「暂未开通」表示暂缓开通；按编号与站名保留本站、引出站与位置微调，支持撤销。</p><div class="batch-buttons"><button class="btn" value="cancel">取消</button><button class="btn btn-primary" type="button" id="apply-batch">应用站点</button></div></div></form></dialog>
   <dialog id="batch-generation-dialog" aria-labelledby="batch-generation-title">
     <header class="batch-heading">
       <h2 id="batch-generation-title">批量生成</h2>
@@ -465,6 +462,7 @@
     <div id="batch-generation-large-preview"></div>
   </dialog>
   <dialog id="preset-dialog"><form method="dialog"><div class="batch-heading"><h2>保存标识牌预设</h2><button type="button" class="dialog-close" data-control-icon="close" aria-label="关闭预设保存"></button></div><div class="field"><label for="preset-name">预设名称</label><input id="preset-name" type="text" maxlength="80" required autofocus></div><p class="field-help">保存当前版式、线路站点、本站、行车方向、尺寸、颜色与位置微调。</p><p id="preset-error" role="alert"></p><div class="batch-buttons"><button class="btn btn-primary" id="save-preset-confirm">保存预设</button></div></form></dialog>
+  <dialog id="branch-delete-dialog" aria-labelledby="branch-delete-title"><form method="dialog"><div class="batch-heading"><h2 id="branch-delete-title">删除支线</h2><button type="button" class="dialog-close" data-control-icon="close" aria-label="取消删除支线"></button></div><p id="branch-delete-message" class="branch-delete-message"></p><div class="batch-buttons"><button type="button" class="btn" id="branch-delete-cancel">取消</button><button type="submit" class="btn" id="branch-delete-confirm" data-control-icon="delete">删除支线</button></div></form></dialog>
   <script src="js/editor-navigation.js?v=24aef96e2410"></script>
   <script src="js/core.js?v=acb5b4968719"></script>
   <script src="js/pinyin.js"></script>
@@ -473,11 +471,11 @@
   <script src="js/font-manager.js?v=35c145161a91"></script>
   <script src="js/editor-motion.js?v=de6c62607d3a"></script>
   <script src="js/editor-loader.js?v=5a05ea5478cf"></script>
-  <script src="js/editor-controls.js?v=4f1d9cd68a65"></script>
+  <script src="js/editor-controls.js?v=802000529b13"></script>
   <script src="js/context-menu.js?v=2bf64d2dee30"></script>
   <script src="js/notifications.js?v=3753fb2d6028"></script>
   <script src="js/editor-workflow.js?v=833fe81bdb1f"></script>
-  <script src="js/editor-panels.js?v=9bcdebbfe14f"></script>
+  <script src="js/editor-panels.js?v=e7642e215b48"></script>
   <script src="js/property-tabs.js?v=3bf1ec5addf4"></script>
   <script src="js/preview-zoom.js?v=7b5ca567f6e8"></script>
   <script src="js/palettes.js?v=6b78e06411fb"></script>
@@ -486,10 +484,10 @@
   <script src="js/exporters.js?v=9448d85e2b12"></script>
   <script src="js/image-upload.js?v=8d411cabd618"></script>
   <script src="js/image-upload-dialog.js?v=c2c10b20959b"></script>
-  <script src="js/platform/state.js?v=f39c6d8ff029"></script>
+  <script src="js/platform/state.js?v=2837626b6ca9"></script>
   <script src="js/platform/reference.js?v=f85baf435985"></script>
   <script src="js/platform/vertical-reference.js?v=d33f02a8670a"></script>
-  <script src="js/platform/route.js?v=08da9b12e756"></script>
+  <script src="js/platform/route.js?v=9e204d90d548"></script>
   <script src="js/platform/hanging.js?v=cef27d909c9a"></script>
   <script src="js/platform/vertical.js?v=395cc2d8cf86"></script>
   <script src="js/platform/information.js?v=e5c4bf29513b"></script>
@@ -507,8 +505,8 @@
   <script src="js/projects/thumbnails.js?v=13161802f345"></script>
   <script src="js/projects/dialog.js?v=2a8e720a5be3"></script>
   <script src="js/platform/projects.js?v=d5f2e25b8922"></script>
-  <script src="js/platform/main.js?v=65617a93ca26"></script>
-  <script src="js/editor-settings.js?v=b75c29247902"></script>
+  <script src="js/platform/main.js?v=f0d25d55192c"></script>
+  <script src="js/editor-settings.js?v=ae4a3bcfc8ee"></script>
   <script src="js/mobile-lite.js?v=fe7ff6a777be"></script>
   <script src="js/editor-tutorial.js?v=9ab5436f5730"></script>
 </body>

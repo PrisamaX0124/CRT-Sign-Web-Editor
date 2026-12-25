@@ -34,14 +34,6 @@
   background-size: 24px 24px;
 }
 [data-canvas-background="plain"] .preview-zoom-viewport { background-image: none; }
-.editor-footer-controls { display: flex; flex-wrap: nowrap; align-items: center; gap: 6px; }
-.editor-footer .preview-zoom { gap: 2px; padding: 2px; border: 1px solid var(--border); border-radius: 8px; background: var(--tab-surface); }
-.editor-footer .preview-zoom > :is(button, select) { height: 26px; border: 1px solid transparent; border-radius: 6px; background: transparent; }
-.editor-footer .preview-zoom > button { width: 26px; font-size: 16px; line-height: 1; }
-.editor-footer .preview-zoom > select { width: 120px; text-align: center; font-variant-numeric: tabular-nums; }
-.editor-footer .preview-zoom > :enabled:is(:hover, :focus-visible) { color: var(--text); background: var(--tab-selected); border-color: var(--border-subtle); box-shadow: var(--tab-shadow); }
-.editor-footer .preview-position-lock[aria-pressed="true"] { background: var(--tab-selected); border-color: var(--selection); color: var(--text); }
-.editor-footer .preview-zoom > button:disabled { opacity: .35; cursor: default; }
 .editor-settings-dialog .project-dialog-heading {
   padding: 18px 20px 14px;
   border-bottom: 1px solid var(--border);
@@ -85,7 +77,7 @@
   box-shadow: var(--dialog-shadow);
   overflow: auto;
 }
-.tutorial-welcome::backdrop { background: var(--dialog-backdrop); backdrop-filter: blur(4px); }
+.tutorial-welcome::backdrop { background: var(--dialog-backdrop); }
 .tutorial-art {
   display: grid;
   place-items: center;
@@ -433,6 +425,7 @@
   background: transparent;
   padding: 2px 0;
 }
+.settings-card-appearance { margin-top: 12px; }
 .settings-option {
   display: flex;
   justify-content: space-between;
@@ -520,4 +513,224 @@ input.settings-switch[type="checkbox"] {
   .settings-footer { padding: 10px 16px; }
   .settings-choices input { width: 12px; height: 12px; }
   .settings-choices label > span { font-size: 11px; }
+}
+
+/* ─── 增强毛玻璃质感（默认关闭，仅在设置开启 data-editor-glass="on" 时生效，仅作用于浮层/菜单/弹窗，页眉与左右侧栏保持原样） ─── */
+:root[data-editor-glass="on"] {
+  --glass-surface-overlay: color-mix(in srgb, var(--panel-bg) 56%, transparent);
+  --glass-surface-floating: color-mix(in srgb, var(--panel-bg) 60%, transparent);
+  --glass-surface-dialog: color-mix(in srgb, var(--panel-bg) 68%, transparent);
+  --glass-surface-sub: color-mix(in srgb, var(--surface-soft) 44%, transparent);
+  --glass-surface-control: color-mix(in srgb, var(--control-bg) 58%, transparent);
+  --glass-border: color-mix(in srgb, var(--border-strong) 48%, rgb(255 255 255 / 68%));
+  --glass-border-subtle: color-mix(in srgb, var(--border) 56%, rgb(255 255 255 / 44%));
+  --glass-shadow-overlay: 0 14px 36px rgb(15 23 42 / 14%), 0 2px 8px rgb(15 23 42 / 6%);
+  --glass-shadow-floating: 0 10px 28px rgb(15 23 42 / 12%), 0 2px 6px rgb(15 23 42 / 5%);
+  --glass-shadow-dialog: 0 24px 64px rgb(15 23 42 / 22%), 0 4px 16px rgb(15 23 42 / 9%);
+  --glass-blur-overlay: blur(22px) saturate(195%);
+  --glass-blur-floating: blur(18px) saturate(185%);
+  --glass-blur-dialog: blur(24px) saturate(190%);
+  --glass-blur-backdrop: blur(6px) saturate(135%);
+}
+
+:root[data-editor-glass="on"][data-editor-theme="dark"] {
+  --glass-surface-overlay: color-mix(in srgb, var(--panel-bg) 58%, transparent);
+  --glass-surface-floating: color-mix(in srgb, var(--panel-bg) 62%, transparent);
+  --glass-surface-dialog: color-mix(in srgb, var(--panel-bg) 70%, transparent);
+  --glass-surface-sub: color-mix(in srgb, var(--surface-soft) 46%, transparent);
+  --glass-surface-control: color-mix(in srgb, var(--control-bg) 60%, transparent);
+  --glass-border: color-mix(in srgb, var(--border-strong) 68%, rgb(255 255 255 / 20%));
+  --glass-border-subtle: color-mix(in srgb, var(--border) 64%, rgb(255 255 255 / 12%));
+  --glass-shadow-overlay: 0 16px 40px rgb(0 0 0 / 54%), 0 2px 10px rgb(0 0 0 / 30%);
+  --glass-shadow-floating: 0 12px 30px rgb(0 0 0 / 46%), 0 2px 8px rgb(0 0 0 / 26%);
+  --glass-shadow-dialog: 0 26px 72px rgb(0 0 0 / 60%), 0 4px 18px rgb(0 0 0 / 34%);
+}
+
+/* 1. 自绘下拉菜单、编辑器切换菜单、快捷键浮层、右键菜单、卡片菜单、工具提示 */
+:root[data-editor-glass="on"] :is(
+  .editor-choices,
+  .custom-select-menu,
+  .footer-shortcuts[open] > .shortcut-hints,
+  .context-menu,
+  .project-card-menu[open] > div,
+  .control-hint
+) {
+  background: var(--glass-surface-overlay);
+  border-color: var(--glass-border);
+  box-shadow: var(--glass-shadow-overlay);
+  -webkit-backdrop-filter: var(--glass-blur-overlay);
+  backdrop-filter: var(--glass-blur-overlay);
+  contain: layout style;
+}
+
+:root[data-editor-glass="on"] .editor-choices a {
+  background: color-mix(in srgb, var(--control-bg) 48%, transparent);
+  border-color: var(--glass-border-subtle);
+}
+:root[data-editor-glass="on"] .editor-choices a:hover {
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+}
+:root[data-editor-glass="on"] .footer-shortcuts .shortcut-hint:hover,
+:root[data-editor-glass="on"] .custom-select-option:hover {
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+}
+:root[data-editor-glass="on"] .footer-shortcuts .shortcut-hint kbd {
+  background: color-mix(in srgb, var(--control-bg) 56%, transparent);
+  border-color: var(--glass-border-subtle);
+}
+
+/* 2. 画布悬浮工具栏、展开按钮、添加行胶囊、空画布提示、加载卡、引导气泡 */
+:root[data-editor-glass="on"] :is(
+  #element-toolbar,
+  #transfer-element-toolbar,
+  #platform-element-toolbar,
+  .expander,
+  #add-row-btn,
+  #empty-hint span,
+  .loading-card,
+  .tutorial-bubble
+) {
+  background: var(--glass-surface-floating);
+  border-color: var(--glass-border);
+  box-shadow: var(--glass-shadow-floating);
+  -webkit-backdrop-filter: var(--glass-blur-floating);
+  backdrop-filter: var(--glass-blur-floating);
+  contain: layout style;
+}
+
+:root[data-editor-glass="on"] #add-row-btn:hover,
+:root[data-editor-glass="on"] .expander:hover {
+  background: color-mix(in srgb, var(--panel-bg) 78%, transparent);
+}
+
+/* 引导气泡指向角裁掉内侧重叠半区，避免半透明玻璃下产生双层叠色接缝 */
+:root[data-editor-glass="on"] .tutorial-bubble::before {
+  background: var(--glass-surface-floating);
+  clip-path: polygon(0 0, 100% 0, 0 100%);
+}
+
+/* 拖拽幽灵随指针每帧位移，限制为轻量模糊并提升合成层，保证高帧率 */
+:root[data-editor-glass="on"] .palette-drag-ghost {
+  background: var(--glass-surface-floating);
+  border-color: var(--glass-border);
+  box-shadow: var(--glass-shadow-floating);
+  -webkit-backdrop-filter: blur(8px) saturate(145%);
+  backdrop-filter: blur(8px) saturate(145%);
+  will-change: transform;
+}
+
+:root[data-editor-glass="on"] .row-band.drop-invalid::after {
+  background: rgb(20 20 20 / 72%);
+  -webkit-backdrop-filter: blur(10px) saturate(150%);
+  backdrop-filter: blur(10px) saturate(150%);
+}
+
+/* 3. 底部短通知：保留状态语义深色，增强通透磨砂 */
+:root[data-editor-glass="on"] .toast {
+  background: color-mix(in srgb, var(--notice-background) 68%, transparent);
+  border-color: color-mix(in srgb, var(--notice-symbol) 36%, rgb(255 255 255 / 20%));
+  box-shadow: 0 12px 32px rgb(0 0 0 / 32%), 0 2px 8px rgb(0 0 0 / 16%);
+  -webkit-backdrop-filter: blur(18px) saturate(185%);
+  backdrop-filter: blur(18px) saturate(185%);
+  contain: layout style;
+}
+
+/* 4. 全站模态弹窗与背景遮罩 */
+:root[data-editor-glass="on"] :is(
+  .editor-settings-dialog,
+  .project-dialog,
+  dialog.export-review-dialog,
+  dialog.pm-dialog,
+  .modal,
+  #image-upload-dialog,
+  #batch-dialog,
+  #batch-generation-dialog,
+  #batch-generation-detail,
+  #preset-dialog,
+  #branch-delete-dialog,
+  dialog.tutorial-welcome
+) {
+  background: var(--glass-surface-dialog);
+  border-color: var(--glass-border);
+  box-shadow: var(--glass-shadow-dialog);
+  -webkit-backdrop-filter: var(--glass-blur-dialog);
+  backdrop-filter: var(--glass-blur-dialog);
+}
+
+:root[data-editor-glass="on"] :is(
+  .settings-footer,
+  .settings-collapsible,
+  .settings-font-item,
+  .pm-sidebar,
+  .export-review-footer,
+  .batch-generation-group,
+  .batch-columns,
+  .batch-targets,
+  .batch-target-hint,
+  .project-card
+) {
+  background: var(--glass-surface-sub);
+  border-color: var(--glass-border-subtle);
+}
+
+:root[data-editor-glass="on"] :is(
+  .settings-collapsible-body,
+  .pm-card,
+  .export-review-item,
+  #batch-text
+),
+:root[data-editor-glass="on"] .settings-choices input:not(:checked) + span {
+  background: var(--glass-surface-control);
+  border-color: var(--glass-border-subtle);
+}
+:root[data-editor-glass="on"] .settings-choices input:checked + span {
+  background: color-mix(in srgb, var(--surface-soft) 74%, transparent);
+}
+
+:root[data-editor-glass="on"]:not([data-layout="mobile-lite"]) :is(
+  .editor-settings-dialog,
+  .project-dialog,
+  dialog.export-review-dialog,
+  dialog.pm-dialog,
+  #image-upload-dialog,
+  #batch-dialog,
+  #batch-generation-dialog,
+  #batch-generation-detail,
+  #preset-dialog,
+  #branch-delete-dialog,
+  dialog.tutorial-welcome
+)::backdrop,
+:root[data-editor-glass="on"]:not([data-layout="mobile-lite"]) :is(.modal-mask, [data-modal-closing]) {
+  -webkit-backdrop-filter: var(--glass-blur-backdrop);
+  backdrop-filter: var(--glass-blur-backdrop);
+}
+
+/* 5. 性能与无障碍降级：浏览器不支持 backdrop-filter 或系统开启减少透明时自动回退为高不透明表面 */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root[data-editor-glass="on"] {
+    --glass-surface-overlay: color-mix(in srgb, var(--panel-bg) 96%, transparent);
+    --glass-surface-floating: color-mix(in srgb, var(--panel-bg) 96%, transparent);
+    --glass-surface-dialog: color-mix(in srgb, var(--panel-bg) 98%, transparent);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  :root[data-editor-glass="on"] {
+    --glass-surface-overlay: var(--panel-bg);
+    --glass-surface-floating: var(--panel-bg);
+    --glass-surface-dialog: var(--panel-bg);
+    --glass-surface-sub: var(--surface-soft);
+    --glass-surface-control: var(--control-bg);
+    --glass-blur-overlay: none;
+    --glass-blur-floating: none;
+    --glass-blur-dialog: none;
+    --glass-blur-backdrop: none;
+  }
+  :root[data-editor-glass="on"] :is(.toast, .palette-drag-ghost, .row-band.drop-invalid::after) {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  :root[data-editor-glass="on"] .toast {
+    background: var(--notice-background);
+  }
 }

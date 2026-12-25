@@ -3,7 +3,7 @@
 
   const buttons = [...document.querySelectorAll('[data-panel-toggle]')];
   const controllers = new Map();
-  const narrow = global.matchMedia?.('(min-width: 769px) and (max-width: 1099px)');
+  const narrow = global.matchMedia?.('(min-width: 768.02px) and (max-width: 1099px)');
   for (const collapse of buttons) {
     const identifier = collapse.getAttribute('aria-controls');
     const panel = document.getElementById(identifier);

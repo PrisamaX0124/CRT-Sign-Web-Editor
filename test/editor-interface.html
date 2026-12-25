@@ -274,20 +274,27 @@
       find(settings, '[data-editor-settings]').click();
       assert(find(settings, '#editor-settings:modal'), '设置弹窗未打开');
       const switchControl = find(settings, '[name="motion"]');
+      const glassSwitch = find(settings, '[name="frostedGlass"]');
+      assert(glassSwitch && !glassSwitch.checked, '毛玻璃效果应默认关闭');
+      assert(opened.slice(0, 3).every(tab => tab.document.documentElement.dataset.editorGlass === 'off'), '默认状态三个编辑器都应关闭增强毛玻璃');
       const states = opened.slice(0, 3).map(tab => tab.App.state);
       const graphics = opened.slice(0, 3).map(tab => activeCanvas(tab).querySelector('svg').outerHTML);
       find(settings, '[name="theme"][value="dark"]').click();
       find(settings, '[name="canvas"][value="grid"]').click();
       const inactiveSwitch = settings.getComputedStyle(switchControl).backgroundColor;
       switchControl.click();
+      glassSwitch.click();
       assert(switchControl.checked && settings.getComputedStyle(switchControl).backgroundColor !== inactiveSwitch, '开关开启后应有明显的状态变化');
-      await waitFor(() => opened.slice(0, 3).every(tab => tab.document.documentElement.dataset.editorMotion === 'reduced'), '已打开的编辑器未同步设置');
+      assert(glassSwitch.checked, '点击毛玻璃开关后应处于开启状态');
+      await waitFor(() => opened.slice(0, 3).every(tab => tab.document.documentElement.dataset.editorMotion === 'reduced' && tab.document.documentElement.dataset.editorGlass === 'on'), '已打开的编辑器未同步设置');
       opened.slice(0, 3).forEach((tab, index) => {
         const root = tab.document.documentElement;
         const canvas = activeCanvas(tab);
         const theme = tab.getComputedStyle(root).colorScheme;
         assert(theme === 'dark' && tab.getComputedStyle(canvas).backgroundImage.includes('linear-gradient'), '深色主题或方格没有生效');
         assert(tab.getComputedStyle(root).getPropertyValue('--motion-panel-duration').trim() === '0ms', '减少动态效果没有生效');
+        const visibleHeader = tab.document.querySelector('.editor-header');
+        assert(!tab.getComputedStyle(visibleHeader).backdropFilter || tab.getComputedStyle(visibleHeader).backdropFilter === 'none', '页眉与侧栏应保持原样，不套用毛玻璃');
         assert(tab.App.state === states[index] && canvas.querySelector('svg').outerHTML === graphics[index], '界面设置改动了项目或牌面');
       });
 
@@ -304,9 +311,10 @@
       await waitFor(() => settings.document !== previous && find(settings, '[name="canvas"][value="plain"]')?.checked, '刷新后未恢复设置');
       await checkInterface(settings, 'transfer');
       find(settings, '[data-editor-settings]').click();
+      assert(find(settings, '[name="frostedGlass"]').checked && settings.document.documentElement.dataset.editorGlass === 'on', '刷新后应保持毛玻璃开启状态');
       find(settings, '#settings-reset').click();
-      await waitFor(() => opened.slice(0, 3).every(tab => tab.document.documentElement.dataset.canvasBackground === 'dots'), '恢复默认设置后未同步');
-      assert(find(settings, '[name="theme"][value="system"]').checked && !find(settings, '[name="motion"]').checked, '恢复默认设置有遗漏');
+      await waitFor(() => opened.slice(0, 3).every(tab => tab.document.documentElement.dataset.canvasBackground === 'dots' && tab.document.documentElement.dataset.editorGlass === 'off'), '恢复默认设置后未同步');
+      assert(find(settings, '[name="theme"][value="system"]').checked && !find(settings, '[name="motion"]').checked && !find(settings, '[name="frostedGlass"]').checked, '恢复默认设置有遗漏');
     });
 
     await test('开关两端为半圆、拨钮为正圆，滑条使用自定义外观且可聚焦和步进', async function () {

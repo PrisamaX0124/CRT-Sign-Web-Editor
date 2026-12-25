@@ -521,6 +521,12 @@
             const bounds = footer.getBoundingClientRect();
             const zoom = controls.getBoundingClientRect();
             const status = saveStatus.getBoundingClientRect();
+            const statusArea = footer.querySelector('.editor-footer-status');
+            const controlsArea = footer.querySelector('.editor-footer-controls');
+            const review = footer.querySelector('.export-review');
+            assert(review && statusArea.contains(review) && !controlsArea.contains(review),
+              '检查按钮应位于左侧保存状态旁，而非右侧控制区');
+            const reviewBox = review.getBoundingClientRect();
             assert(bounds.height <= 42 && footer.scrollWidth <= footer.clientWidth + 1, '底部栏应保持一行高度并且没有横向溢出');
             assert(zoom.top >= bounds.top && zoom.bottom <= bounds.bottom && zoom.right <= bounds.right && bounds.right - zoom.right < 20 &&
               !heading.querySelector('.preview-zoom') && heading.scrollWidth <= heading.clientWidth + 1, '画布控件应完整放在右下角');
@@ -530,8 +536,25 @@
             const pattern = window.getComputedStyle(canvas).backgroundImage;
             assert(pattern.includes('radial-gradient'), '画布应有点阵，区分工作区和标识牌');
             assert(status.top >= bounds.top && status.bottom <= bounds.bottom, '保存状态应留在底部栏');
+            assert(reviewBox.left >= status.right - 1 && reviewBox.top >= bounds.top && reviewBox.bottom <= bounds.bottom,
+              '检查按钮应紧邻保存状态右侧并完整留在底栏内');
             const help = footer.querySelector('details');
             const trigger = help?.querySelector('summary');
+            const triggerBox = trigger.getBoundingClientRect();
+            assert(reviewBox.right <= triggerBox.left, '检查按钮应位于快捷键按钮左侧');
+            assert(Math.abs(zoom.height - triggerBox.height) <= 0.5,
+              '比例尺与快捷键按钮高度应一致（比例尺 ' + zoom.height + 'px，快捷键 ' + triggerBox.height + 'px）');
+            assert(Math.abs(reviewBox.height - triggerBox.height) <= 0.5,
+              '底栏检查按钮与快捷键按钮高度应一致（检查 ' + reviewBox.height + 'px，快捷键 ' + triggerBox.height + 'px）');
+            const zoomRadius = parseFloat(window.getComputedStyle(controls).borderTopLeftRadius) || 0;
+            const triggerRadius = parseFloat(window.getComputedStyle(trigger).borderTopLeftRadius) || 0;
+            const reviewRadius = parseFloat(window.getComputedStyle(review).borderTopLeftRadius) || 0;
+            assert(zoomRadius >= 5 && zoomRadius <= 6 && triggerRadius === zoomRadius && reviewRadius === zoomRadius,
+              '底栏外框圆角应统一且克制（5px～6px）');
+            for (const inner of controls.querySelectorAll('button, .custom-select-trigger')) {
+              assert((parseFloat(window.getComputedStyle(inner).borderTopLeftRadius) || 0) === 0,
+                '比例尺内部控件不应叠加嵌套圆角');
+            }
             assert(trigger && !help.open, '快捷键说明应默认收起');
             trigger.click();
             const hint = help.querySelector('.shortcut-hint');

@@ -204,6 +204,65 @@ test('支线斜切角度与主线行车方向一致，支线球棍换乘柄更�
   }
 });
 
+test('支线单条换乘不绘制「换乘 / Transfer」字样，避免在下方狭小空间裁切', () => {
+  const { state, main } = buildLine6Sample();
+  const singleBranchTransfer = S.patchStation(state, 'b1-41', {
+    transfers: [{ number: '1', color: '#E4002B' }],
+  });
+  const scene = R.metrics(singleBranchTransfer, measure);
+  const branchTransferCircles = scene.nodes.filter(n => n.attrs['data-station-id'] === 'b1-41' && n.attrs['data-role'] === 'transfer-circle');
+  const branchCaptions = scene.nodes.filter(n => n.attrs['data-station-id'] === 'b1-41' && n.attrs['data-role'] === 'transfer-caption');
+  const mainCaptions = scene.nodes.filter(n => n.attrs['data-station-id'] === main[5].id && n.attrs['data-role'] === 'transfer-caption');
+  assert.equal(branchTransferCircles.length, 1, '支线单条换乘仍应绘制圆标');
+  assert.equal(branchCaptions.length, 0, '支线换乘不得绘制「换乘 / Transfer」字样');
+  assert.equal(mainCaptions.length, 2, '主线单条换乘应保留「换乘 / Transfer」字样');
+});
+
+test('站台批量编辑适配支线：支持单独或联合编辑主线与支线，保留支线本站与引出站绑定', () => {
+  const { state, main } = buildLine6Sample();
+  const branchId = state.branches[0].id;
+  // 1. 当本站位于支线时，批量编辑主线不应重置支线本站，且保留引出站关联
+  const onBranch = S.settings(state, { currentId: 'b1-42' });
+  const mainEdited = S.applyStationTable(onBranch, [
+    '01|茶园|Chayuan',
+    '02|邱家湾|Qiujiawan',
+    '03|长生桥|Changshengqiao',
+    '04|刘家坪|Liujiaping',
+    '05|上新街|Shangxinjie|环~Loop:#F2A900',
+  ].join('\n'));
+  assert.equal(mainEdited.currentId, 'b1-42', '主线批量编辑不应覆盖位于支线的本站');
+  assert.equal(mainEdited.branches[0].junctionId, main[3].id, '主线批量编辑应保留引出站绑定');
+
+  // 2. 单独批量编辑支线站点：按编号和站名保留原 ID、更新换乘与开通状态，不影响主线与主线本站
+  const branchEdited = S.applyStationTable(state, [
+    '编号\t中文站名\t英文站名\t换乘线路\t状态',
+    '43\t百乐园\tBaileyuan\t\t',
+    '42\t桃花桥南\tTaohuaqiao South\t1\t暂未开通',
+    '41\t重庆东站\tChongqingdong Railway Station\t24,27\t',
+    '40\t东站延伸\tDongzhan Ext\t\t',
+  ].join('\n'), branchId);
+  assert.equal(branchEdited.stations.length, state.stations.length, '编辑支线不得改变主线站点');
+  assert.equal(branchEdited.currentId, state.currentId, '编辑支线不得改变主线本站');
+  assert.equal(branchEdited.branches[0].stations.length, 4);
+  assert.equal(branchEdited.branches[0].stations[0].id, 'b1-43', '同号同名支线站应保留原 ID');
+  assert.equal(branchEdited.branches[0].stations[1].id, 'b1-42', '同号改名支线站应保留原 ID');
+  assert.equal(branchEdited.branches[0].stations[1].unopened, true);
+  assert.equal(branchEdited.branches[0].stations[1].transfers[0].number, '1');
+
+  // 3. 联合一次提交同时更新主线和支线（用于批量编辑弹窗内切换标签后一次应用）
+  assert.equal(typeof S.applyStationTables, 'function', '应提供 applyStationTables 支持一次提交主线与支线');
+  const combined = S.applyStationTables(onBranch, {
+    main: '01|茶园|Chayuan\n04|刘家坪|Liujiaping\n08|江北城|Jiangbeicheng',
+    branches: {
+      [branchId]: '43|百乐园|Baileyuan\n42|桃花桥|Taohuaqiao\n41|重庆东站|Chongqingdong Railway Station',
+    },
+  });
+  assert.equal(combined.stations.length, 3);
+  assert.equal(combined.branches[0].stations.length, 3);
+  assert.equal(combined.branches[0].junctionId, main[3].id);
+  assert.equal(combined.currentId, 'b1-42');
+});
+
 test('双支线（左右两侧）与本站位于支线时均正常排版、染色且无越界', () => {
   const { state: oneBranch, main } = buildLine6Sample();
   const twoBranch = S.addBranch(oneBranch, {
@@ -595,6 +654,152 @@ test('将引出支线的站点设为本站时，本站大圆已驶过侧下方�
   for (const bx of midBottomXs) {
     assert.ok(bx >= midGeo.badgeX - 0.5, `有支线时本站大圆已驶过侧下方不应露出线路色：bx=${bx}, badgeX=${midGeo.badgeX}`);
   }
+});
+
+test('支线斜臂始终与列车行驶方向一致：右行左支线与左行右支线沿行车方向斜下再折返', () => {
+  const base = createStationProject(S);
+  const main = S.parseStations([
+    '01|一叶洲保护区|Yiyezhou Nature Reserve',
+    '02|鎏沙|Liusha',
+    '03|袭山|Xishan',
+    '04|洲韵佳园|Zhouyun Community|6:#E5559B',
+    '05|滚线洲|Rolling Line Park|10:#5F249F',
+    '06|开先广场|Kaixian Plaza|1:#E4002B',
+    '07|江磐|Jiangpan|5:#00A3E0',
+    '08|祺轩山|Qixuan Mountain|3:#003DA5',
+    '09|北陵|Beiling|6:#E5559B',
+    '10|上岩|Shangyan|9:#8B2635',
+  ].join('\n'), 'chongqing');
+  const rightDirLeftBranch = S.addBranch(S.settings(S.replaceStations(base, main), {
+    mode: 'route',
+    line: '2',
+    color: '#007A33',
+    direction: 1,
+    currentId: main[3].id,
+    sizes: { ...base.sizes, route: { width: 1280, height: 256 } },
+  }), {
+    name: '支线一',
+    nameEn: 'Branch 1',
+    showBadge: true,
+    junctionId: main[3].id,
+    side: -1,
+    stations: [
+      { id: 'fb-41', code: '41', zh: '支线一站', en: 'Branch Stop 1', transfers: [] },
+      { id: 'fb-42', code: '42', zh: '支线二站', en: 'Branch Stop 2', transfers: [] },
+      { id: 'fb-43', code: '43', zh: '新支线站', en: 'New Branch Stop', transfers: [] },
+    ],
+  });
+
+  const geo = PlatformRoute.layout(rightDirLeftBranch);
+  const bGeo = geo.branches[0];
+  const scene = R.metrics(rightDirLeftBranch, measure);
+
+  // 1. 右行(dir=1)左支线(side=-1)：斜臂必须向右下方(\)延伸再折返向左，而非向左上斜切
+  assert.equal(bGeo.isFoldBack, true, '行车方向与支线侧相反时应启用折返几何');
+  assert.ok(bGeo.elbowBotX > bGeo.topOuterX, `右行左支线斜臂外沿应向右下延伸：topOuterX=${bGeo.topOuterX}, elbowBotX=${bGeo.elbowBotX}`);
+  assert.ok(bGeo.elbowX > bGeo.topInnerX, `右行左支线斜臂内沿应向右下延伸：topInnerX=${bGeo.topInnerX}, elbowX=${bGeo.elbowX}`);
+  near(bGeo.elbowBotX - bGeo.topOuterX, bGeo.y - geo.y, '斜臂外沿应保持严格 45° 向右下倾斜');
+  assert.ok(bGeo.outerTipX < bGeo.elbowX, '支线水平段应从折返点向左延伸');
+
+  // 2. 折返外角保持圆角，且斜臂标牌角度与行车方向一致(+45°)
+  const branchPassed = scene.nodes.find(n => n.attrs['data-role'] === 'branch-passed-line');
+  assert.ok(branchPassed && branchPassed.attrs.d.includes(' A '), '折返支线外侧折角应保留平滑圆角');
+  const badge = scene.nodes.find(n => n.attrs['data-role'] === 'branch-badge');
+  assert.ok(badge, '折返支线应正常绘制斜臂线路牌');
+  near(badge.matrix[0], Q, '右行折返斜臂标牌 m[0]');
+  near(badge.matrix[1], Q, '右行折返斜臂标牌应为 +45°');
+
+  // 3. 04 洲韵佳园的 6 号线换乘不再压盖右下斜臂，自动外置到站名左上角
+  const jTransferSticks = scene.nodes.filter(n => n.attrs['data-station-id'] === main[3].id && n.attrs['data-role'] === 'transfer-branch');
+  const jTransferCircle = scene.nodes.find(n => n.attrs['data-station-id'] === main[3].id && n.attrs['data-role'] === 'transfer-circle');
+  assert.equal(jTransferSticks.length, 0, '引出站换乘与折返斜臂冲突时不应再画球棍压盖');
+  assert.ok(jTransferCircle && jTransferCircle.attrs['data-transfer-placement'] === 'inline', '冲突换乘应外置至站名左上角');
+
+  // 4. 本站位于折返支线上且朝主线行驶（42 -> 41 -> 04 -> 10）时，局部入主线染色与圆角正常且无越界
+  const inwardScene = R.metrics(S.settings(rightDirLeftBranch, { currentId: 'fb-42' }), measure);
+  const inwardActive = inwardScene.nodes.find(n => n.attrs['data-role'] === 'branch-active-line');
+  assert.ok(inwardActive && inwardActive.attrs.d.includes(' A '), '折返支线驶入主线的活动段应含平滑圆角');
+  for (const el of inwardScene.elements) {
+    assert.ok(el.box.x >= -1 && el.box.x + el.box.width <= inwardScene.width + 1, `折返入主线 ${el.label} x越界`);
+    assert.ok(el.box.y >= -1 && el.box.y + el.box.height <= inwardScene.height + 1, `折返入主线 ${el.label} y越界`);
+  }
+
+  // 5. 镜像场景：左行(dir=-1)右支线(side=1)，斜臂应向左下方(/)延伸再折返向右，斜臂标牌为 -45°
+  const leftDirRightBranch = S.addBranch(S.settings(S.replaceStations(base, main), {
+    mode: 'route',
+    line: '2',
+    color: '#007A33',
+    direction: -1,
+    currentId: main[6].id,
+    sizes: { ...base.sizes, route: { width: 1280, height: 256 } },
+  }), {
+    name: '右折支线',
+    nameEn: 'Right Fold Branch',
+    showBadge: true,
+    junctionId: main[6].id,
+    side: 1,
+    stations: [
+      { id: 'fbr-41', code: '41', zh: '支线一站', en: 'Branch Stop 1', transfers: [] },
+      { id: 'fbr-42', code: '42', zh: '支线二站', en: 'Branch Stop 2', transfers: [] },
+    ],
+  });
+  const lGeo = PlatformRoute.layout(leftDirRightBranch);
+  const lbGeo = lGeo.branches[0];
+  const lScene = R.metrics(leftDirRightBranch, measure);
+  assert.equal(lbGeo.isFoldBack, true);
+  assert.ok(lbGeo.elbowBotX < lbGeo.topOuterX, '左行右支线斜臂外沿应向左下延伸');
+  assert.ok(lbGeo.outerTipX > lbGeo.elbowX, '左行右支线水平段应从折返点向右延伸');
+  const lBadge = lScene.nodes.find(n => n.attrs['data-role'] === 'branch-badge');
+  near(lBadge.matrix[1], -Q, '左行折返斜臂标牌应为 -45°');
+  for (const idx of [6, 7, 8]) {
+    const sid = main[idx].id;
+    assert.equal(lScene.nodes.filter(n => n.attrs['data-station-id'] === sid && n.attrs['data-role'] === 'transfer-branch').length, 0, `${main[idx].zh} 位于左行右折支线上方，换乘不应再画球棍穿插支线站名`);
+    const c = lScene.nodes.find(n => n.attrs['data-station-id'] === sid && n.attrs['data-role'] === 'transfer-circle');
+    assert.ok(c && c.attrs['data-transfer-placement'] === 'inline' && c.attrs.cx > lGeo.positions[idx], `${main[idx].zh} 换乘圆标应外置到站名右上角`);
+  }
+  assert.equal(lScene.nodes.filter(n => n.attrs['data-station-id'] === main[5].id && n.attrs['data-role'] === 'transfer-branch').length, 1, '折返斜臂外侧不受影响的主线站点应保留球棍换乘');
+});
+
+test('双支线始终自动分居左右且共用同一支线层（最多两层横线、避免三层或交叉），并支持支线站拖拽重排', () => {
+  const base = createStationProject(S);
+  const main = S.parseStations([
+    '01|松林|Songlin', '02|二站|Two', '03|三站|Three', '04|阿罗|Aluo', '05|五站|Five',
+    '06|音杉|Yinshan', '07|江磐|Jiangpan', '08|八站|Eight', '09|九站|Nine', '10|知云山|Zhiyun',
+  ].join('\n'), 'chongqing');
+  let st = S.settings(S.replaceStations(base, main), {
+    mode: 'route', line: '5', color: '#00A3E0', direction: -1, currentId: main[5].id,
+    sizes: { ...base.sizes, route: { width: 1280, height: 256 } },
+  });
+  // 即使试图给两个支线指定相反或冲突的 side（如 04 往右、06 往左），状态层也应自动收敛为 04 往左、06 往右
+  st = S.addBranch(st, {
+    name: '支线一', junctionId: main[3].id, side: 1,
+    stations: [
+      { id: 's1-1', code: '41', zh: '支线一站', en: 'Branch 1', transfers: [] },
+      { id: 's1-2', code: '42', zh: '支线二站', en: 'Branch 2', transfers: [] },
+      { id: 's1-3', code: '43', zh: '支线三站', en: 'Branch 3', transfers: [] },
+    ],
+  });
+  st = S.addBranch(st, {
+    name: '支线二', junctionId: main[5].id, side: -1,
+    stations: [
+      { id: 's2-1', code: '51', zh: '二支一站', en: 'Branch B1', transfers: [] },
+      { id: 's2-2', code: '52', zh: '二支二站', en: 'Branch B2', transfers: [] },
+    ],
+  });
+
+  assert.equal(st.branches[0].side, -1, '靠左引出站的双支线应自动向左延伸');
+  assert.equal(st.branches[1].side, 1, '靠右引出站的双支线应自动向右延伸');
+
+  const geo = PlatformRoute.layout(st);
+  assert.equal(geo.branches[0].tier, 0);
+  assert.equal(geo.branches[1].tier, 0, '双支线必须共用同一层横线，全图最多两层横线');
+  near(geo.branches[0].y, geo.branches[1].y, '双支线纵坐标应处于同一横线层');
+
+  // 支线站点拖拽重排（不可变）
+  assert.equal(typeof S.reorderBranchStation, 'function');
+  const reordered = S.reorderBranchStation(st, st.branches[0].id, 's1-1', 3);
+  assert.deepEqual(reordered.branches[0].stations.map(s => s.id), ['s1-2', 's1-3', 's1-1']);
+  assert.deepEqual(st.branches[0].stations.map(s => s.id), ['s1-1', 's1-2', 's1-3'], '原状态应保持不可变');
 });
 
 

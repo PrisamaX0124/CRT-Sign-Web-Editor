@@ -3,7 +3,7 @@
 
   const storageKey = 'public-editor-preferences';
   const tutorialKey = 'public-editor-tutorial-';
-  const defaults = { theme: 'system', canvas: 'dots', motion: 'system', showTutorial: true };
+  const defaults = { theme: 'system', canvas: 'dots', motion: 'system', frostedGlass: false, showTutorial: true };
   const root = window.document.documentElement;
   const systemTheme = window.matchMedia('(prefers-color-scheme: dark)');
   const mobileLiteQuery = window.matchMedia('(max-width: 768px)');
@@ -21,6 +21,7 @@
       theme: ['system', 'light', 'dark'].includes(values?.theme) ? values.theme : defaults.theme,
       canvas: ['dots', 'grid', 'plain'].includes(values?.canvas) ? values.canvas : defaults.canvas,
       motion: values?.motion === 'reduced' ? 'reduced' : defaults.motion,
+      frostedGlass: values?.frostedGlass === true,
       showTutorial: values?.showTutorial !== false,
     };
   }
@@ -36,6 +37,7 @@
     root.dataset.editorTheme = preferences.theme === 'system' ? (systemTheme.matches ? 'dark' : 'light') : preferences.theme;
     root.dataset.canvasBackground = preferences.canvas;
     root.dataset.editorMotion = preferences.motion;
+    root.dataset.editorGlass = preferences.frostedGlass ? 'on' : 'off';
   }
 
   function update() {

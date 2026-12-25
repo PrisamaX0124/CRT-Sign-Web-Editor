@@ -52,7 +52,7 @@
   box-shadow: var(--dialog-shadow);
 }
 .project-dialog-small { width: min(420px, calc(100vw - 36px)); }
-:is(.project-dialog, .editor-settings-dialog)::backdrop { background: var(--dialog-backdrop); backdrop-filter: blur(4px); }
+:is(.project-dialog, .editor-settings-dialog)::backdrop { background: var(--dialog-backdrop); }
 :is(.project-dialog, .editor-settings-dialog):not([open]),
 :is(.project-dialog, .editor-settings-dialog):not([open])::backdrop { pointer-events: none; }
 @media (prefers-reduced-motion: no-preference) {

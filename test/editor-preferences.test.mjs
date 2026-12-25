@@ -27,9 +27,12 @@ test('空设置、历史数据和错误数据都使用有效的界面设置', ()
   assert.equal(root.dataset.editorTheme, 'dark');
   assert.equal(root.dataset.canvasBackground, 'dots');
   assert.equal(root.dataset.editorMotion, 'system');
+  assert.equal(root.dataset.editorGlass, 'off');
+  assert.equal(preferences.read().frostedGlass, false);
   assert.equal(preferences.read().showTutorial, true);
-  preferences.save({ theme: 'light', canvas: 'unknown', motion: 'reduced', showTutorial: 'false' });
-  assert.deepEqual({ ...preferences.read() }, { theme: 'light', canvas: 'dots', motion: 'reduced', showTutorial: true });
+  preferences.save({ theme: 'light', canvas: 'unknown', motion: 'reduced', frostedGlass: 'true', showTutorial: 'false' });
+  assert.deepEqual({ ...preferences.read() }, { theme: 'light', canvas: 'dots', motion: 'reduced', frostedGlass: false, showTutorial: true });
+  assert.equal(root.dataset.editorGlass, 'off');
 });
 
 test('保存与恢复设置会立即更新界面，系统切换只影响跟随系统的主题', () => {
@@ -37,29 +40,37 @@ test('保存与恢复设置会立即更新界面，系统切换只影响跟随�
   media.matches = true;
   listeners.media();
   assert.equal(root.dataset.editorTheme, 'dark');
-  assert(preferences.save({ theme: 'light', canvas: 'grid', motion: 'reduced', showTutorial: false }));
+  assert.equal(root.dataset.editorGlass, 'off');
+  assert(preferences.save({ theme: 'light', canvas: 'grid', motion: 'reduced', frostedGlass: true, showTutorial: false }));
   listeners.media();
   assert.equal(root.dataset.editorTheme, 'light');
   assert.equal(root.dataset.canvasBackground, 'grid');
+  assert.equal(root.dataset.editorGlass, 'on');
+  assert.equal(JSON.parse(values.get('public-editor-preferences')).frostedGlass, true);
   assert.equal(JSON.parse(values.get('public-editor-preferences')).showTutorial, false);
   preferences.reset();
   assert.equal(root.dataset.editorTheme, 'dark');
   assert.equal(root.dataset.canvasBackground, 'dots');
+  assert.equal(root.dataset.editorGlass, 'off');
+  assert.equal(preferences.read().frostedGlass, false);
 });
 
 test('只处理相关的跨页面保存和清除事件，并通知设置页面更新', () => {
   const { preferences, listeners, values, root } = makePreferences();
   let updates = 0;
   preferences.subscribe(() => updates++);
-  values.set('public-editor-preferences', '{"theme":"dark","canvas":"plain"}');
+  values.set('public-editor-preferences', '{"theme":"dark","canvas":"plain","frostedGlass":true}');
   listeners.storage({ key: 'project' });
   assert.equal(root.dataset.editorTheme, 'light');
+  assert.equal(root.dataset.editorGlass, 'off');
   listeners.storage({ key: 'public-editor-preferences' });
   assert.equal(root.dataset.editorTheme, 'dark');
   assert.equal(root.dataset.canvasBackground, 'plain');
+  assert.equal(root.dataset.editorGlass, 'on');
   values.clear();
   listeners.storage({ key: null });
   assert.equal(root.dataset.canvasBackground, 'dots');
+  assert.equal(root.dataset.editorGlass, 'off');
   assert.equal(updates, 2);
 });
 

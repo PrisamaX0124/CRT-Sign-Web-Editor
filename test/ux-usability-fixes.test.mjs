@@ -310,3 +310,120 @@ test('G-1~G-7 / T-1~T-5 / P-1~P-6 / 视觉去噪: 关键易用性优化与圆角
   assert(panelSrc.includes('field-switch-block'), '线路名下沉说明文字应独立成行，不挤在开关行内');
 });
 
+test('三套编辑器底栏：检查按钮位于保存状态旁，比例尺与快捷键等高且不滥用圆角', () => {
+  const indexHtml = readProjectFile('index.html');
+  const platformHtml = readProjectFile('platform.html');
+  const footers = [
+    ...Array.from(indexHtml.matchAll(/<footer class="editor-footer">([\s\S]*?)<\/footer>/g), m => m[1]),
+    ...Array.from(platformHtml.matchAll(/<footer class="editor-footer">([\s\S]*?)<\/footer>/g), m => m[1]),
+  ];
+  assert.equal(footers.length, 3, '应匹配导向、换乘、站台三个编辑器的底栏');
+
+  const expectedReviewIds = ['guidance-review', 'transfer-review', 'platform-review'];
+  footers.forEach((footerHtml, idx) => {
+    const statusMatch = footerHtml.match(/<div class="editor-footer-status">([\s\S]*?)<\/div>\s*<div class="editor-footer-controls">/);
+    const controlsMatch = footerHtml.match(/<div class="editor-footer-controls">([\s\S]*?)<\/div>\s*$/);
+    assert(statusMatch && controlsMatch, '底栏应包含状态区与控制区：' + expectedReviewIds[idx]);
+    assert(statusMatch[1].includes('id="' + expectedReviewIds[idx] + '"'),
+      expectedReviewIds[idx] + ' 应位于保存状态旁（.editor-footer-status 内）');
+    assert(statusMatch[1].indexOf('class="project-save"') < statusMatch[1].indexOf('id="' + expectedReviewIds[idx] + '"'),
+      expectedReviewIds[idx] + ' 应紧跟在保存状态后');
+    assert(!controlsMatch[1].includes('export-review'),
+      expectedReviewIds[idx] + ' 不应再留在右侧控制区内');
+  });
+
+  const styleCss = readProjectFile('style.css');
+  const interfaceCss = readProjectFile('editor-interface.css');
+  assert.match(styleCss, /\.editor-footer\s*\{[^}]*--footer-control-height:\s*\d+px;/, '底栏应通过统一高度变量控制各控件高度');
+  assert.match(styleCss, /\.editor-footer\s+\.preview-zoom\s*\{[^}]*height:\s*var\(--footer-control-height\)/, '比例尺容器应采用统一底栏控件高度');
+  assert.match(styleCss, /\.footer-shortcuts\s*>\s*summary\s*\{[^}]*height:\s*var\(--footer-control-height\)/, '快捷键按钮应采用统一底栏控件高度');
+  assert.match(styleCss, /\.editor-footer\s+\.export-review\s*\{[^}]*height:\s*var\(--footer-control-height\)/, '底栏检查按钮应采用统一底栏控件高度');
+  assert.match(styleCss, /\.editor-footer\s+\.preview-zoom\s+\.custom-select-trigger\s*\{[^}]*border-radius:\s*0;/, '比例尺内下拉触发器不应套壳圆角');
+  assert(!/\.editor-footer\s+\.preview-zoom\s*\{/.test(interfaceCss), 'editor-interface.css 不应残留冲突的底栏比例尺覆盖样式');
+});
+
+test('设置提供默认关闭的毛玻璃效果开关，并在开启态覆盖浮层、弹窗与菜单且关闭态彻底无模糊', () => {
+  const prefsSrc = readProjectFile('js/editor-preferences.js');
+  const settingsSrc = readProjectFile('js/editor-settings.js');
+  const styleCss = readProjectFile('style.css');
+  const platformCss = readProjectFile('platform.css');
+  const transferCss = readProjectFile('transfer.css');
+  const projectDialogCss = readProjectFile('project-dialog.css');
+  const imageUploadCss = readProjectFile('image-upload.css');
+  const interfaceCss = readProjectFile('editor-interface.css');
+  const mobileCss = readProjectFile('mobile-lite.css');
+
+  assert.match(prefsSrc, /frostedGlass:\s*false/, '毛玻璃效果应默认关闭');
+  assert.match(prefsSrc, /root\.dataset\.editorGlass\s*=/, '应同步 data-editor-glass 属性到根节点');
+  assert.match(settingsSrc, /name="frostedGlass"[^>]*role="switch"/, '设置弹窗应提供毛玻璃效果开关');
+  assert.match(settingsSrc, /毛玻璃效果/, '设置弹窗应使用清晰中文名称「毛玻璃效果」');
+
+  // 关闭态（基础样式文件）不得残留任何无条件 backdrop-filter: blur
+  for (const [name, css] of [
+    ['style.css', styleCss],
+    ['platform.css', platformCss],
+    ['transfer.css', transferCss],
+    ['project-dialog.css', projectDialogCss],
+    ['image-upload.css', imageUploadCss],
+  ]) {
+    assert.doesNotMatch(css, /backdrop-filter:\s*blur\(/, name + ' 默认样式不应残留无条件毛玻璃模糊，应统一归入开关');
+  }
+  const interfaceBeforeGlass = interfaceCss.slice(0, interfaceCss.indexOf(':root[data-editor-glass="on"]'));
+  assert.doesNotMatch(interfaceBeforeGlass, /backdrop-filter:\s*blur\(/, 'editor-interface.css 默认样式不应残留无条件毛玻璃模糊');
+
+  // 开启态聚焦浮层/菜单/弹窗，不改动左栏、右栏与页眉底色
+  const glassBlock = interfaceCss.slice(interfaceCss.indexOf(':root[data-editor-glass="on"]'));
+  assert(glassBlock.length > 0, '增强毛玻璃变量应严格限定在 data-editor-glass="on" 下');
+  for (const selector of [
+    '.editor-choices',
+    '.custom-select-menu',
+    '.shortcut-hints',
+    '.context-menu',
+    '.toast',
+    '.editor-settings-dialog',
+    '.project-dialog',
+    '.export-review-dialog',
+    '.pm-dialog',
+    '.tutorial-bubble',
+    '.expander',
+    '#add-row-btn',
+  ]) {
+    assert(glassBlock.includes(selector), '增强毛玻璃应覆盖浮层与弹窗场景：' + selector);
+  }
+  for (const excluded of ['.editor-header', '.editor-left', '.editor-right', '.preview-toolbar']) {
+    assert(!glassBlock.includes(excluded), '左栏、右栏、页眉与预览栏应保持原样，不套毛玻璃：' + excluded);
+  }
+  assert.match(glassBlock, /prefers-reduced-transparency:\s*reduce/, '毛玻璃样式应兼容系统减少透明设置');
+  assert.match(glassBlock, /@supports\s+not\s*\(\s*\(backdrop-filter:/, '毛玻璃样式应提供不支持 backdrop-filter 时的降级方案');
+  assert.match(mobileCss, /:root\[data-layout="mobile-lite"\]\[data-editor-glass="on"\]/, '手机 Lite 版应支持毛玻璃开启态');
+  assert.match(mobileCss, /\.ml-popover-backdrop[\s\S]*?backdrop-filter:\s*none/, '手机版全屏遮罩不得开启模糊');
+  for (const [name, css] of [['style.css', styleCss], ['editor-interface.css', interfaceCss], ['mobile-lite.css', mobileCss]]) {
+    assert.doesNotMatch(css, /inset\s+0\s+1px\s+0\s+rgb\(255 255 255/, name + ' 控件与弹窗不应添加顶部白色泛光内边线');
+  }
+});
+
+test('纵向线路图版式切换器图标限宽且与下方控件保持合理间距，批量编辑具备支线切换入口', () => {
+  const styleCss = readProjectFile('style.css');
+  const platformCss = readProjectFile('platform.css');
+  const platformHtml = readProjectFile('platform.html');
+  const platformMain = readProjectFile('js/platform/main.js');
+
+  assert.match(styleCss + '\n' + platformCss, /\.vertical-variant-seg\s+\.seg-icon\s*\{[^}]*width:\s*1[4-8]px;[^}]*height:\s*1[4-8]px;/,
+    '纵向线路图切换器图标应限制为紧凑尺寸（14px～18px）');
+  assert.match(styleCss + '\n' + platformCss, /#vertical-layout-controls\s*\{[^}]*margin-bottom:\s*1[2-6]px;/,
+    '纵向版式与交换按钮区应与下方尺寸输入留出清晰间距');
+  assert(platformHtml.includes('id="batch-targets"'), '批量编辑弹窗应提供主线与支线切换栏');
+  assert(platformMain.includes('branch-batch-btn'), '支线卡片底部应提供批量编辑快捷入口');
+});
+
+test('导向画布通过 #canvas-scroll 对称留白容纳左右行控件，不在内层 #canvas-area 设偏心 padding 导致偏移', () => {
+  const styleCss = readProjectFile('style.css');
+  assert.doesNotMatch(styleCss, /#canvas-area\s*\{[^}]*padding-(?:left|right):/,
+    '内层 #canvas-area 不得设置横向 padding，否则会使 PreviewZoom 居中偏移');
+  const scrollMatch = styleCss.match(/#canvas-scroll\s*\{[^}]*padding:\s*24px\s+(\d+)px;/);
+  assert.ok(scrollMatch && Number(scrollMatch[1]) >= 72,
+    '#canvas-scroll 应采用不少于 72px 的左右对称留白，同时容纳左侧行手柄与右侧行操作按钮');
+});
+
+
+

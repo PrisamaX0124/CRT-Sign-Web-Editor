@@ -77,6 +77,26 @@
       stations: stations,
     };
   }
+  function normalizeBranchSides(stations, branches, dir) {
+    if (!branches.length) return branches;
+    var indexOf = function (id) {
+      var idx = stations.findIndex(function (s) { return s.id === id; });
+      return idx >= 0 ? idx : 0;
+    };
+    if (branches.length === 1) {
+      var j = indexOf(branches[0].junctionId);
+      var mid = (stations.length - 1) / 2;
+      var side = j < mid ? -1 : j > mid ? 1 : (branches[0].side === 1 || branches[0].side === -1 ? branches[0].side : dir);
+      return branches[0].side === side ? branches : [Object.assign({}, branches[0], { side: side })];
+    }
+    var j0 = indexOf(branches[0].junctionId), j1 = indexOf(branches[1].junctionId);
+    var s0 = j0 <= j1 ? -1 : 1;
+    var s1 = -s0;
+    return [
+      branches[0].side === s0 ? branches[0] : Object.assign({}, branches[0], { side: s0 }),
+      branches[1].side === s1 ? branches[1] : Object.assign({}, branches[1], { side: s1 }),
+    ];
+  }
   function allStationsFrom(stations, branches) {
     var list = stations.slice();
     (branches || []).forEach(function (b) {
@@ -96,9 +116,10 @@
     });
     var mainIds = new Set(stations.map(function (s) { return s.id; }));
     var branchIds = new Set();
-    var branches = (Array.isArray(value.branches) ? value.branches : []).slice(0, MAX_BRANCHES).map(function (record, index) {
+    var dir = value.direction === 1 ? 1 : -1;
+    var branches = normalizeBranchSides(stations, (Array.isArray(value.branches) ? value.branches : []).slice(0, MAX_BRANCHES).map(function (record, index) {
       return branch(record, index, city, ids, mainIds, branchIds, stations[0].id);
-    }).filter(Boolean);
+    }).filter(Boolean), dir);
     var combinedStations = allStationsFrom(stations, branches);
     const informationVariant = value.informationVariant === 'narrow' ? 'narrow' : 'wall';
     // 横向尺寸固定，切换款式时仍要保留上次设置的纵向高度。
@@ -368,15 +389,18 @@
     var existing = state.branches || [];
     if (existing.length >= MAX_BRANCHES) return state;
     var main = state.stations;
+    var defaultIdx = existing.length === 1 && existing[0].side === -1
+      ? Math.min(main.length - 1, Math.max(0, Math.floor((main.length * 2) / 3)))
+      : Math.min(main.length - 1, Math.max(0, Math.floor(main.length / 3)));
     var junctionId = options.junctionId && main.some(function (s) { return s.id === options.junctionId; })
       ? options.junctionId
-      : main[Math.min(main.length - 1, Math.max(0, Math.floor(main.length / 3)))].id;
+      : main[defaultIdx].id;
     var junctionIdx = main.findIndex(function (s) { return s.id === junctionId; });
     var side = options.side === 1 || options.side === -1
       ? options.side
       : existing.length === 1
         ? -existing[0].side
-        : (junctionIdx <= main.length / 2 ? -1 : 1);
+        : (junctionIdx <= (main.length - 1) / 2 ? -1 : 1);
     var baseCode = existing.length === 0 ? 41 : 51;
     var stations = Array.isArray(options.stations) && options.stations.length
       ? options.stations
@@ -436,6 +460,21 @@
     if (!target || target.stations.length < 2) return state;
     var branches = existing.map(function (b) {
       return b.id === branchId ? Object.assign({}, b, { stations: b.stations.slice().reverse() }) : b;
+    });
+    return settings(state, { branches: branches, routeLayout: 'responsive' });
+  }
+  function reorderBranchStation(state, branchId, id, gap) {
+    var existing = state.branches || [];
+    var target = existing.find(function (b) { return b.id === branchId; });
+    if (!target) return state;
+    var from = target.stations.findIndex(function (s) { return s.id === id; });
+    if (from < 0 || !Number.isInteger(gap) || gap < 0 || gap > target.stations.length) return state;
+    var to = gap > from ? gap - 1 : gap;
+    if (to === from) return state;
+    var list = target.stations.slice(), item = list.splice(from, 1)[0];
+    list.splice(to, 0, item);
+    var branches = existing.map(function (b) {
+      return b.id === branchId ? Object.assign({}, b, { stations: list }) : b;
     });
     return settings(state, { branches: branches, routeLayout: 'responsive' });
   }
@@ -510,9 +549,8 @@
     return stations;
   }
 
-  function applyStationTable(state, text) {
-    const stations = parseStations(text, state.city);
-    const remaining = new Set(state.stations);
+  function matchStationIds(stations, existingStations) {
+    const remaining = new Set(existingStations || []);
     const matched = new Set();
     // 先匹配站名，避免同号线路中改名的站点占用其他站的位置记录。
     for (const requireName of [true, false]) {
@@ -525,9 +563,49 @@
         remaining.delete(previous);
       }
     }
-    const current = stations.find(item => item.id === state.currentId && !item.unopened)
-      || stations.find(item => !item.unopened) || stations[0];
-    return settings(state, { stations, currentId: current.id, routeLayout: 'responsive' });
+    return stations;
+  }
+
+  function applyStationTable(state, text, branchId) {
+    const stations = parseStations(text, state.city);
+    if (!branchId || branchId === 'main') {
+      matchStationIds(stations, state.stations);
+      const currentFound = findStation(state, state.currentId);
+      const currentId = currentFound && currentFound.branch
+        ? state.currentId
+        : (stations.find(item => item.id === state.currentId && !item.unopened)
+          || stations.find(item => !item.unopened) || stations[0]).id;
+      return settings(state, { stations, currentId, routeLayout: 'responsive' });
+    }
+    const existingBranches = state.branches || [];
+    const targetBranch = existingBranches.find(item => item.id === branchId);
+    if (!targetBranch) throw new Error('找不到目标支线');
+    matchStationIds(stations, targetBranch.stations);
+    const branches = existingBranches.map(item => item.id === branchId ? Object.assign({}, item, { stations }) : item);
+    const currentFound = findStation(state, state.currentId);
+    let currentId = state.currentId;
+    if (currentFound && currentFound.branch && currentFound.branch.id === branchId) {
+      const kept = stations.find(item => item.id === state.currentId && !item.unopened)
+        || stations.find(item => !item.unopened)
+        || state.stations.find(item => item.id === targetBranch.junctionId && !item.unopened)
+        || state.stations.find(item => !item.unopened)
+        || stations[0];
+      currentId = kept.id;
+    }
+    return settings(state, { branches, currentId, routeLayout: 'responsive' });
+  }
+
+  function applyStationTables(state, updates) {
+    let next = state;
+    if (updates && typeof updates.main === 'string') {
+      next = applyStationTable(next, updates.main, 'main');
+    }
+    if (updates && updates.branches && typeof updates.branches === 'object') {
+      for (const [branchId, text] of Object.entries(updates.branches)) {
+        if (typeof text === 'string') next = applyStationTable(next, text, branchId);
+      }
+    }
+    return next;
   }
   global.PlatformState = {
     MAX_BRANCHES: MAX_BRANCHES,
@@ -535,12 +613,13 @@
     patchStation: patchStation, addStation: addStation,
     addBranch: addBranch, patchBranch: patchBranch, removeBranch: removeBranch,
     addBranchStation: addBranchStation, reverseBranchStations: reverseBranchStations,
+    reorderBranchStation: reorderBranchStation,
     setVerticalVariant: setVerticalVariant, swapVerticalColumns: swapVerticalColumns,
     verticalGeometry: verticalGeometry, verticalColumnDirections: verticalColumnDirections,
     removeStation: removeStation, removeStations: removeStations, moveStation: moveStation, replaceStations: replaceStations,
     serializeStations: serializeStations, deserializeStations: deserializeStations, pasteStations: pasteStations,
     reorderStation: reorderStation, reverseStations: reverseStations,
-    neighbors: neighbors, parseTransfers: parseTransfers, formatTransfers: formatTransfers, parseStations: parseStations, applyStationTable,
+    neighbors: neighbors, parseTransfers: parseTransfers, formatTransfers: formatTransfers, parseStations: parseStations, applyStationTable, applyStationTables,
     setHangingLength: setHangingLength, setHangingHeight: setHangingHeight,
     setElementOffset: setElementOffset, nudgeElement: nudgeElement, resetElement: resetElement,
     nudgeElements: nudgeElements, resetElements: resetElements, validElementKey: validElementKey,

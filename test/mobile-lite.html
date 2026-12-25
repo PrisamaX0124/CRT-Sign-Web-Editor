@@ -168,7 +168,15 @@
           const backdropStyle = win.getComputedStyle(doc.querySelector('.ml-popover-backdrop'));
           assert(!backdropStyle.backdropFilter || backdropStyle.backdropFilter === 'none', '全屏遮罩不应启用 backdrop-filter 模糊以免手机端掉帧');
           const exportStyle = win.getComputedStyle(exportSheet);
-          assert(exportStyle.backdropFilter && exportStyle.backdropFilter.includes('blur('), '手机端浮层应具备轻量毛玻璃质感');
+          assert(!exportStyle.backdropFilter || exportStyle.backdropFilter === 'none', '毛玻璃默认关闭时手机端浮层不应启用模糊');
+          win.EditorPreferences?.save({ ...win.EditorPreferences.read(), frostedGlass: true });
+          await repaint(win);
+          const glassExportStyle = win.getComputedStyle(exportSheet);
+          const glassBackdropStyle = win.getComputedStyle(doc.querySelector('.ml-popover-backdrop'));
+          assert(glassExportStyle.backdropFilter && glassExportStyle.backdropFilter.includes('blur('), '开启毛玻璃后手机端浮层应具备轻量毛玻璃质感');
+          assert(!glassBackdropStyle.backdropFilter || glassBackdropStyle.backdropFilter === 'none', '开启毛玻璃后手机端全屏遮罩仍不得启用模糊');
+          win.EditorPreferences?.save({ ...win.EditorPreferences.read(), frostedGlass: false });
+          await repaint(win);
           const activeScale = exportSheet.querySelector('[data-ml-scale][aria-pressed="true"]');
           assert(activeScale && activeScale.dataset.mlScale === '2', '默认导出倍率应为 2×');
           assert(!exportSheet.textContent.includes('SVG') && !exportSheet.textContent.includes('图床') && !exportSheet.textContent.includes('批量生成'),
@@ -328,7 +336,27 @@
         doc.querySelector('[data-ml-tab="stations"]').click();
         await repaint(win);
         const locateBtn = doc.querySelector('#station-list .station-item .station-current:not(:disabled)');
-        assert(isVisible(win, locateBtn), '手机端站点列表应常显「设为本站」按钮');
+        assert(isVisible(win, locateBtn), '手机端站点列表应常显圆形站号设本站按钮');
+
+        // Lite 版长按并拖拽应能调整站序，短按滑动不应误触发拖拽
+        await new Promise(resolve => setTimeout(resolve, 320));
+        const sList = doc.getElementById('station-list');
+        const firstStationId = win.App.state.stations[0].id;
+        const c0 = sList.children[0], c1 = sList.children[1];
+        const r0 = c0.getBoundingClientRect(), r1 = c1.getBoundingClientRect();
+        c0.dispatchEvent(new win.PointerEvent('pointerdown', { bubbles: true, pointerId: 91, button: 0, pointerType: 'touch', clientX: r0.left + 60, clientY: r0.top + 16 }));
+        doc.dispatchEvent(new win.PointerEvent('pointermove', { bubbles: true, pointerId: 91, pointerType: 'touch', clientX: r0.left + 60, clientY: r1.bottom - 4 }));
+        doc.dispatchEvent(new win.PointerEvent('pointerup', { bubbles: true, pointerId: 91, pointerType: 'touch', clientX: r0.left + 60, clientY: r1.bottom - 4 }));
+        assert(win.App.state.stations[0].id === firstStationId, 'Lite 版短按直接滑动应保留滚动而不触发站序拖拽');
+        c0.dispatchEvent(new win.PointerEvent('pointerdown', { bubbles: true, pointerId: 92, button: 0, pointerType: 'touch', clientX: r0.left + 60, clientY: r0.top + 16 }));
+        await new Promise(resolve => setTimeout(resolve, 320));
+        assert(doc.querySelector('.station-drag-ghost'), 'Lite 版长按后应浮起站点卡片进入拖拽态');
+        const r1Live = c1.getBoundingClientRect();
+        doc.dispatchEvent(new win.PointerEvent('pointermove', { bubbles: true, pointerId: 92, pointerType: 'touch', clientX: r0.left + 60, clientY: r1Live.bottom - 4 }));
+        doc.dispatchEvent(new win.PointerEvent('pointerup', { bubbles: true, pointerId: 92, pointerType: 'touch', clientX: r0.left + 60, clientY: r1Live.bottom - 4 }));
+        assert(win.App.state.stations[1].id === firstStationId, 'Lite 版长按并拖拽应成功改变站序');
+        win.App.undo();
+        assert(win.App.state.stations[0].id === firstStationId, '撤销应恢复 Lite 版长按拖拽前的站序');
 
         const batchEditBtn = doc.getElementById('batch-stations');
         assert(isVisible(win, batchEditBtn), 'Lite 版应保留批量编辑站点入口');

@@ -385,15 +385,16 @@
 
   function updateSegmentedIndicator(container, animate) {
     if (!container || !container.isConnected) return;
-    const active = container.querySelector(':scope > button[aria-selected="true"], :scope > button[aria-pressed="true"], :scope > button.active');
+    const active = container.querySelector(':scope > button[aria-selected="true"], :scope > button[aria-pressed="true"], :scope > button.active, :scope > .library-branch-tab > button[aria-pressed="true"]');
     if (!active || active.hidden || !active.offsetWidth) {
       container.style.setProperty('--seg-opacity', '0');
       return;
     }
-    const left = active.offsetLeft;
-    const width = active.offsetWidth;
-    const top = active.offsetTop;
-    const height = active.offsetHeight;
+    const target = active.closest?.('.library-branch-tab') || active;
+    const left = target.offsetLeft;
+    const width = target.offsetWidth;
+    const top = target.offsetTop;
+    const height = target.offsetHeight;
     if (!animate) container.classList.add('seg-instant');
     container.style.setProperty('--seg-left', left + 'px');
     container.style.setProperty('--seg-top', top + 'px');
@@ -419,6 +420,7 @@
     observer.observe(container, {
       subtree: true,
       childList: true,
+      characterData: true,
       attributes: true,
       attributeFilter: ['aria-selected', 'aria-pressed', 'class', 'hidden'],
     });

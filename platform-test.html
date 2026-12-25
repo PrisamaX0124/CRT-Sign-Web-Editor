@@ -998,23 +998,36 @@
       bitmap.close();
       restore();
     });
-    await test('支线交互与渲染：最多两条支线、引出站切换、行车方向染色、主线垫高独立于本站吊板及文字换乘球棍圆形', async function () {
+    await test('支线交互与渲染：左栏支线独立选项卡、悬浮删除二次确认、引出站切换、行车方向染色与文字换乘球棍圆形', async function () {
       restore();
       A.deselect();
       var addBtn = $('add-branch');
-      assert(addBtn && !addBtn.disabled && $('branch-count').textContent.includes('0 / 2'), '初始应允许添加支线');
+      var stationsTab = $('library-tab-stations');
+      var presetsTab = $('library-tab-presets');
+      assert(addBtn && !addBtn.disabled && !addBtn.hidden && stationsTab.textContent === '站点' && presetsTab.textContent === '预设', '无支线时左栏应显示「站点」「预设」及「添加支线」按钮');
       addBtn.click();
-      assert(A.state.branches.length === 1 && $('branch-count').textContent.includes('1 / 2'), '点击应添加第一条支线');
+      assert(A.state.branches.length === 1 && stationsTab.textContent === '主线', '添加支线后左栏首项应切换为「主线」');
       var branchId = A.state.branches[0].id;
+      var branchTabBtn = d.querySelector('#library-tabs [data-library="branch:' + branchId + '"]');
+      assert(branchTabBtn && branchTabBtn.getAttribute('aria-pressed') === 'true' && !$('branch-library').hidden && $('station-library').hidden, '新增支线后应自动切入该支线专属选项卡');
       var junctionSelect = $('branch-junction-' + branchId);
       junctionSelect.value = A.state.stations[3].id;
       junctionSelect.dispatchEvent(new w.Event('change', { bubbles: true }));
-      assert(A.state.branches[0].junctionId === A.state.stations[3].id, '应可更改支线引出站');
-      var sideSelect = $('branch-side-' + branchId);
-      sideSelect.value = '-1';
-      sideSelect.dispatchEvent(new w.Event('change', { bubbles: true }));
+      assert(A.state.branches[0].junctionId === A.state.stations[3].id && A.state.branches[0].side === -1, '更改引出站后应自动决定支线延伸侧');
+      assert(!$('branch-side-' + branchId), '支线面板不应再提供手动延伸向设置');
       A.update(function (st) { return S.settings(st, { direction: -1, currentId: st.stations[5].id }); });
       assert($('platform-svg').querySelector('[data-role="branch-active-line"]'), '行车方向一致且未驶过引出站时支线应染色');
+      // 验证支线站点也支持同款拖拽重排
+      var bList = d.querySelector('.branch-card[data-branch-id="' + branchId + '"] .branch-stations');
+      var bFirstId = A.state.branches[0].stations[0].id;
+      var bCard0 = bList.children[0], bCard1 = bList.children[1];
+      var bR0 = bCard0.getBoundingClientRect(), bR1 = bCard1.getBoundingClientRect();
+      bCard0.dispatchEvent(new w.PointerEvent('pointerdown', { bubbles: true, pointerId: 77, button: 0, pointerType: 'mouse', clientX: bR0.left + 40, clientY: bR0.top + 10 }));
+      d.dispatchEvent(new w.PointerEvent('pointermove', { bubbles: true, pointerId: 77, pointerType: 'mouse', clientX: bR0.left + 40, clientY: bR1.bottom - 4 }));
+      d.dispatchEvent(new w.PointerEvent('pointerup', { bubbles: true, pointerId: 77, pointerType: 'mouse', clientX: bR0.left + 40, clientY: bR1.bottom - 4 }));
+      assert(A.state.branches[0].stations[1].id === bFirstId, '支线站点列表应支持与主线一致的拖拽重排');
+      A.undo();
+      assert(A.state.branches[0].stations[0].id === bFirstId, '撤销应恢复支线站点顺序');
       var cardNode = d.querySelector('.branch-card[data-branch-id="' + branchId + '"]');
       var detailsNode = cardNode.querySelector('.branch-settings-details');
       assert(detailsNode && detailsNode.classList.contains('animated-details') && detailsNode.querySelector('.details-collapse'), '支线折叠设置面板应接入动画折叠控件');
@@ -1039,9 +1052,19 @@
       assert(branchedRouteRatio < stationBarRatio, '有支线时全线吊板主线应垫高，本站吊板保持原高度');
       d.querySelector('[data-mode="route"]').click();
       addBtn.click();
-      assert(A.state.branches.length === 2 && addBtn.disabled, '最多两条支线，达到上限后应禁用添加按钮');
+      assert(A.state.branches.length === 2 && addBtn.disabled && addBtn.hidden, '最多两条支线，达到上限后应禁用并隐藏添加按钮');
+      var secondId = A.state.branches[1].id;
+      var secondRemoveBtn = d.querySelector('.library-branch-tab[data-branch-id="' + secondId + '"] .library-tab-remove');
+      assert(secondRemoveBtn, '支线选项卡应提供删除按钮');
+      secondRemoveBtn.click();
+      assert($('branch-delete-dialog').open && A.state.branches.length === 2, '点击删除按钮应先弹出二次确认框而不立即删除');
+      $('branch-delete-cancel').click();
+      assert(!$('branch-delete-dialog').open && A.state.branches.length === 2, '取消二次确认应保留支线');
+      secondRemoveBtn.click();
+      $('branch-delete-confirm').click();
+      assert(!$('branch-delete-dialog').open && A.state.branches.length === 1 && !addBtn.disabled, '确认删除后应移除支线并恢复添加入口');
       A.undo();
-      assert(A.state.branches.length === 1 && !addBtn.disabled, '撤销应恢复支线数量');
+      assert(A.state.branches.length === 2, '撤销应恢复已删除支线');
       restore();
     });
     await test('自动保存可恢复完整项目，页面离开前刷盘', async function () {

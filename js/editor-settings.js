@@ -37,6 +37,12 @@
               <label><input type="radio" name="canvas" value="plain"><span><span class="settings-sample canvas-plain" aria-hidden="true"></span><span class="settings-choice-label">纯色</span></span></label>
             </div>
           </fieldset>
+          <div class="settings-card settings-card-appearance">
+            <label class="settings-option">
+              <span><strong>毛玻璃效果</strong><small>为弹窗、下拉菜单、右键菜单、悬浮工具栏与提示启用通透磨砂质感。关闭后所有弹层与背景遮罩均不模糊。</small></span>
+              <input class="settings-switch" type="checkbox" name="frostedGlass" role="switch">
+            </label>
+          </div>
         </section>
         <section class="settings-section" aria-labelledby="settings-interaction">
           <h3 id="settings-interaction">操作与帮助</h3>
@@ -174,6 +180,7 @@
     form.elements.theme.value = saved.theme;
     form.elements.canvas.value = saved.canvas;
     form.elements.motion.checked = saved.motion === 'reduced';
+    form.elements.frostedGlass.checked = saved.frostedGlass;
     form.elements.showTutorial.checked = saved.showTutorial;
   }
 
@@ -187,6 +194,7 @@
       theme: form.elements.theme.value,
       canvas: form.elements.canvas.value,
       motion: form.elements.motion.checked ? 'reduced' : 'system',
+      frostedGlass: form.elements.frostedGlass.checked,
       showTutorial: form.elements.showTutorial.checked,
     });
     showStatus(saved, '设置已保存');

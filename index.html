@@ -12,16 +12,16 @@
       if (favicon?.dataset.transferHref) favicon.href = favicon.dataset.transferHref;
     }
   </script>
-  <script src="js/editor-preferences.js?v=a5dec62c88ac"></script>
+  <script src="js/editor-preferences.js?v=e00c6ecbce8a"></script>
   <link rel="preload" href="fonts-subsets/MiSans-Regular/00.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="fonts.css?v=fdf72247cc96">
-  <link rel="stylesheet" href="style.css?v=e4eee72c1294">
-  <link rel="stylesheet" href="platform.css?v=da6922459770">
-  <link rel="stylesheet" href="transfer.css?v=ab1def54df64">
-  <link rel="stylesheet" href="project-dialog.css?v=95fecd011ee2">
-  <link rel="stylesheet" href="image-upload.css?v=acaca4cf84e1">
-  <link rel="stylesheet" href="editor-interface.css?v=28f6051f110c">
-  <link rel="stylesheet" href="mobile-lite.css?v=25563022cfc0">
+  <link rel="stylesheet" href="style.css?v=a7ee0b8c4b41">
+  <link rel="stylesheet" href="platform.css?v=b30a7458e483">
+  <link rel="stylesheet" href="transfer.css?v=37ddac1f5c28">
+  <link rel="stylesheet" href="project-dialog.css?v=95473e3c30f5">
+  <link rel="stylesheet" href="image-upload.css?v=bafe4eba611a">
+  <link rel="stylesheet" href="editor-interface.css?v=f165aef67a78">
+  <link rel="stylesheet" href="mobile-lite.css?v=d58aa333f2a3">
 </head>
 <body class="editor-page" data-editor="guidance">
 
@@ -148,10 +148,11 @@
             <span role="status">本地自动保存</span>
             <button type="button" hidden>备份项目 JSON</button>
           </div>
+          <span class="editor-footer-divider" aria-hidden="true"></span>
+          <button type="button" class="export-review" id="guidance-review">导出前检查</button>
           <span id="selection-status" class="selection-status" role="status"></span>
         </div>
         <div class="editor-footer-controls">
-          <button type="button" class="export-review" id="guidance-review">导出前检查</button>
           <details class="footer-shortcuts">
             <summary>快捷键</summary>
             <div class="shortcut-hints" aria-label="快捷操作说明">
@@ -202,7 +203,7 @@
           <button type="button" class="btn image-export-copy" id="guidance-copy-png" data-control-icon="copy" aria-label="复制 PNG" title="将当前倍率 PNG 复制到剪贴板"><span class="control-hint" aria-hidden="true"><span>复制 PNG</span></span></button>
         </div>
         <div class="image-export-secondary">
-          <button type="button" class="btn" id="guidance-export-svg">导出 SVG</button>
+          <button type="button" class="btn" id="guidance-export-svg" data-control-icon="export-svg">导出 SVG</button>
         </div>
       </div>
       <input type="file" id="guidance-project-file" accept=".json,application/json" hidden>
@@ -281,9 +282,10 @@
             <span role="status">本地自动保存</span>
             <button type="button" hidden>备份项目 JSON</button>
           </div>
+          <span class="editor-footer-divider" aria-hidden="true"></span>
+          <button type="button" class="export-review" id="transfer-review">导出前检查</button>
         </div>
         <div class="editor-footer-controls">
-          <button type="button" class="export-review" id="transfer-review">导出前检查</button>
           <details class="footer-shortcuts">
             <summary>快捷键</summary>
             <div class="shortcut-hints" aria-label="快捷操作说明">
@@ -404,7 +406,7 @@
           <button type="button" class="btn image-export-copy" id="transfer-copy-png" data-control-icon="copy" aria-label="复制 PNG" title="将当前倍率 PNG 复制到剪贴板"><span class="control-hint" aria-hidden="true"><span>复制 PNG</span></span></button>
         </div>
         <div class="image-export-secondary">
-          <button type="button" class="btn" id="transfer-export-vector">导出 SVG</button>
+          <button type="button" class="btn" id="transfer-export-vector" data-control-icon="export-svg">导出 SVG</button>
         </div>
       </div>
       <input type="file" id="transfer-project-import-file" accept=".json,application/json" hidden>
@@ -428,11 +430,11 @@
   <script src="js/render.js?v=21e2c804fa4f"></script>
   <script src="js/editor-motion.js?v=de6c62607d3a"></script>
   <script src="js/editor-loader.js?v=5a05ea5478cf"></script>
-  <script src="js/editor-controls.js?v=4f1d9cd68a65"></script>
+  <script src="js/editor-controls.js?v=802000529b13"></script>
   <script src="js/context-menu.js?v=2bf64d2dee30"></script>
   <script src="js/notifications.js?v=3753fb2d6028"></script>
   <script src="js/editor-workflow.js?v=833fe81bdb1f"></script>
-  <script src="js/editor-panels.js?v=9bcdebbfe14f"></script>
+  <script src="js/editor-panels.js?v=e7642e215b48"></script>
   <script src="js/property-tabs.js?v=3bf1ec5addf4"></script>
   <script src="js/preview-zoom.js?v=7b5ca567f6e8"></script>
   <script src="js/element-alignment.js?v=a31b896e9f69"></script>
@@ -477,7 +479,7 @@
   <script src="js/transfer/state.js?v=a7fcd6608db0"></script>
   <script src="js/transfer/render.js?v=74cf76bb31c9"></script>
   <script src="js/transfer/main.js?v=da93b868a78f"></script>
-  <script src="js/editor-settings.js?v=b75c29247902"></script>
+  <script src="js/editor-settings.js?v=ae4a3bcfc8ee"></script>
   <script src="js/mobile-lite.js?v=fe7ff6a777be"></script>
   <script src="js/editor-tutorial.js?v=9ab5436f5730"></script>
 </body>
