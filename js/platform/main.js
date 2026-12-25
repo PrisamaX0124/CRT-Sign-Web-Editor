@@ -136,7 +136,17 @@
   });
   function live() { return S.findStation(App.state, App.selectedId)?.station || App.state.stations[0]; }
   function snapshot() { return { state: App.state, selectedId: App.selectedId, selectedKey: App.selectedKey, selectionKeys: App.selectedKeys(), anchorKey: App.anchorKey }; }
-  function findElement(key) { return App.scene && (App.scene.elements || []).find(function (item) { return item.key === key; }); }
+  var sceneElementMap = null, sceneElementSource = null;
+  function findElement(key) {
+    if (!key || !App.scene) return null;
+    if (sceneElementSource !== App.scene) {
+      sceneElementSource = App.scene;
+      sceneElementMap = new Map();
+      var list = App.scene.elements || [];
+      for (var i = 0; i < list.length; i++) sceneElementMap.set(list[i].key, list[i]);
+    }
+    return sceneElementMap.get(key) || null;
+  }
   function selectedVisibleKeys() { return App.selectedKeys().filter(findElement); }
   function stationIdFromKey(key) { var s = S.allStations(App.state).find(function (s) { return key === 'route:' + s.id || key === 'vertical:left:' + s.id || key === 'vertical:right:' + s.id || key === 'vertical:transfer:' + s.id; }); return s ? s.id : null; }
   function stationKey(id, state) {
@@ -205,9 +215,52 @@
       else highlight.remove();
     });
   }
+  var interactionFrame = 0;
+  function schedulePaintInteraction() {
+    var scroller = $('platform-preview-scroll');
+    if (scroller.dataset.zoomTransition === 'true' || scroller.dataset.dragging === 'true') return;
+    if (!interactionFrame) {
+      interactionFrame = global.requestAnimationFrame(function () {
+        interactionFrame = 0;
+        paintInteraction();
+      });
+    }
+  }
+  function currentPreviewScale(svg) {
+    var w = parseFloat(svg.style.width);
+    if (!(w > 0)) w = svg.getBoundingClientRect().width;
+    return w / App.scene.output.width;
+  }
+  function paintHover() {
+    if (!App.scene) return;
+    var scroller = $('platform-preview-scroll');
+    if (scroller.dataset.zoomTransition === 'true' || scroller.dataset.dragging === 'true') return;
+    var el = $('element-hover-outline');
+    var key = App.selectionKeys.indexOf(App.hoverKey) >= 0 ? null : App.hoverKey;
+    var item = findElement(key);
+    el.hidden = !item;
+    if (!item) return;
+    var scale = currentPreviewScale($('platform-svg')), frame = App.scene.frame, b = item.box;
+    var left = (b.x * frame.scale + frame.x) * scale - 3;
+    var top = (b.y * frame.scale + frame.y) * scale - 3;
+    var width = b.width * frame.scale * scale + 6;
+    var height = b.height * frame.scale * scale + 6;
+    el.style.left = left + 'px';
+    el.style.top = top + 'px';
+    el.style.width = width + 'px';
+    el.style.height = height + 'px';
+    el.dataset.compact = String(width < 28 || height < 24);
+  }
   function paintInteraction() {
     if (!App.scene) return;
-    var svg = $('platform-svg'), paper = $('platform-paper'), scale = svg.getBoundingClientRect().width / App.scene.output.width, frame = App.scene.frame;
+    var scroller = $('platform-preview-scroll');
+    if (scroller.dataset.zoomTransition === 'true' || scroller.dataset.dragging === 'true') return;
+    var svg = $('platform-svg'), paper = $('platform-paper'), frame = App.scene.frame;
+    // 先集中读取布局指标，再集中写入选框样式，避免写后读触发同步回流。
+    var paperRect = paper.getBoundingClientRect();
+    var scale = (parseFloat(svg.style.width) || paperRect.width) / App.scene.output.width;
+    var viewport = scroller.getBoundingClientRect();
+    var scrollerClientW = scroller.clientWidth, scrollerClientH = scroller.clientHeight;
     function outline(el, key) {
       var item = findElement(key); el.hidden = !item; if (!item) return null;
       var b = item.box;
@@ -256,11 +309,18 @@
       }
     }
     var toolbar = $('platform-element-toolbar'), item = findElement(App.selectedKey);
-    var anchor = $('element-selection-outline').getBoundingClientRect();
-    var scroller = $('platform-preview-scroll');
-    var viewport = scroller.getBoundingClientRect();
-    var right = viewport.left + scroller.clientWidth, bottom = viewport.top + scroller.clientHeight;
-    var visible = item && anchor.bottom >= viewport.top && anchor.top <= bottom && anchor.right >= viewport.left && anchor.left <= right;
+    if (!item || !primaryRect) {
+      global.EditorMotion.setToolbarVisible(toolbar, false);
+      return;
+    }
+    var anchor = {
+      left: paperRect.left + primaryRect.left,
+      top: paperRect.top + primaryRect.top,
+      right: paperRect.left + primaryRect.right,
+      bottom: paperRect.top + primaryRect.bottom,
+    };
+    var right = viewport.left + scrollerClientW, bottom = viewport.top + scrollerClientH;
+    var visible = anchor.bottom >= viewport.top && anchor.top <= bottom && anchor.right >= viewport.left && anchor.left <= right;
     global.EditorMotion.setToolbarVisible(toolbar, !!visible);
     if (!visible) return;
     $('toolbar-element-label').textContent = keys.length > 1 ? '已选 ' + keys.length + ' 个元素' : item.label;
@@ -275,7 +335,7 @@
     var area = document.querySelector('.platform-preview').getBoundingClientRect();
     var left = Math.max(8, Math.min(anchor.left - area.left, right - area.left - toolbar.offsetWidth - 8));
     var top = anchor.bottom - area.top + 8;
-    var toolBottom = bottom - parseFloat(getComputedStyle(scroller).paddingBottom) - area.top;
+    var toolBottom = bottom - (parseFloat(getComputedStyle(scroller).paddingBottom) || 0) - area.top;
     if (top + toolbar.offsetHeight > toolBottom) top = anchor.top - area.top - toolbar.offsetHeight - 8;
     top = Math.max(viewport.top - area.top + 4, Math.min(top, toolBottom - toolbar.offsetHeight));
     global.EditorMotion.placeToolbar(toolbar, left, top, App.selectedKey);
@@ -500,12 +560,61 @@
     junctionSelect.id = 'branch-junction-' + branchId;
     junctionLabel.htmlFor = junctionSelect.id;
     junctionSelect.addEventListener('change', function () {
-      if (App.update(function (state) { return S.patchBranch(state, branchId, { junctionId: junctionSelect.value }); })) {
+      var result = null;
+      App.update(function (state) {
+        result = S.tryPatchBranch(state, branchId, { junctionId: junctionSelect.value });
+        return result.ok ? result.state : state;
+      });
+      if (!result) return;
+      if (!result.ok) {
+        var cur = getBranch();
+        if (cur) junctionSelect.value = cur.junctionId;
+        notice(result.reason, 'warning');
+        return;
+      }
+      if (result.linkedBranchName) {
+        var dirLabel = result.linkedSide === -1 ? '向左' : '向右';
+        notice('已更改引出站，并联动将「' + result.linkedBranchName + '」调整为' + dirLabel + '延伸以避免重叠', 'info');
+      } else if (result.autoAdjustedSelfSide) {
+        var selfLabel = result.autoAdjustedSelfSide === -1 ? '向左' : '向右';
+        notice('已更改引出站，并自动调整为' + selfLabel + '延伸以避免与另一条支线重叠', 'info');
+      } else {
         notice('已更改支线引出车站', 'success');
       }
     });
     junctionField.append(junctionLabel, junctionSelect);
-    controls.append(junctionField);
+
+    var sideField = document.createElement('div');
+    sideField.className = 'branch-control-field';
+    var sideLabel = document.createElement('label');
+    sideLabel.textContent = '延伸向';
+    var sideSelect = document.createElement('select');
+    sideSelect.id = 'branch-side-' + branchId;
+    sideLabel.htmlFor = sideSelect.id;
+    sideSelect.append(new Option('往首站侧 ←', '-1'), new Option('往末站侧 →', '1'));
+    sideSelect.addEventListener('change', function () {
+      var nextSide = Number(sideSelect.value);
+      var result = null;
+      App.update(function (state) {
+        result = S.tryPatchBranch(state, branchId, { side: nextSide });
+        return result.ok ? result.state : state;
+      });
+      if (!result) return;
+      if (!result.ok) {
+        var cur = getBranch();
+        if (cur) sideSelect.value = String(cur.side);
+        notice(result.reason, 'warning');
+        return;
+      }
+      if (result.linkedBranchName) {
+        var otherDir = result.linkedSide === -1 ? '向左' : '向右';
+        notice('已切换延伸方向，并联动将「' + result.linkedBranchName + '」调整为' + otherDir + '延伸以避免重叠', 'info');
+      } else {
+        notice('已更改支线延伸方向', 'success');
+      }
+    });
+    sideField.append(sideLabel, sideSelect);
+    controls.append(junctionField, sideField);
 
     // 折叠区：斜臂文字线路牌与独立线路色，保持界面扁平清爽
     var details = document.createElement('details');
@@ -686,7 +795,16 @@
     addStopBtn.textContent = '＋ 添加支线站';
     addStopBtn.addEventListener('click', function () {
       var prev = App.state;
-      if (!App.update(function (state) { return S.addBranchStation(state, branchId); })) return;
+      var result = null;
+      App.update(function (state) {
+        result = S.tryAddBranchStation(state, branchId);
+        return result.ok ? result.state : state;
+      });
+      if (!result) return;
+      if (!result.ok) {
+        notice(result.reason, 'warning');
+        return;
+      }
       var prevAll = S.allStations(prev);
       var added = S.allStations(App.state).find(function (s) { return !prevAll.some(function (old) { return old.id === s.id; }); });
       if (added) {
@@ -695,7 +813,13 @@
         propertyTabs.show('edit');
         $('station-zh').focus();
         $('station-zh').select();
-        notice('已添加支线站点', 'success');
+        if (result.linkedBranchName) {
+          notice('已添加支线站点，并联动调整「' + result.linkedBranchName + '」延伸方向避免重叠', 'info');
+        } else if (result.autoAdjustedSelfSide) {
+          notice('已添加支线站点，并自动调整本支线延伸方向避免重叠', 'info');
+        } else {
+          notice('已添加支线站点', 'success');
+        }
       }
     });
     var batchBranchBtn = document.createElement('button');
@@ -715,6 +839,7 @@
       card: card,
       nameInput: nameInput,
       junctionSelect: junctionSelect,
+      sideSelect: sideSelect,
       summaryHint: summaryHint,
       badgeSwitch: badgeSwitch,
       enPanel: enPanel,
@@ -878,6 +1003,14 @@
         }
       });
       if (document.activeElement !== sel) sel.value = b.junctionId;
+      var firstMain = main[0], lastMain = main[main.length - 1];
+      var firstName = (firstMain && (firstMain.zh || firstMain.code)) || '首站';
+      var lastName = (lastMain && (lastMain.zh || lastMain.code)) || '末站';
+      var optLeft = '往 ' + firstName + ' 侧 ←';
+      var optRight = '往 ' + lastName + ' 侧 →';
+      if (view.sideSelect.options[0].textContent !== optLeft) view.sideSelect.options[0].textContent = optLeft;
+      if (view.sideSelect.options[1].textContent !== optRight) view.sideSelect.options[1].textContent = optRight;
+      if (document.activeElement !== view.sideSelect) view.sideSelect.value = String(b.side);
       view.badgeSwitch.setAttribute('aria-checked', String(!!b.showBadge));
       if (!b.showBadge && view.enPanel.contains(document.activeElement)) view.badgeSwitch.focus({ preventScroll: true });
       setBranchCollapsible(view.enPanel, !!b.showBadge, hadRendered && isActiveTab);
@@ -1189,8 +1322,7 @@
   document.addEventListener('keydown', function (event) { if (event.key === 'Escape' && stationDrag) { event.preventDefault(); finishStationDrag(true); } });
   function numberColor(number, city) { return Core.lineColorFor(number, city)?.bg || '#424A52'; }
   function transferNumber(input) {
-    var number = input.value.trim().normalize('NFKC');
-    return /^\d{1,8}$/.test(number) ? number : '';
+    return S.parseTransferNumber(input.value);
   }
   function buildTransferRow(stationId, transfer, index) {
     var textLine = transfer.type === 'text';
@@ -1227,23 +1359,21 @@
       onChange: function (color) { updateTransfer(function (current) { return Object.assign({}, current, { color: color }); }, 'color'); },
     });
     var fieldsContainer = document.createElement('div');
-    fieldsContainer.className = textLine ? 'transfer-text-fields' : 'transfer-number-grid';
-    var fields = (textLine ? [['nameZh', '中文名', 40], ['nameEn', '英文名', 80]] : [['number', '线路号', 8]]).map(function ([key, label, limit]) {
+    fieldsContainer.className = 'transfer-number-grid';
+    var fields = (textLine ? [['nameZh', '中文名', 12]] : [['number', '线路号', 6]]).map(function ([key, label, limit]) {
       var field = document.createElement('div'); field.className = 'field';
       var name = document.createElement('label');
       name.textContent = label;
-      if (key === 'number') name.className = 'sr-only';
+      name.className = 'sr-only';
       var input = document.createElement('input'); input.type = 'text'; input.maxLength = limit;
       input.id = 'transfer-' + index + '-' + key; input.dataset.transferField = key; name.htmlFor = input.id;
-      if (key === 'number') input.placeholder = '编号';
-      else if (key === 'nameZh') input.placeholder = '如 环线';
-      else input.placeholder = '可选';
+      if (key === 'number') input.placeholder = '如 1/S1';
+      else input.placeholder = '如 国博';
       field.append(name, input); fieldsContainer.append(field);
       if (key === 'number') {
-        input.inputMode = 'numeric';
         input.addEventListener('change', function () {
           var number = transferNumber(input);
-          if (!number) { input.value = getTransfer()?.number || ''; notice('线路号须为 1–8 位数字', 'warning'); return; }
+          if (!number) { input.value = getTransfer()?.number || ''; notice('线路号须为 1–4 位数字或字母组合', 'warning'); return; }
           input.value = number;
           updateTransfer(function (current, city) {
             var color = current.color === numberColor(current.number, city) ? numberColor(number, city) : current.color;
@@ -1251,20 +1381,30 @@
           }, key);
         });
       } else {
-        input.addEventListener('input', function () {
-          if (key === 'nameZh' && !input.value.trim()) return;
-          updateTransfer(function (current) { return Object.assign({}, current, { [key]: input.value }); }, key);
+        function commitTextName(strict) {
+          var trimmed = input.value.trim();
+          if (S.isTransferHanName(trimmed)) {
+            if (strict) input.value = trimmed;
+            updateTransfer(function (current) { return Object.assign({}, current, { nameZh: trimmed }); }, key);
+            return;
+          }
+          if (strict) {
+            input.value = getTransfer()?.nameZh || '';
+            notice('文字线路最多填写 2 个汉字', 'warning');
+          }
+        }
+        input.addEventListener('input', function (event) {
+          if (event.isComposing) return;
+          commitTextName(false);
         });
-        input.addEventListener('blur', function () { input.value = getTransfer()?.[key] || ''; });
+        input.addEventListener('compositionend', function () { commitTextName(false); });
+        input.addEventListener('change', function () { commitTextName(true); });
+        input.addEventListener('blur', function () { input.value = getTransfer()?.nameZh || ''; });
       }
       return input;
     });
-    if (textLine) {
-      row.append(fieldsContainer, picker);
-    } else {
-      fieldsContainer.append(picker);
-      row.append(fieldsContainer);
-    }
+    fieldsContainer.append(picker);
+    row.append(fieldsContainer);
     return { row, badgeDot, title, remove, fields, picker };
   }
   function syncTransfers() {
@@ -1286,17 +1426,18 @@
       var item = items[index], label = item.type === 'text' ? item.nameZh : item.number + ' 号线';
       var shortBadge = item.type === 'text' ? Array.from((item.nameZh || '').trim()).slice(0, 2).join('') : String(item.number || '');
       entry.badgeDot.textContent = shortBadge;
-      entry.badgeDot.classList.toggle('is-compact', shortBadge.length >= 2);
+      entry.badgeDot.classList.toggle('is-compact', shortBadge.length === 2);
+      entry.badgeDot.classList.toggle('is-dense', shortBadge.length >= 3);
       entry.badgeDot.style.backgroundColor = item.color;
       entry.badgeDot.style.color = Core.contrastTextColor(item.color);
       entry.title.textContent = label;
       entry.remove.setAttribute('aria-label', '删除换乘线路 ' + label);
-      entry.fields.forEach(function (input) { if (document.activeElement !== input) input.value = item[input.dataset.transferField]; });
+      entry.fields.forEach(function (input) { if (document.activeElement !== input) input.value = item[input.dataset.transferField] || ''; });
       entry.picker.sync();
     });
-    $('transfer-count').textContent = items.length + ' / 6';
+    $('transfer-count').textContent = items.length + ' / ' + S.MAX_TRANSFERS;
     $('transfer-empty').hidden = !!items.length;
-    $('new-transfer-number').disabled = $('add-number-transfer').disabled = $('add-text-transfer').disabled = items.length >= 6;
+    $('new-transfer-number').disabled = $('add-number-transfer').disabled = $('add-text-transfer').disabled = items.length >= S.MAX_TRANSFERS;
   }
   function changeCity(city) { var auto=Core.lineColorFor(App.state.line,city);set(Object.assign({city:city},auto?{color:auto.bg}:{})); }
   function syncPropertyPanel() {
@@ -1506,9 +1647,9 @@
     else if (station) App.select(station.dataset.stationId, modifiers);
     else if (App.selectedKey && !event.target.closest(selectionControls)) App.deselect();
   });
-  $('platform-svg').addEventListener('pointermove', function (event) { var target = event.target.closest('[data-element-key]'), key = target ? target.dataset.elementKey : null; if (key !== App.hoverKey) { App.hoverKey = key; paintInteraction(); } });
-  $('platform-svg').addEventListener('pointerleave', function () { App.hoverKey = null; paintInteraction(); });
-  $('platform-preview-scroll').addEventListener('scroll', paintInteraction);
+  $('platform-svg').addEventListener('pointermove', function (event) { var target = event.target.closest('[data-element-key]'), key = target ? target.dataset.elementKey : null; if (key !== App.hoverKey) { App.hoverKey = key; paintHover(); } });
+  $('platform-svg').addEventListener('pointerleave', function () { if (App.hoverKey !== null) { App.hoverKey = null; paintHover(); } });
+  $('platform-preview-scroll').addEventListener('scroll', schedulePaintInteraction, { passive: true });
   $('undo').addEventListener('click', App.undo); $('redo').addEventListener('click', App.redo);
   document.addEventListener('keydown', function (event) {
     if (event.defaultPrevented || event.isComposing || document.querySelector('dialog[open]') || global.PlatformClipboard.editing(event.target)) return;
@@ -1538,9 +1679,9 @@
   $('add-number-transfer-form').addEventListener('submit', function (event) {
     event.preventDefault();
     var input = $('new-transfer-number'), number = transferNumber(input), station = live();
-    if (station.transfers.length >= 6) return;
+    if (station.transfers.length >= S.MAX_TRANSFERS) return;
     if (!number) {
-      var message = '请输入 1–8 位数字作为线路号';
+      var message = '请输入 1–4 位数字或字母组合作为线路号（如 1、S1）';
       input.setCustomValidity(message);
       input.focus();
       notice(message, 'warning');
@@ -1554,8 +1695,9 @@
   $('new-transfer-number').addEventListener('input', function (event) { event.target.setCustomValidity(''); });
   $('add-text-transfer').addEventListener('click', function () {
     var station = live();
-    if (station.transfers.length >= 6) return;
-    if (!patchStation({ transfers: station.transfers.concat({ type: 'text', nameZh: '文字线路', nameEn: '', color: '#0057B8' }) })) return;
+    if (station.transfers.length >= S.MAX_TRANSFERS) return;
+    var defaultName = '环线';
+    if (!patchStation({ transfers: station.transfers.concat({ type: 'text', nameZh: defaultName, color: Core.lineColorFor(defaultName, App.state.city)?.bg || '#0057B8' }) })) return;
     var input = transferRows.at(-1).fields[0]; input.focus(); input.select();
     notice('已添加文字换乘线路', 'success');
   });

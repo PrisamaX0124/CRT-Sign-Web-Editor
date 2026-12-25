@@ -74,7 +74,7 @@
         thickness = horizontalBand.attrs.height;
       } else if (role === 'vertical-current-band') {
         thickness = node.attrs.height;
-      } else if (role === 'vertical-active-bar' || role === 'vertical-tail') {
+      } else if (role === 'vertical-active-bar' || role === 'vertical-tail' || role === 'vertical-branch-active-bar') {
         thickness = verticalBand.attrs.width;
       }
       if (thickness) {

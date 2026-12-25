@@ -865,11 +865,16 @@ button.export-review-item:focus-visible .export-review-item-locate {
   background-size: 20px 20px;
   overflow: auto;
   overflow-anchor: none;
+  contain: layout style;
 }
 .preview-zoom-viewport[data-position-locked="true"] { overflow: hidden; }
 .preview-zoom-viewport[data-position-locked="false"] { cursor: grab; }
 .preview-zoom-viewport[data-dragging="true"],
 .preview-zoom-viewport[data-dragging="true"] :is([data-element-key], [data-station-id], [data-transfer-element], .hitbox) { cursor: grabbing; }
+/* 缩放动画与拖拽平移期间禁止对复杂 SVG 树做指针命中测试，避免高刷鼠标触发主线程开销。 */
+.preview-zoom-viewport:is([data-zoom-transition="true"], [data-dragging="true"]) :is(#platform-svg, #sign-svg, #transfer-sign) {
+  pointer-events: none;
+}
 
 .preview-toolbar {
   flex: none;
@@ -946,6 +951,7 @@ button.export-review-item:focus-visible .export-review-item-locate {
 :is(#canvas-wrap, #platform-paper, .transfer-paper) {
   position: relative;
   box-shadow: var(--paper-shadow);
+  contain: layout style;
 }
 
 #canvas-wrap {
@@ -1190,7 +1196,8 @@ button.export-review-item:focus-visible .export-review-item-locate {
   from { opacity: 0.55; transform: scale(0.992); }
   to { opacity: 1; transform: none; }
 }
-:has(> .preview-zoom-viewport :is([data-moving-elements], [data-inspecting-distances])) > .floating-toolbar { visibility: hidden; }
+:has(> .preview-zoom-viewport :is([data-moving-elements], [data-inspecting-distances])) > .floating-toolbar,
+:has(> .preview-zoom-viewport:is([data-zoom-transition="true"], [data-dragging="true"])) > .floating-toolbar { visibility: hidden; }
 
 .row-band { position: absolute; left: 0; right: 0; pointer-events: none; }
 .row-band .row-handle {

@@ -267,9 +267,9 @@
     return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
   }
 
-  /** 按亮度自动选择黑/白前景色，保证色块文字可读 */
+  /** 按亮度自动选择黑/白前景色；0.55 阈值使重庆环线黄 (#F2A900) 等高饱和线路按规范显示白字 */
   function contrastTextColor(bg) {
-    return luminance(bg) > 0.45 ? '#000000' : '#FFFFFF';
+    return luminance(bg) > 0.55 ? '#000000' : '#FFFFFF';
   }
 
   function paletteDefinition(city) {
@@ -282,14 +282,23 @@
     return PALETTE_CITY_ORDER.map(function(id){return {id:id,name:CITY_PALETTES[id].name+'线路配色',custom:false};})
       .concat(global.SignPalettes ? global.SignPalettes.list().map(function(p){return {id:p.id,name:p.name,custom:true};}) : []);
   }
-  /** 按数字或命名线路查询指定色板；斜线分隔的共线名均可命中。 */
+  /** 按数字、字母编号或命名线路查询指定色板；斜线分隔的共线名与简写均可命中。 */
   function lineColorFor(numberStr, city) {
     var def = paletteDefinition(city) || CITY_PALETTES[DEFAULT_CITY];
     var s = String(numberStr).trim();
+    if (!s) return null;
+    var upper = s.toUpperCase();
+    var isCode = /^[A-Za-z0-9]+$/.test(s);
     var colors = def.lines.concat(def.extras);
     for (var i = 0; i < colors.length; i++) {
       var c = colors[i];
-      if (c.line === s || c.line && c.line+'号线' === s || (c.name || '').split('/').some(function(name){return name === s || /^\d+$/.test(s) && name === s+'号线';})) return c;
+      if (c.line && (c.line.toUpperCase() === upper || (c.line + '号线').toUpperCase() === upper)) return c;
+      if ((c.name || '').split('/').some(function (name) {
+        var nUpper = name.toUpperCase();
+        return name === s
+          || name === s + '线'
+          || (isCode && (nUpper === upper || nUpper === upper + '线' || nUpper === upper + '号线'));
+      })) return c;
     }
     return null;
   }
@@ -423,26 +432,47 @@
   function createCanvasMeasurer() {
     var canvas = document.createElement('canvas');
     var ctx = canvas.getContext('2d');
+    var lastFont = '';
+    var cache = new Map();
+    var CACHE_LIMIT = 4096;
+    function readMetrics(text, family, weight, sizePx) {
+      var font = weight + ' ' + sizePx + 'px ' + family;
+      var key = font + '\0' + text;
+      var hit = cache.get(key);
+      if (hit) return hit;
+      if (font !== lastFont) {
+        ctx.font = font;
+        lastFont = font;
+      }
+      var tm = ctx.measureText(text);
+      var hasInk = typeof tm.actualBoundingBoxLeft === 'number';
+      var asc = tm.actualBoundingBoxAscent;
+      var desc = tm.actualBoundingBoxDescent;
+      var entry = {
+        width: Math.ceil(tm.width),
+        ascent: Math.ceil(typeof asc === 'number' && asc > 0 ? asc : sizePx * 0.75),
+        descent: typeof desc === 'number' ? desc : sizePx * 0.2,
+        abl: hasInk ? tm.actualBoundingBoxLeft : -sizePx * 0.05,
+        abr: hasInk ? tm.actualBoundingBoxRight : sizePx * 0.85,
+        adv: tm.width,
+      };
+      if (cache.size >= CACHE_LIMIT) cache.clear();
+      cache.set(key, entry);
+      return entry;
+    }
     var measure = function (text, family, weight, sizePx) {
       if (!text) return 0;
-      ctx.font = weight + ' ' + sizePx + 'px ' + family;
-      return Math.ceil(ctx.measureText(text).width);
+      return readMetrics(text, family, weight, sizePx).width;
     };
     // 不支持 actualBoundingBoxAscent 的环境按 0.75em 估算
     measure.ascent = function (text, family, weight, sizePx) {
       if (!text) return 0;
-      ctx.font = weight + ' ' + sizePx + 'px ' + family;
-      var tm = ctx.measureText(text);
-      var a = tm.actualBoundingBoxAscent;
-      return Math.ceil(typeof a === 'number' && a > 0 ? a : sizePx * 0.75);
+      return readMetrics(text, family, weight, sizePx).ascent;
     };
     /** 墨区下伸（基线以下的墨区深度，实际墨区测量） */
     measure.descent = function (text, family, weight, sizePx) {
       if (!text) return 0;
-      ctx.font = weight + ' ' + sizePx + 'px ' + family;
-      var tm = ctx.measureText(text);
-      var d = tm.actualBoundingBoxDescent;
-      return typeof d === 'number' ? d : sizePx * 0.2;
+      return readMetrics(text, family, weight, sizePx).descent;
     };
     /**
      * 墨区度量：abl/abr 为墨区相对原点的左/右缘（abl 向左为正，数字通常为负 = 左字肩），
@@ -450,14 +480,8 @@
      */
     measure.ink = function (text, family, weight, sizePx) {
       if (!text) return { abl: 0, abr: 0, adv: 0 };
-      ctx.font = weight + ' ' + sizePx + 'px ' + family;
-      var tm = ctx.measureText(text);
-      var has = typeof tm.actualBoundingBoxLeft === 'number';
-      return {
-        abl: has ? tm.actualBoundingBoxLeft : -sizePx * 0.05,
-        abr: has ? tm.actualBoundingBoxRight : sizePx * 0.85,
-        adv: tm.width,
-      };
+      var m = readMetrics(text, family, weight, sizePx);
+      return { abl: m.abl, abr: m.abr, adv: m.adv };
     };
     return measure;
   }

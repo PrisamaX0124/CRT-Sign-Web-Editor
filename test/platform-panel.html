@@ -54,7 +54,7 @@
     app = frame.contentWindow.App;
     state = frame.contentWindow.PlatformState;
     await app.ready;
-    project = state.replaceStations(state.create(), state.parseStations('01|起点站|First Station\n02|中途站|Middle Station|1,市郊线~Suburban Line:#0057B8\n03|终点站|Last Station', 'chongqing'));
+    project = state.replaceStations(state.create(), state.parseStations('01|起点站|First Station\n02|中途站|Middle Station|1,市郊:#0057B8\n03|终点站|Last Station', 'chongqing'));
     project = state.settings(project, { currentId: project.stations[1].id });
 
     await test('站台标识使用统一的浏览器标签页标题', function () {
@@ -113,40 +113,43 @@
       const palette = picker.querySelector('.cp-options');
       picker.querySelector('.cp-current').click();
       name.focus();
-      name.value = '郊区线';
+      name.value = '国博';
       name.dispatchEvent(new frame.contentWindow.Event('input', { bubbles: true }));
       change('station-en', 'Updated Station', 'input');
       assert(editor.activeElement === name && !palette.hidden && name.isConnected, '文字编辑时应保留焦点、输入框和已展开的色板');
       const station = app.state.stations.find(station => station.id === project.currentId);
-      assert(station.transfers[1].nameZh === '郊区线' && station.en === 'Updated Station', '相邻字段的修改应一并保存');
+      assert(station.transfers[1].nameZh === '国博' && station.en === 'Updated Station', '相邻字段的修改应一并保存');
     });
 
-    await test('独立添加数字和文字线路，按线路修改编号、保存配色、删除及撤销', function () {
+    await test('独立添加编号（含字母+数字）和文字线路，按线路修改编号、校验限制、删除及撤销', function () {
       app.select(project.currentId);
-      assert(visible('new-transfer-number') && visible('add-number-transfer') && visible('add-text-transfer'), '首签应有单独的数字和文字线路入口');
+      assert(visible('new-transfer-number') && visible('add-number-transfer') && visible('add-text-transfer'), '首签应有单独的编号和文字线路入口');
       const transfers = () => app.state.stations.find(station => station.id === project.currentId).transfers;
       const submitNumber = number => {
         change('new-transfer-number', number, 'input');
         element('add-number-transfer').click();
       };
-      submitNumber('10');
+      submitNumber('S1');
       const row = element('transfer-colors').lastElementChild;
       const input = row.querySelector('[data-transfer-field="number"]');
-      assert(input.value === '10' && transfers().at(-1).color === frame.contentWindow.SignCore.lineColorFor('10', 'chongqing').bg, '添加应自动匹配当前城市线路色');
+      assert(input.value === 'S1' && transfers().at(-1).number === 'S1', '应支持添加 S1 等字母+数字编号线路');
       const color = row.querySelector('.cp-native');
       color.value = '#13579b';
       color.dispatchEvent(new frame.contentWindow.Event('input', { bubbles: true }));
       input.value = '6';
       input.dispatchEvent(new frame.contentWindow.Event('change', { bubbles: true }));
       assert(transfers().at(-1).number === '6' && transfers().at(-1).color === '#13579B' && row === element('transfer-colors').lastElementChild, '修改编号应保留自定义颜色及原控件');
+      input.value = 'S1234';
+      input.dispatchEvent(new frame.contentWindow.Event('change', { bubbles: true }));
+      assert(transfers().at(-1).number === '6' && input.value === '6', '超过 4 个字符的编号应被拒绝并恢复原值');
       row.querySelector('[data-control-icon="delete"]').click();
       assert(transfers().length === 2, '应只删除本条换乘线路');
       app.undo();
       assert(transfers().at(-1).number === '6', '应可撤销删除');
       element('add-text-transfer').click();
       assert(transfers().at(-1).type === 'text' && editor.activeElement.dataset.transferField === 'nameZh', '文字线路应直接进入中文名编辑');
-      submitNumber('11'); submitNumber('12');
-      assert(transfers().length === 6 && element('add-number-transfer').disabled && element('add-text-transfer').disabled, '达到六条后两个入口均应停用');
+      assert(!editor.querySelector('[data-transfer-field="nameEn"]'), '文字换乘不再提供英文名输入框');
+      assert(transfers().length === 4 && element('transfer-count').textContent === '4 / 4' && element('add-number-transfer').disabled && element('add-text-transfer').disabled, '达到四条后两个入口均应停用');
     });
 
     await test('左栏与浮动栏使用同款本站单图标，站点操作保留清楚的动作图标', function () {
@@ -262,6 +265,7 @@
       element('export-png').scrollIntoView({ block: 'nearest' });
       assert(element('export-png').getBoundingClientRect().bottom <= 720, '应能滚动到导出按钮');
       app.select(project.currentId);
+      await new Promise(resolve => frame.contentWindow.EditorMotion.afterMotion(element('property-selection'), resolve));
       editor.querySelectorAll('#transfer-colors .cp-current').forEach(button => button.click());
       element('station-delete').scrollIntoView({ block: 'nearest' });
       frame.contentWindow.scrollTo(editor.documentElement.scrollWidth, 0);

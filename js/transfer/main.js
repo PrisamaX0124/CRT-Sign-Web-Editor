@@ -970,7 +970,16 @@
     notice,
   });
   global.addEventListener('sign-palettes-change', () => render());
-  previewScroll.addEventListener('scroll', positionToolbar);
+  let transferScrollFrame = 0;
+  previewScroll.addEventListener('scroll', () => {
+    if (previewScroll.dataset.zoomTransition === 'true' || previewScroll.dataset.dragging === 'true') return;
+    if (!transferScrollFrame) {
+      transferScrollFrame = global.requestAnimationFrame(() => {
+        transferScrollFrame = 0;
+        positionToolbar();
+      });
+    }
+  }, { passive: true });
 
   function registerContextMenus() {
     const Menu = global.EditorContextMenu;

@@ -518,6 +518,7 @@ input.settings-switch[type="checkbox"] {
 /* ─── 增强毛玻璃质感（默认关闭，仅在设置开启 data-editor-glass="on" 时生效，仅作用于浮层/菜单/弹窗，页眉与左右侧栏保持原样） ─── */
 :root[data-editor-glass="on"] {
   --glass-surface-overlay: color-mix(in srgb, var(--panel-bg) 56%, transparent);
+  --glass-surface-menu: color-mix(in srgb, var(--panel-bg) 76%, transparent);
   --glass-surface-floating: color-mix(in srgb, var(--panel-bg) 60%, transparent);
   --glass-surface-dialog: color-mix(in srgb, var(--panel-bg) 68%, transparent);
   --glass-surface-sub: color-mix(in srgb, var(--surface-soft) 44%, transparent);
@@ -535,6 +536,7 @@ input.settings-switch[type="checkbox"] {
 
 :root[data-editor-glass="on"][data-editor-theme="dark"] {
   --glass-surface-overlay: color-mix(in srgb, var(--panel-bg) 58%, transparent);
+  --glass-surface-menu: color-mix(in srgb, var(--panel-bg) 82%, transparent);
   --glass-surface-floating: color-mix(in srgb, var(--panel-bg) 62%, transparent);
   --glass-surface-dialog: color-mix(in srgb, var(--panel-bg) 70%, transparent);
   --glass-surface-sub: color-mix(in srgb, var(--surface-soft) 46%, transparent);
@@ -579,6 +581,67 @@ input.settings-switch[type="checkbox"] {
   border-color: var(--glass-border-subtle);
 }
 
+/* 右键菜单常浮在纯白或深色牌面上，毛玻璃下需提高底色遮盖力并强化标题、分组、图标、快捷键与禁用态对比度 */
+:root[data-editor-glass="on"] .context-menu {
+  background: var(--glass-surface-menu);
+  --text-dim: color-mix(in srgb, var(--text) 78%, transparent);
+}
+:root[data-editor-glass="on"][data-editor-theme="dark"] .context-menu {
+  background: var(--glass-surface-menu);
+  --text-dim: color-mix(in srgb, var(--text) 86%, transparent);
+}
+:root[data-editor-glass="on"] .context-menu-header {
+  color: color-mix(in srgb, var(--text) 88%, transparent);
+  border-bottom-color: color-mix(in srgb, var(--text) 16%, transparent);
+}
+:root[data-editor-glass="on"] .context-menu-meta {
+  background: color-mix(in srgb, var(--text) 12%, transparent);
+  color: color-mix(in srgb, var(--text) 88%, transparent);
+}
+:root[data-editor-glass="on"][data-editor-theme="dark"] .context-menu-meta {
+  background: color-mix(in srgb, var(--text) 18%, transparent);
+  color: color-mix(in srgb, var(--text) 92%, transparent);
+}
+:root[data-editor-glass="on"] .context-menu-section-label,
+:root[data-editor-glass="on"] .context-menu-strip-label {
+  color: color-mix(in srgb, var(--text) 84%, transparent);
+}
+:root[data-editor-glass="on"] .context-menu-icon {
+  color: color-mix(in srgb, var(--text) 86%, transparent);
+}
+:root[data-editor-glass="on"] .context-menu-shortcut {
+  color: color-mix(in srgb, var(--text) 78%, transparent);
+}
+:root[data-editor-glass="on"] .context-menu-separator {
+  background: color-mix(in srgb, var(--text) 16%, transparent);
+}
+:root[data-editor-glass="on"] .context-menu-strip {
+  border-color: color-mix(in srgb, var(--text) 14%, transparent);
+  background: color-mix(in srgb, var(--tab-surface) 74%, transparent);
+}
+:root[data-editor-glass="on"][data-editor-theme="dark"] .context-menu-strip {
+  border-color: rgb(255 255 255 / 14%);
+  background: rgb(0 0 0 / 34%);
+}
+:root[data-editor-glass="on"] .context-menu-strip-btn {
+  color: color-mix(in srgb, var(--text) 80%, transparent);
+}
+:root[data-editor-glass="on"] .context-menu-strip-btn[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--tab-selected) 92%, transparent);
+  color: var(--text);
+}
+:root[data-editor-glass="on"] .context-menu-item:disabled {
+  opacity: 0.54;
+}
+:root[data-editor-glass="on"][data-editor-theme="dark"] .context-menu-item:disabled {
+  opacity: 0.56;
+}
+:root[data-editor-glass="on"][data-editor-theme="dark"] .context-menu-item.is-danger,
+:root[data-editor-glass="on"][data-editor-theme="dark"] .context-menu-item.is-danger .context-menu-icon,
+:root[data-editor-glass="on"][data-editor-theme="dark"] .context-menu-item.is-danger .context-menu-shortcut {
+  color: #ff6b6b;
+}
+
 /* 2. 画布悬浮工具栏、展开按钮、添加行胶囊、空画布提示、加载卡、引导气泡 */
 :root[data-editor-glass="on"] :is(
   #element-toolbar,
@@ -596,6 +659,35 @@ input.settings-switch[type="checkbox"] {
   -webkit-backdrop-filter: var(--glass-blur-floating);
   backdrop-filter: var(--glass-blur-floating);
   contain: layout style;
+}
+
+/* 三套编辑器浮动工具栏常压在纯白或彩色牌面上，毛玻璃下提升底色遮盖力与标签、图标、分隔线对比度 */
+:root[data-editor-glass="on"] .floating-toolbar {
+  background: var(--glass-surface-menu);
+  --text-dim: color-mix(in srgb, var(--text) 82%, transparent);
+}
+:root[data-editor-glass="on"][data-editor-theme="dark"] .floating-toolbar {
+  --text-dim: color-mix(in srgb, var(--text) 86%, transparent);
+}
+:root[data-editor-glass="on"] :is(#toolbar-element-label, .tool-group-label, #transfer-toolbar-title) {
+  color: color-mix(in srgb, var(--text) 86%, transparent);
+}
+:root[data-editor-glass="on"][data-editor-theme="dark"] :is(#toolbar-element-label, .tool-group-label, #transfer-toolbar-title) {
+  color: color-mix(in srgb, var(--text) 90%, transparent);
+}
+:root[data-editor-glass="on"] #element-toolbar button {
+  color: color-mix(in srgb, var(--text) 86%, transparent);
+}
+:root[data-editor-glass="on"] #element-toolbar button:disabled,
+:root[data-editor-glass="on"] #platform-element-toolbar button:disabled,
+:root[data-editor-glass="on"] #transfer-element-toolbar button:disabled {
+  opacity: 0.48;
+}
+:root[data-editor-glass="on"] .floating-toolbar :is(.platform-tool-group + .platform-tool-group, .toolbar-separator) {
+  border-color: color-mix(in srgb, var(--text) 18%, transparent);
+}
+:root[data-editor-glass="on"] .floating-toolbar .toolbar-separator {
+  background: color-mix(in srgb, var(--text) 18%, transparent);
 }
 
 :root[data-editor-glass="on"] #add-row-btn:hover,
@@ -709,6 +801,7 @@ input.settings-switch[type="checkbox"] {
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   :root[data-editor-glass="on"] {
     --glass-surface-overlay: color-mix(in srgb, var(--panel-bg) 96%, transparent);
+    --glass-surface-menu: color-mix(in srgb, var(--panel-bg) 96%, transparent);
     --glass-surface-floating: color-mix(in srgb, var(--panel-bg) 96%, transparent);
     --glass-surface-dialog: color-mix(in srgb, var(--panel-bg) 98%, transparent);
   }
@@ -717,6 +810,7 @@ input.settings-switch[type="checkbox"] {
 @media (prefers-reduced-transparency: reduce) {
   :root[data-editor-glass="on"] {
     --glass-surface-overlay: var(--panel-bg);
+    --glass-surface-menu: var(--panel-bg);
     --glass-surface-floating: var(--panel-bg);
     --glass-surface-dialog: var(--panel-bg);
     --glass-surface-sub: var(--surface-soft);

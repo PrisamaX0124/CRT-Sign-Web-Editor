@@ -110,6 +110,10 @@
         var isFirstCurrent = !!(currentBranchInfo && currentBranchInfo.branchIndex === idx && currentBranchInfo.stationIndex === 0);
         var isFoldBack = b.side !== dir;
         var isTerminus = !isFoldBack && ((b.side === -1 && jIdx === 0) || (b.side === 1 && jIdx === count - 1));
+        var isTerminusFoldBack = isFoldBack && ((dir === -1 && jIdx === 0) || (dir === 1 && jIdx === count - 1));
+        var travelDir = global.PlatformState && global.PlatformState.branchTravelDirection
+          ? global.PlatformState.branchTravelDirection(state.stations, b)
+          : b.side;
         return {
           branch: b,
           index: idx,
@@ -117,9 +121,11 @@
           tier: tier,
           y: tierYs[tier],
           side: b.side,
+          travelDir: travelDir,
           isFoldBack: isFoldBack,
           isFirstCurrent: isFirstCurrent,
           isTerminus: isTerminus,
+          isTerminusFoldBack: isTerminusFoldBack,
         };
       });
 
@@ -243,9 +249,16 @@
         var topCornerX, topOuterX, topInnerX, elbowX, elbowBotX, startX;
         if (meta.isFoldBack) {
           // 支线位于行车反侧时，斜臂仍须与列车行驶方向一致（同角 45° 斜下），到底部后再圆角折返至支线侧。
-          topCornerX = jx + dir * (diagW / 2 - barH);
-          topOuterX = jx + dir * (diagW / 2);
-          topInnerX = topOuterX - dir * diagW;
+          if (meta.isTerminusFoldBack) {
+            // 终点站引出折返支线时，主线端头直接 45° 折入斜臂，不突出多余水平端头。
+            topCornerX = jx + dir * Math.max(barH * .76, 26 * unit);
+            topOuterX = topCornerX + dir * barH;
+            topInnerX = topOuterX - dir * diagW;
+          } else {
+            topCornerX = jx + dir * (diagW / 2 - barH);
+            topOuterX = jx + dir * (diagW / 2);
+            topInnerX = topOuterX - dir * diagW;
+          }
           elbowX = topInnerX + dir * (dy - barH);
           elbowBotX = topOuterX + dir * dy;
           var foldGap = (meta.isFirstCurrent ? 92 : (b.showBadge ? 94 : 82)) * textUnit;
@@ -291,8 +304,10 @@
           junctionX: jx,
           isFoldBack: meta.isFoldBack,
           isTerminus: meta.isTerminus,
+          isTerminusFoldBack: meta.isTerminusFoldBack,
           tier: meta.tier,
           side: side,
+          travelDir: meta.travelDir,
           y: by,
           barH: barH,
           unit: bUnit,
@@ -415,6 +430,20 @@
       for (var j = 0; j < 5; j++) { var k = Math.min(1, maxWidth / Math.max(.001, m.width), maxHeight / Math.max(.001, m.height)); if (k >= .9999) break; m = ink(value, family, weight, m.size * k * .999); }
       return m;
     }
+    function fittedInCircle(value, family, weight, size, radius, maxHeight) {
+      var safe = radius * .86;
+      var m = ink(value, family, weight, size);
+      for (var j = 0; j < 10; j++) {
+        var corner = Math.hypot(m.width / 2, m.height / 2);
+        var k = Math.min(1, safe / Math.max(.001, corner), maxHeight / Math.max(.001, m.height), (safe * 1.92) / Math.max(.001, m.width));
+        if (k >= .9999) break;
+        m = ink(value, family, weight, m.size * Math.max(.1, k) * .995);
+      }
+      return m;
+    }
+    function rotateAround45(cx, cy) {
+      return [Q, dir * Q, -dir * Q, Q, cx - Q * cx + dir * Q * cy, cy - dir * Q * cx - Q * cy];
+    }
     function text(value, left, top, m, family, weight, fill, role, matrix) {
       if (!value) return;
       node('text', { x: left + m.abl, y: top + m.ascent, fill: fill, 'font-family': family, 'font-weight': weight, 'font-size': m.size, 'data-role': role }, value, { x: left, y: top, width: m.width, height: m.height, maxWidth: m.width }, matrix);
@@ -423,7 +452,7 @@
       var n = node('path', { d: asset.d, fill: fill, 'fill-rule': 'nonzero', 'data-role': role, 'aria-label': label }, undefined, asset.bounds, matrix); n.label = label;
       return n;
     }
-    function numeral(value, x, top, scale, collection, role, fill, fontSize, maxWidth, maxHeight) {
+    function numeral(value, x, top, scale, collection, role, fill, fontSize, maxWidth, maxHeight, circleRadius) {
       var asset = collection[value];
       if (asset) { outlined(asset, fill, role, [scale, 0, 0, scale, x - asset.center[0] * scale, top - asset.center[1] * scale], value); return; }
       if (role === 'station-code' && /^\d+$/.test(value)) {
@@ -436,8 +465,11 @@
         });
         return;
       }
-      var family = /^\d+$/.test(value) ? Core.FONT_NUM : Core.FONT_ZH;
-      var m = fitted(value, family, 400, fontSize, maxWidth, maxHeight); text(value, x - m.width / 2, top - m.height / 2, m, family, 400, fill, role);
+      var family = /^[A-Za-z0-9]+$/.test(value) ? Core.FONT_NUM : Core.FONT_ZH;
+      var m = circleRadius
+        ? fittedInCircle(value, family, 400, fontSize, circleRadius, maxHeight)
+        : fitted(value, family, 400, fontSize, maxWidth, maxHeight);
+      text(value, x - m.width / 2, top - m.height / 2, m, family, 400, fill, role);
     }
     function caption(s, x, isCurrent, paint, opts) {
       var barY = opts ? opts.barY : y;
@@ -448,10 +480,25 @@
       var dryRun = !!(opts && opts.dryRun);
       var quadPad = (opts && opts.quadPad) || 0;
       var sample = Ref.stations.find(function (item) { return item.zh === s.zh; }), model = sample && (isCurrent ? sample.current : sample.normal);
-      var originX = x - dir * (isCurrent ? 12 : 1.414605) * uScale;
-      var originY = barY - (isCurrent ? 76 : (geo.hasBranches ? 72 : 75.603)) * uScale;
+      var normalOriginX = x - dir * 1.414605 * uScale;
+      var normalOriginY = barY - (geo.hasBranches ? 72 : 75.603) * uScale;
+      var originX = isCurrent ? x - dir * 12 * uScale : normalOriginX;
+      var originY = isCurrent ? barY - 76 * uScale : normalOriginY;
       var offsets = isCurrent ? [[0, 0], [-dir * 29, 29]] : [[0, 0], [-dir * 25, 24.656]];
       var outDir = -dir;
+
+      // 相邻两站 45° 斜线间的法向通道总宽为 Q * uPitch ≈ 0.707 * uPitch。
+      // 当密集线路的名义双语厚度超过安全阈值（含站间净空）时，统一按通道宽度收紧字高并让英文紧随中文，避免相邻站名重叠。
+      var nominalBandSpan = (isCurrent ? 54.8 : 47.9) * uScale;
+      var maxSafeBand = (isCurrent ? .58 : .54) * uPitch;
+      var denseScale = Math.min(1, maxSafeBand / Math.max(.001, nominalBandSpan));
+      var denseCaption = denseScale < .999;
+      if (denseCaption && isCurrent) {
+        // 密集线路下，本站仅沿 45° 斜线向外推开避让大圆，法向中心与左右普通站保持一致，防止压住相邻普通站。
+        var pushAlong = 22 * uScale;
+        originX = normalOriginX - dir * Q * pushAlong;
+        originY = normalOriginY - Q * pushAlong;
+      }
 
       var rInline = 0, gapText = 0, gapCircles = 0, maxNameSpanForInline = Infinity;
       if (inlineTransfers) {
@@ -482,7 +529,48 @@
       var nameOuterSpan = 0, minLocalY = Infinity, maxLocalY = -Infinity;
       var quads = [];
 
-      ['zh', 'en'].forEach(function (lang, i) {
+      if (denseCaption) {
+        var weightD = isCurrent ? 600 : 400;
+        var zoomD = Math.min(state.fontScale, 1);
+        var bxZh = 1.6 * uScale, bxEn = .7 * uScale;
+        var nomZhH = (isCurrent ? 32 : 28) * uScale * denseScale;
+        var nomEnH = (isCurrent ? 16 : 14) * uScale * denseScale;
+        var pairGapD = (isCurrent ? 4.8 : 4.2) * uScale * denseScale;
+        var maxH_zh = Math.min(nomZhH, uPitch * (isCurrent ? .34 : .32));
+        var maxH_en = Math.min(nomEnH, uPitch * (isCurrent ? .17 : .16));
+        var bandCenterLy = 21 * uScale;
+        var totalMaxBand = maxH_zh + pairGapD + maxH_en;
+        var edgeClearD = dir === -1 ? W - originX - 2 * u : originX - 2 * u;
+        var rawMaxW_zh = Math.min((originY - topLimit) * Math.SQRT2 + (bandCenterLy - totalMaxBand / 2 - bxZh), edgeClearD * Math.SQRT2 - (bandCenterLy + totalMaxBand / 2 + bxZh));
+        var rawMaxW_en = Math.min((originY - topLimit) * Math.SQRT2 + (bandCenterLy - bxEn), edgeClearD * Math.SQRT2 - (bandCenterLy + totalMaxBand / 2 + bxEn));
+        var maxW_zh = Math.max(.1, Math.min(rawMaxW_zh, Number.isFinite(maxNameSpanForInline) ? (maxNameSpanForInline - bxZh) : Infinity));
+        var maxW_en = Math.max(.1, Math.min(rawMaxW_en, Number.isFinite(maxNameSpanForInline) ? (maxNameSpanForInline - bxEn) : Infinity));
+
+        var mZh = s.zh ? fitted(s.zh, Core.FONT_ZH, weightD, nomZhH * zoomD, maxW_zh, maxH_zh) : null;
+        var mEn = s.en ? fitted(s.en, Core.FONT_EN, weightD, nomEnH * zoomD, maxW_en, maxH_en) : null;
+        var actualPairH = (mZh ? mZh.height : 0) + (mZh && mEn ? pairGapD : 0) + (mEn ? mEn.height : 0);
+        // 中文按名义双语槽顶对齐，避免单站英文长短导致相邻普通站中文上下错位。
+        var zhTopD = bandCenterLy - (s.en ? totalMaxBand : (mZh ? mZh.height : 0)) / 2;
+        var matD = [Q, dir * Q, -dir * Q, Q, originX, originY];
+        if (mZh) {
+          var zhLeftD = dir === -1 ? bxZh : -bxZh - mZh.width;
+          quads.push(transformPoly(rectPoly(zhLeftD, zhTopD, mZh.width, mZh.height, quadPad), matD));
+          nameOuterSpan = Math.max(nameOuterSpan, bxZh + mZh.width);
+          minLocalY = Math.min(minLocalY, zhTopD);
+          maxLocalY = Math.max(maxLocalY, zhTopD + mZh.height);
+          if (!dryRun) text(s.zh, zhLeftD, zhTopD, mZh, Core.FONT_ZH, weightD, paint, 'name-zh', matD);
+        }
+        if (mEn) {
+          var enTopD = mZh ? (zhTopD + mZh.height + pairGapD) : (bandCenterLy - mEn.height / 2);
+          var enLeftD = dir === -1 ? bxEn : -bxEn - mEn.width;
+          quads.push(transformPoly(rectPoly(enLeftD, enTopD, mEn.width, mEn.height, quadPad), matD));
+          nameOuterSpan = Math.max(nameOuterSpan, bxEn + mEn.width);
+          minLocalY = Math.min(minLocalY, enTopD);
+          maxLocalY = Math.max(maxLocalY, enTopD + mEn.height);
+          if (!dryRun) text(s.en, enLeftD, enTopD, mEn, Core.FONT_EN, weightD, paint, 'name-en', matD);
+        }
+        if (actualPairH === 0) { minLocalY = bandCenterLy; maxLocalY = bandCenterLy; }
+      } else ['zh', 'en'].forEach(function (lang, i) {
         var value = s[lang]; if (!value) return;
         var ox = originX + offsets[i][0] * uScale, oy = originY + offsets[i][1] * uScale;
         var weight = isCurrent ? 600 : 400, nominal = (lang === 'zh' ? (isCurrent ? 32 : 28) : (isCurrent ? 16 : 14)) * uScale;
@@ -554,89 +642,122 @@
           var cx = cxBase - dir * Q * dPos;
           var cy = cyBase - Q * dPos;
           if (t.type === 'text') {
+            var zhInline = t.nameZh.trim();
             circle(cx, cy, rInline, t.color, null, 0, 'transfer-text-badge', { 'data-transfer-placement': 'inline' });
             var fg = Core.contrastTextColor(t.color);
-            var tm = Core.circleTextMetrics(t.nameZh, t.nameEn, measure, cx, cy, rInline);
-            if (tm.zh) text(t.nameZh.trim(), tm.zh.x, tm.zh.y, tm.zh, Core.FONT_ZH, 400, fg, 'transfer-text-zh');
-            if (tm.en) text(t.nameEn.trim(), tm.en.x, tm.en.y, tm.en, Core.FONT_EN, 400, fg, 'transfer-text-en');
+            var tm = Core.circleTextMetrics(zhInline, '', measure, cx, cy, rInline);
+            // 单字文字线路（如「环」）保持水平正立，双字沿 45° 斜向展示。
+            var tiltInline = Array.from(zhInline).length > 1 ? rotateAround45(cx, cy) : null;
+            if (tm.zh) text(zhInline, tm.zh.x, tm.zh.y, tm.zh, Core.FONT_ZH, 400, fg, 'transfer-text-zh', tiltInline);
             return;
           }
           circle(cx, cy, rInline, t.color, null, 0, 'transfer-circle', { 'data-transfer-placement': 'inline' });
-          numeral(t.number, cx, cy, rInline / 25, Ref.numbers.transfer, 'transfer-number', Core.contrastTextColor(t.color), rInline * 1.28, rInline * 1.6, rInline * 1.28);
+          numeral(t.number, cx, cy, rInline / 25, Ref.numbers.transfer, 'transfer-number', Core.contrastTextColor(t.color), rInline * 1.28, rInline * 1.6, rInline * 1.28, rInline);
         });
       }
 
       return quads;
     }
 
-    function transfers(s, connector, opts) {
-      if (!s.transfers.length) return;
+    function computeTransferLayout(s, connector, opts) {
       var barY = opts ? opts.barY : y;
       var localBarH = opts ? opts.barH : barH;
       var isBranch = !!(opts && opts.isBranch);
       var countT = s.transfers.length;
-      var compact = countT > 2;
       var scale = connector.scale;
       var start = connector.left;
       var pad = 4 * u;
-
-      var circleScale = (geo.hasBranches && !isBranch ? Math.max(scale, textUnit * .85) : scale) * (compact ? .7 : 1);
+      var xStart = start + 12 * scale;
+      var baseCircleScale = isBranch
+        ? textUnit * .82
+        : (geo.hasBranches ? Math.max(scale, textUnit * .85) : scale);
+      var circleScale = baseCircleScale;
+      var stepRatio = 1.6;
       var dropPx;
+
       if (isBranch) {
-        var availBelow = Math.max(12 * u, H - (barY + localBarH) - pad * 2.4);
-        var rows = Math.ceil(countT / 3);
-        var verticalFactor = countT === 1 ? 2.6 : countT === 2 ? 4.3 : (1.6 + (rows - 1) * 2.2 + 1.0);
-        var maxRadiusByY = availBelow / verticalFactor;
-        circleScale = Math.min(textUnit * .82 * (compact ? .7 : 1), maxRadiusByY / 25);
-        circleScale = Math.max(.0001, circleScale);
-        var rCheck = 25 * circleScale;
-        var stemBelow = Math.max(rCheck * .42, Math.min(rCheck * .68, availBelow - rCheck * (countT === 1 ? 2.0 : countT === 2 ? 3.65 : (1.1 + (rows - 1) * 2.2 + 1.0))));
-        dropPx = localBarH + stemBelow + rCheck;
-      } else {
+        var availBelow = Math.max(12 * u, H - (barY + localBarH) - pad * 1.6);
+        var stemFactor = countT === 1 ? .55 : .42;
+        var totalFactor = 2 + stemFactor + (countT - 1) * stepRatio;
+        var maxRadiusY = availBelow / totalFactor;
+        var availX = dir === -1 ? (xStart - pad - localBarH) : (W - pad - xStart - localBarH);
+        var maxRadiusX = availX > 0 ? availX / totalFactor : maxRadiusY;
+        circleScale = Math.max(.0001, Math.min(baseCircleScale, maxRadiusY / 25, maxRadiusX / 25));
+        dropPx = localBarH + (1 + stemFactor) * (25 * circleScale);
+      } else if (countT <= 2) {
         dropPx = geo.hasBranches ? Math.max(localBarH + 34 * u, 82 * scale) : 86 * scale;
-      }
-
-      var primary = { x: start + 12 * scale + dir * dropPx, y: barY + dropPx };
-
-      if (isBranch || countT > 1) {
         var maxR = 25 * circleScale;
-        var maxExtentY = compact ? Math.floor((countT - 1) / 3) * 55 * circleScale + maxR : (countT - 1) * 40 * circleScale + maxR;
-        if (primary.y + maxExtentY > H - pad) {
-          var shrinkY = Math.max(.2, (H - pad - barY - localBarH * .6) / Math.max(.001, dropPx - localBarH * .6 + maxExtentY));
-          circleScale *= shrinkY;
-          dropPx = localBarH * .6 + (dropPx - localBarH * .6) * shrinkY;
-          primary = { x: start + 12 * scale + dir * dropPx, y: barY + dropPx };
+        var step2 = 40 * circleScale;
+        var lastY = barY + dropPx + (countT - 1) * step2 + maxR;
+        var lastXDist = dropPx + (countT - 1) * step2 + maxR;
+        var availEdgeX = dir === -1 ? (xStart - pad) : (W - pad - xStart);
+        var overflowY = lastY > H - pad;
+        var overflowX = countT > 1 && lastXDist > availEdgeX;
+        if (overflowY || overflowX) {
+          var spanBase = Math.max(.001, dropPx - localBarH * .6 + (countT - 1) * step2 + maxR);
+          var shrinkY = overflowY ? (H - pad - barY - localBarH * .6) / spanBase : 1;
+          var shrinkX = overflowX ? (availEdgeX - localBarH * .6) / spanBase : 1;
+          var shrink = Math.max(.2, Math.min(shrinkY, shrinkX));
+          circleScale *= shrink;
+          dropPx = localBarH * .6 + (dropPx - localBarH * .6) * shrink;
         }
+      } else {
+        // 3–4 条换乘沿 45° 斜棍与站名共线排布，按可用垂直与水平净空自适配圆半径。
+        var availY3 = Math.max(12 * u, H - pad - (barY + localBarH));
+        var stemFactor3 = .62;
+        var totalFactor3 = 2 + stemFactor3 + (countT - 1) * stepRatio;
+        var maxR3Y = availY3 / totalFactor3;
+        var availX3 = dir === -1 ? (xStart - pad - localBarH) : (W - pad - xStart - localBarH);
+        var maxR3X = availX3 > 0 ? availX3 / totalFactor3 : maxR3Y;
+        circleScale = Math.max(.0001, Math.min(baseCircleScale, maxR3Y / 25, maxR3X / 25));
+        dropPx = localBarH + (1 + stemFactor3) * (25 * circleScale);
       }
 
       var r = 25 * circleScale;
+      var step = 40 * circleScale;
+      var primary = { x: xStart + dir * dropPx, y: barY + dropPx };
+      var centers = s.transfers.map(function (_, i) {
+        return { x: primary.x + dir * i * step, y: primary.y + i * step };
+      });
       var clearanceHeight = (localBarH / scale + 0.5) / Q;
       var stickHeight = Math.max(clearanceHeight, (dropPx - r * .25) / (Q * scale));
+      return {
+        scale: scale, start: start, barY: barY, localBarH: localBarH, isBranch: isBranch, countT: countT,
+        circleScale: circleScale, r: r, dropPx: dropPx, primary: primary, centers: centers,
+        clearanceHeight: clearanceHeight, stickHeight: stickHeight,
+      };
+    }
+
+    function transfers(s, connector, opts) {
+      if (!s.transfers.length) return;
+      var tl = computeTransferLayout(s, connector, opts);
+      var scale = tl.scale, start = tl.start, barY = tl.barY, circleScale = tl.circleScale, r = tl.r, primary = tl.primary;
 
       function skew(left, width, height, fill, role) {
         var dx = dir * height * Q * scale, dy = height * Q * scale;
         polygon([[left, barY], [left + width * scale, barY], [left + width * scale + dx, barY + dy], [left + dx, barY + dy]], fill, role);
       }
-      skew(start, 24, clearanceHeight, state.background, 'transfer-clearance');
-      skew(start + 2 * scale, 20, stickHeight, s.transfers[0].color, 'transfer-branch');
+      skew(start, 24, tl.clearanceHeight, state.background, 'transfer-clearance');
+      skew(start + 2 * scale, 20, tl.stickHeight, s.transfers[0].color, 'transfer-branch');
 
       s.transfers.forEach(function (t, i) {
-        var cx = primary.x + (compact ? (-dir) * ((i % 3) * 55 - Math.floor(i / 3) * 40) : dir * i * 40) * circleScale;
-        var cy = primary.y + (compact ? Math.floor(i / 3) * 55 : i * 40) * circleScale;
+        var cx = tl.centers[i].x, cy = tl.centers[i].y;
         if (t.type === 'text') {
+          var zhLabel = t.nameZh.trim();
           circle(cx, cy, r, t.color, null, 0, 'transfer-text-badge');
           var fg = Core.contrastTextColor(t.color);
-          var tm = Core.circleTextMetrics(t.nameZh, t.nameEn, measure, cx, cy, r);
-          if (tm.zh) text(t.nameZh.trim(), tm.zh.x, tm.zh.y, tm.zh, Core.FONT_ZH, 400, fg, 'transfer-text-zh');
-          if (tm.en) text(t.nameEn.trim(), tm.en.x, tm.en.y, tm.en, Core.FONT_EN, 400, fg, 'transfer-text-en');
+          var tm = Core.circleTextMetrics(zhLabel, '', measure, cx, cy, r);
+          // 单字文字线路（如「环」）保持水平正立，双字沿 45° 斜向展示。
+          var tilt = Array.from(zhLabel).length > 1 ? rotateAround45(cx, cy) : null;
+          if (tm.zh) text(zhLabel, tm.zh.x, tm.zh.y, tm.zh, Core.FONT_ZH, 400, fg, 'transfer-text-zh', tilt);
           return;
         }
         circle(cx, cy, r, t.color, null, 0, 'transfer-circle');
-        numeral(t.number, cx, cy, circleScale, Ref.numbers.transfer, 'transfer-number', Core.contrastTextColor(t.color), 32 * circleScale, 40 * circleScale, 32 * circleScale);
+        numeral(t.number, cx, cy, circleScale, Ref.numbers.transfer, 'transfer-number', Core.contrastTextColor(t.color), 32 * circleScale, 40 * circleScale, 32 * circleScale, r);
       });
 
-      // 支线已位于下方空间，不绘制「换乘 / Transfer」字样避免底缘拥挤或裁切。
-      if (countT !== 1 || isBranch) return;
+      // 仅单条主线换乘绘制 45°「换乘 / Transfer」字样；多换乘与支线换乘省略以保证圆标清晰且不越界。
+      if (tl.countT !== 1 || tl.isBranch) return;
       [['zh', -70, 37.284], ['en', -61.999, 63.284]].forEach(function (p) {
         var asset = Ref.transfer[p[0]], span = 2 * asset.bounds.x + asset.bounds.width;
         var dx = dir === -1 ? p[1] : -p[1] - Q * span;
@@ -674,7 +795,7 @@
     }
 
     var currentBLayout = currentBranchInfo ? geo.branches[currentBranchInfo.branchIndex] : null;
-    var enteringMainFromBranch = !!(currentBLayout && dir === -currentBLayout.side);
+    var enteringMainFromBranch = !!(currentBLayout && dir === -currentBLayout.travelDir);
     var mainActiveStartIdx = currentMainIdx >= 0 ? currentMainIdx : (enteringMainFromBranch ? currentBLayout.junctionIndex : -1);
 
     function mainStationActive(i) {
@@ -683,14 +804,15 @@
     }
 
     function branchModeFor(bLayout) {
+      var forwardBranch = dir === bLayout.travelDir;
       if (currentMainIdx >= 0) {
-        return (bLayout.side === dir && (bLayout.junctionIndex - currentMainIdx) * dir >= 0) ? 'full' : 'none';
+        return (forwardBranch && (bLayout.junctionIndex - currentMainIdx) * dir >= 0) ? 'full' : 'none';
       }
       if (currentBLayout === bLayout) {
-        return dir === bLayout.side ? 'partial-outward' : 'partial-inward';
+        return forwardBranch ? 'partial-outward' : 'partial-inward';
       }
       if (enteringMainFromBranch) {
-        return (bLayout.side === dir && (bLayout.junctionIndex - currentBLayout.junctionIndex) * dir >= 0) ? 'full' : 'none';
+        return (forwardBranch && (bLayout.junctionIndex - currentBLayout.junctionIndex) * dir >= 0) ? 'full' : 'none';
       }
       return 'none';
     }
@@ -814,32 +936,12 @@
       return { d: d, bounds: { x: minX, y: topY, width: maxX - minX, height: by + h - topY } };
     }
 
-    // 计算下方球棍换乘的几何多边形（用于与支线区域做精确冲突检测）
+    // 计算下方球棍换乘的几何多边形（与 transfers 共用同一份布局坐标，用于支线冲突检测）
     function transferFootprint(s, connector, opts) {
       if (!s.transfers.length) return [];
-      var barY = opts ? opts.barY : y;
-      var localBarH = opts ? opts.barH : barH;
-      var countT = s.transfers.length;
-      var compact = countT > 2;
-      var scale = connector.scale;
-      var start = connector.left;
-      var pad = 4 * u;
-      var circleScale = (geo.hasBranches ? Math.max(scale, textUnit * .85) : scale) * (compact ? .7 : 1);
-      var dropPx = geo.hasBranches ? Math.max(localBarH + 34 * u, 82 * scale) : 86 * scale;
-      var primary = { x: start + 12 * scale + dir * dropPx, y: barY + dropPx };
-      if (countT > 1) {
-        var maxR = 25 * circleScale;
-        var maxExtentY = compact ? Math.floor((countT - 1) / 3) * 55 * circleScale + maxR : (countT - 1) * 40 * circleScale + maxR;
-        if (primary.y + maxExtentY > H - pad) {
-          var shrinkY = Math.max(.2, (H - pad - barY - localBarH * .6) / Math.max(.001, dropPx - localBarH * .6 + maxExtentY));
-          circleScale *= shrinkY;
-          dropPx = localBarH * .6 + (dropPx - localBarH * .6) * shrinkY;
-          primary = { x: start + 12 * scale + dir * dropPx, y: barY + dropPx };
-        }
-      }
-      var r = 25 * circleScale;
-      var stickHeight = Math.max((localBarH / scale + 0.5) / Q, (dropPx - r * .25) / (Q * scale));
-      var stickDx = dir * stickHeight * Q * scale, stickDy = stickHeight * Q * scale;
+      var tl = computeTransferLayout(s, connector, opts);
+      var scale = tl.scale, start = tl.start, barY = tl.barY, localBarH = tl.localBarH, circleScale = tl.circleScale, r = tl.r, primary = tl.primary;
+      var stickDx = dir * tl.stickHeight * Q * scale, stickDy = tl.stickHeight * Q * scale;
       // 球棍仅检查伸出主线底缘以下的部分，避免在主线横带自身内部误判
       var barCrossShift = dir * localBarH;
       var stickTopLeft = start + 2 * scale + barCrossShift;
@@ -850,12 +952,10 @@
         [start + 22 * scale + stickDx, barY + stickDy],
         [start + 2 * scale + stickDx, barY + stickDy],
       ]];
-      s.transfers.forEach(function (_, i) {
-        var cx = primary.x + (compact ? (-dir) * ((i % 3) * 55 - Math.floor(i / 3) * 40) : dir * i * 40) * circleScale;
-        var cy = primary.y + (compact ? Math.floor(i / 3) * 55 : i * 40) * circleScale;
-        polys.push(rectPoly(cx - r, cy - r, 2 * r, 2 * r, 2 * u));
+      tl.centers.forEach(function (center) {
+        polys.push(rectPoly(center.x - r, center.y - r, 2 * r, 2 * r, 2 * u));
       });
-      if (countT === 1) {
+      if (tl.countT === 1) {
         [['zh', -70, 37.284], ['en', -61.999, 63.284]].forEach(function (p) {
           var asset = Ref.transfer[p[0]], span = 2 * asset.bounds.x + asset.bounds.width;
           var dx = dir === -1 ? p[1] : -p[1] - Q * span;
@@ -967,8 +1067,8 @@
     rect(0, 0, W, H, state.background, 'background');
 
     // 1. 绘制主线底带与活动染色带
-    var leftTerminusBranch = geo.branches.find(function (b) { return b.isTerminus && b.side === -1; }) || null;
-    var rightTerminusBranch = geo.branches.find(function (b) { return b.isTerminus && b.side === 1; }) || null;
+    var leftTerminusBranch = geo.branches.find(function (b) { return (b.isTerminus && b.side === -1) || (b.isTerminusFoldBack && b.junctionIndex === 0); }) || null;
+    var rightTerminusBranch = geo.branches.find(function (b) { return (b.isTerminus && b.side === 1) || (b.isTerminusFoldBack && b.junctionIndex === state.stations.length - 1); }) || null;
 
     var left = (dir === -1 ? 32 : 86) * u, right = W - (dir === -1 ? 86 : 32) * u;
     var grayX = (dir === -1 ? 122 : 86) * u, grayRight = W - (dir === -1 ? 86 : 122) * u;

@@ -5,6 +5,11 @@
   var Core = global.SignCore;
   var MODES = ['route', 'station', 'vertical', 'information'];
   var MAX_BRANCHES = 2;
+  var MAX_TRANSFERS = 4;
+  var MAX_TRANSFER_NUMBER_LENGTH = 4;
+  var MAX_TRANSFER_TEXT_HAN_LENGTH = 2;
+  var HAN_CHAR_RE = /\p{Script=Han}/u;
+  var HAN_TRANSFER_RE = /^\p{Script=Han}{1,2}$/u;
   var DEFAULT_SIZES = { route: { width: 768, height: 192 }, station: { width: 512, height: 192 } };
   function verticalGeometry(count, variant, height) {
     var width=variant==='double'?640:384; height=Math.round(number(height,768,128,8192));
@@ -22,18 +27,46 @@
   function number(value, fallback, lo, hi) {
     return typeof value === 'number' && Number.isFinite(value) ? Core.clamp(value, lo, hi) : fallback;
   }
+  function stripCodeLineSuffix(raw) {
+    var text = typeof raw === 'string' ? raw.normalize('NFKC').trim() : '';
+    if (!text) return '';
+    var match = /^([A-Za-z0-9]+)(?:\s*号?线)?$/.exec(text);
+    return match ? match[1] : '';
+  }
+  function parseTransferNumber(raw) {
+    var code = stripCodeLineSuffix(raw);
+    return code && code.length <= MAX_TRANSFER_NUMBER_LENGTH ? code : '';
+  }
+  function isTransferHanName(raw) {
+    return typeof raw === 'string' && HAN_TRANSFER_RE.test(raw.trim());
+  }
+  function extractTransferHan(raw) {
+    if (typeof raw !== 'string') return '';
+    return Array.from(raw.trim()).filter(function (ch) { return HAN_CHAR_RE.test(ch); }).slice(0, MAX_TRANSFER_TEXT_HAN_LENGTH).join('');
+  }
   function transfer(value, city) {
     if (!value || typeof value !== 'object') return null;
-    var name = str(value.nameZh, '', 40).trim();
-    if (value.type === 'text' || name) {
-      if (!name) return null;
-      var namedColor=Core.lineColorFor(name,city);
-      return { type: 'text', nameZh: name, nameEn: str(value.nameEn, '', 80).trim(), color: Core.normalizeHex(value.color) || (namedColor ? namedColor.bg : '#424A52') };
+    var rawName = str(value.nameZh, '', 40).trim();
+    if (value.type === 'text' || rawName) {
+      if (!rawName) return null;
+      // 旧存档曾将 S1/O 等非纯数字线路存为文字线路，载入时自动迁移为编号线路。
+      var migratedCode = stripCodeLineSuffix(rawName);
+      if (migratedCode) {
+        var code = migratedCode.slice(0, MAX_TRANSFER_NUMBER_LENGTH);
+        var codeColor = Core.lineColorFor(code, city) || Core.lineColorFor(rawName, city);
+        return { number: code, color: Core.normalizeHex(value.color) || (codeColor ? codeColor.bg : '#424A52') };
+      }
+      var han = extractTransferHan(rawName);
+      if (!han) return null;
+      var namedColor = Core.lineColorFor(rawName, city) || Core.lineColorFor(han, city);
+      return { type: 'text', nameZh: han, color: Core.normalizeHex(value.color) || (namedColor ? namedColor.bg : '#424A52') };
     }
-    var n = str(value.number, '', 8).trim();
-    if (!n) return null;
-    if (!/^\d+$/.test(n)) return transfer({type:'text',nameZh:n,color:value.color},city);
-    var auto = Core.lineColorFor(n, city);
+    var rawNumber = str(value.number, '', 16).trim();
+    if (!rawNumber) return null;
+    var codePart = stripCodeLineSuffix(rawNumber);
+    if (!codePart) return transfer({ type: 'text', nameZh: rawNumber, color: value.color }, city);
+    var n = codePart.slice(0, MAX_TRANSFER_NUMBER_LENGTH);
+    var auto = Core.lineColorFor(n, city) || Core.lineColorFor(rawNumber, city);
     return { number: n, color: Core.normalizeHex(value.color) || (auto ? auto.bg : '#424A52') };
   }
   function station(value, i, city, ids) {
@@ -45,7 +78,7 @@
       id: id, code: str(value.code, String(i + 1).padStart(2, '0'), 8),
       zh: str(value.zh, '新站点', 80), en: str(value.en, '', 160),
       unopened: value.unopened === true,
-      transfers: (Array.isArray(value.transfers) ? value.transfers : []).slice(0, 6).map(function (t) { return transfer(t, city); }).filter(Boolean),
+      transfers: (Array.isArray(value.transfers) ? value.transfers : []).map(function (t) { return transfer(t, city); }).filter(Boolean).slice(0, MAX_TRANSFERS),
     };
   }
   function branch(value, index, city, ids, mainIds, branchIds, fallbackJunctionId) {
@@ -77,18 +110,63 @@
       stations: stations,
     };
   }
+  /**
+   * 判定支线的物理可达行车方向（-1 朝首站方向，+1 朝末站方向），
+   * 与图上折返/展开的视觉延伸方向 branch.side 解耦：
+   * 引出站位于主线左半侧归属左行可达，右半侧归属右行可达，正中站沿 branch.side。
+   */
+  function branchTravelDirection(stations, b) {
+    if (!b || !Array.isArray(stations) || stations.length < 2) return b && b.side === 1 ? 1 : -1;
+    var j = stations.findIndex(function (s) { return s.id === b.junctionId; });
+    if (j < 0) j = 0;
+    var mid = (stations.length - 1) / 2;
+    if (j < mid) return -1;
+    if (j > mid) return 1;
+    return b.side === 1 ? 1 : -1;
+  }
+  function branchSpanUnits(stations, b, dir) {
+    var j = stations.findIndex(function (s) { return s.id === b.junctionId; });
+    if (j < 0) j = 0;
+    var len = Math.max(1, (b.stations || []).length);
+    var side = b.side === 1 ? 1 : -1;
+    var foldBack = side !== dir;
+    var armSpan = 1.4;
+    var elbow = j + (foldBack ? dir : side) * armSpan;
+    var startGap = foldBack ? 1.2 : 0.5;
+    var tipExt = 0.8;
+    var outer = elbow + side * (startGap + (len - 1) + tipExt);
+    return {
+      junctionIndex: j,
+      side: side,
+      foldBack: foldBack,
+      elbow: elbow,
+      minX: Math.min(elbow, outer),
+      maxX: Math.max(elbow, outer),
+    };
+  }
+  function branchesConflict(stations, branches, dir) {
+    if (!branches || branches.length < 2) return false;
+    var a = branchSpanUnits(stations, branches[0], dir);
+    var b = branchSpanUnits(stations, branches[1], dir);
+    if (a.junctionIndex === b.junctionIndex && a.side === b.side) return true;
+    if (a.junctionIndex !== b.junctionIndex) {
+      var left = a.junctionIndex < b.junctionIndex ? a : b;
+      var right = a.junctionIndex < b.junctionIndex ? b : a;
+      // 左支线折角越过右支线折角，或两者在支线层的水平占用区间重叠/间距过窄均视为打架。
+      if (left.elbow >= right.elbow - 0.5) return true;
+      if (Math.max(left.minX, right.minX) <= Math.min(left.maxX, right.maxX) + 0.6) return true;
+    }
+    return false;
+  }
   function normalizeBranchSides(stations, branches, dir) {
     if (!branches.length) return branches;
+    // 单支线完全尊重用户选择的延伸向（支持末站折返缩窄全图）。
+    if (branches.length === 1) return branches;
+    if (!branchesConflict(stations, branches, dir)) return branches;
     var indexOf = function (id) {
       var idx = stations.findIndex(function (s) { return s.id === id; });
       return idx >= 0 ? idx : 0;
     };
-    if (branches.length === 1) {
-      var j = indexOf(branches[0].junctionId);
-      var mid = (stations.length - 1) / 2;
-      var side = j < mid ? -1 : j > mid ? 1 : (branches[0].side === 1 || branches[0].side === -1 ? branches[0].side : dir);
-      return branches[0].side === side ? branches : [Object.assign({}, branches[0], { side: side })];
-    }
     var j0 = indexOf(branches[0].junctionId), j1 = indexOf(branches[1].junctionId);
     var s0 = j0 <= j1 ? -1 : 1;
     var s1 = -s0;
@@ -429,6 +507,96 @@
     });
     return settings(state, { branches: branches, routeLayout: 'responsive' });
   }
+  function tryPatchBranch(state, branchId, patch) {
+    var existing = state.branches || [];
+    var idx = existing.findIndex(function (b) { return b.id === branchId; });
+    if (idx < 0) return { ok: false, state: state, reason: '找不到目标支线' };
+    var nextBranches = existing.map(function (b, i) {
+      return i === idx ? Object.assign({}, b, patch, { id: branchId }) : b;
+    });
+    if (nextBranches.length < 2) {
+      return { ok: true, state: settings(state, { branches: nextBranches, routeLayout: 'responsive' }) };
+    }
+    var otherIdx = idx === 0 ? 1 : 0;
+    var other = nextBranches[otherIdx];
+    var dir = state.direction;
+    if (!branchesConflict(state.stations, nextBranches, dir)) {
+      return { ok: true, state: settings(state, { branches: nextBranches, routeLayout: 'responsive' }) };
+    }
+    if (Object.prototype.hasOwnProperty.call(patch, 'side')) {
+      var flippedOther = nextBranches.map(function (b, i) {
+        return i === otherIdx ? Object.assign({}, b, { side: -b.side }) : b;
+      });
+      if (!branchesConflict(state.stations, flippedOther, dir)) {
+        return {
+          ok: true,
+          state: settings(state, { branches: flippedOther, routeLayout: 'responsive' }),
+          linkedBranchName: other.name,
+          linkedSide: -other.side,
+        };
+      }
+      return {
+        ok: false,
+        state: state,
+        reason: '两条支线在下方空间会互相重叠或交叉，无法设为该方向；请先调整引出站位置或减少支线站数',
+      };
+    }
+    if (Object.prototype.hasOwnProperty.call(patch, 'junctionId')) {
+      var jSelf = state.stations.findIndex(function (s) { return s.id === nextBranches[idx].junctionId; });
+      var jOther = state.stations.findIndex(function (s) { return s.id === other.junctionId; });
+      var sSelf = jSelf <= jOther ? -1 : 1;
+      var candidates = [
+        { list: nextBranches.map(function (b, i) { return i === idx ? Object.assign({}, b, { side: -b.side }) : b; }), selfChanged: true, otherChanged: false },
+        { list: nextBranches.map(function (b, i) { return i === otherIdx ? Object.assign({}, b, { side: -b.side }) : b; }), selfChanged: false, otherChanged: true },
+        { list: nextBranches.map(function (b, i) { return Object.assign({}, b, { side: i === idx ? sSelf : -sSelf }); }), selfChanged: true, otherChanged: true },
+      ];
+      for (var c = 0; c < candidates.length; c++) {
+        if (!branchesConflict(state.stations, candidates[c].list, dir)) {
+          return {
+            ok: true,
+            state: settings(state, { branches: candidates[c].list, routeLayout: 'responsive' }),
+            linkedBranchName: candidates[c].otherChanged ? other.name : null,
+            linkedSide: candidates[c].otherChanged ? candidates[c].list[otherIdx].side : null,
+            autoAdjustedSelfSide: candidates[c].selfChanged ? candidates[c].list[idx].side : null,
+          };
+        }
+      }
+      return {
+        ok: false,
+        state: state,
+        reason: '该引出站会导致两条支线在下方空间互相重叠，请先调整另一条支线位置或选择其他引出站',
+      };
+    }
+    return { ok: true, state: settings(state, { branches: nextBranches, routeLayout: 'responsive' }) };
+  }
+  function tryAddBranchStation(state, branchId, afterId) {
+    var existing = state.branches || [];
+    var idx = existing.findIndex(function (b) { return b.id === branchId; });
+    if (idx < 0) return { ok: false, state: state, reason: '找不到目标支线' };
+    if (existing[idx].stations.length >= 60) return { ok: false, state: state, reason: '单条支线最多添加 60 个站点' };
+    var next = addBranchStation(state, branchId, afterId);
+    if (existing.length < 2) return { ok: true, state: next };
+    var candidateBranches = existing.map(function (b, i) {
+      return i === idx ? Object.assign({}, b, { stations: next.branches[idx].stations }) : b;
+    });
+    if (!branchesConflict(state.stations, candidateBranches, state.direction)) {
+      return { ok: true, state: settings(state, { branches: candidateBranches, routeLayout: 'responsive' }) };
+    }
+    var otherIdx = idx === 0 ? 1 : 0;
+    var flippedSelf = candidateBranches.map(function (b, i) {
+      return i === idx ? Object.assign({}, b, { side: -b.side }) : b;
+    });
+    if (!branchesConflict(state.stations, flippedSelf, state.direction)) {
+      return { ok: true, state: settings(state, { branches: flippedSelf, routeLayout: 'responsive' }), autoAdjustedSelfSide: flippedSelf[idx].side };
+    }
+    var flippedOther = candidateBranches.map(function (b, i) {
+      return i === otherIdx ? Object.assign({}, b, { side: -b.side }) : b;
+    });
+    if (!branchesConflict(state.stations, flippedOther, state.direction)) {
+      return { ok: true, state: settings(state, { branches: flippedOther, routeLayout: 'responsive' }), linkedBranchName: existing[otherIdx].name, linkedSide: flippedOther[otherIdx].side };
+    }
+    return { ok: false, state: state, reason: '继续增加站点会导致两条支线重叠，请先调整引出站位置或延伸方向' };
+  }
   function removeBranch(state, branchId) {
     var existing = state.branches || [];
     var target = existing.find(function (b) { return b.id === branchId; });
@@ -503,24 +671,37 @@
       return jIdx >= 0 ? adjacentOpen(state.stations, jIdx, stepOnMain) : null;
     }
     var outward = adjacentOpen(b.stations, bi, 1);
-    if (state.direction === b.side) {
-      return { current: found.station, next: outward, previous: towardMain(-b.side) };
+    var travelDir = branchTravelDirection(state.stations, b);
+    if (state.direction === travelDir) {
+      return { current: found.station, next: outward, previous: towardMain(-travelDir) };
     }
     return { current: found.station, next: towardMain(state.direction), previous: outward };
   }
   function parseTransfers(text, city) {
     if (!text.trim()) return [];
     var items = text.split(/[,，]/).map(function (part) {
-      var bits = part.split(':').map(value => value.trim());
-      var names=bits[0].split('~');
-      if (!names[0] || names[0].length > 40 || (names[1] && names[1].length > 80) || names.length>2 || bits.length > 2 || (bits[1] && !Core.isHexColor(bits[1])) || (/^\d+$/.test(names[0]) && names[0].length>8)) throw new Error('换乘格式：1,5 或 碧桐线~Bitong Line:#0057B8');
-      return names.length>1 || !/^\d+$/.test(names[0]) ? transfer({type:'text',nameZh:names[0],nameEn:names[1]||'',color:bits[1]},city) : transfer({ number: bits[0], color: bits[1] }, city);
+      var bits = part.split(':').map(function (value) { return value.trim(); });
+      var label = bits[0];
+      if (!label || label.indexOf('~') >= 0 || bits.length > 2 || (bits[1] && !Core.isHexColor(bits[1]))) {
+        throw new Error('换乘格式：1,S1 或 国博:#F67599（编号最多 4 字符，文字最多 2 个汉字）');
+      }
+      var codePart = stripCodeLineSuffix(label);
+      if (codePart) {
+        if (codePart.length > MAX_TRANSFER_NUMBER_LENGTH) {
+          throw new Error('编号换乘线路最多填写 ' + MAX_TRANSFER_NUMBER_LENGTH + ' 个字符（数字或字母组合）');
+        }
+        return transfer({ number: codePart, color: bits[1] }, city);
+      }
+      if (!isTransferHanName(label)) {
+        throw new Error('文字换乘线路最多填写 ' + MAX_TRANSFER_TEXT_HAN_LENGTH + ' 个汉字');
+      }
+      return transfer({ type: 'text', nameZh: label, color: bits[1] }, city);
     });
-    if (items.length > 6) throw new Error('每站最多填写 6 条换乘线路');
+    if (items.length > MAX_TRANSFERS) throw new Error('每站最多填写 ' + MAX_TRANSFERS + ' 条换乘线路');
     return items;
   }
   function formatTransfers(items) {
-    return items.map(function(t){return (t.type==='text'?t.nameZh+(t.nameEn?'~'+t.nameEn:''):t.number)+':'+t.color;}).join(',');
+    return items.map(function (t) { return (t.type === 'text' ? t.nameZh : t.number) + ':' + t.color; }).join(',');
   }
   function parseStationStatus(text, lineNumber) {
     var value = (text || '').trim();
@@ -609,11 +790,16 @@
   }
   global.PlatformState = {
     MAX_BRANCHES: MAX_BRANCHES,
+    MAX_TRANSFERS: MAX_TRANSFERS,
+    MAX_TRANSFER_NUMBER_LENGTH: MAX_TRANSFER_NUMBER_LENGTH,
+    MAX_TRANSFER_TEXT_HAN_LENGTH: MAX_TRANSFER_TEXT_HAN_LENGTH,
+    parseTransferNumber: parseTransferNumber,
+    isTransferHanName: isTransferHanName,
     create: create, settings: settings, allStations: allStations, findStation: findStation,
     patchStation: patchStation, addStation: addStation,
-    addBranch: addBranch, patchBranch: patchBranch, removeBranch: removeBranch,
-    addBranchStation: addBranchStation, reverseBranchStations: reverseBranchStations,
-    reorderBranchStation: reorderBranchStation,
+    addBranch: addBranch, patchBranch: patchBranch, tryPatchBranch: tryPatchBranch, removeBranch: removeBranch,
+    addBranchStation: addBranchStation, tryAddBranchStation: tryAddBranchStation, reverseBranchStations: reverseBranchStations,
+    reorderBranchStation: reorderBranchStation, branchesConflict: branchesConflict, branchTravelDirection: branchTravelDirection,
     setVerticalVariant: setVerticalVariant, swapVerticalColumns: swapVerticalColumns,
     verticalGeometry: verticalGeometry, verticalColumnDirections: verticalColumnDirections,
     removeStation: removeStation, removeStations: removeStations, moveStation: moveStation, replaceStations: replaceStations,

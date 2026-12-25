@@ -14,7 +14,8 @@ test('北京色卡的19项HEX与数字、命名线路别名一致',()=>{
  const expected=['#A4343A','#004B87','#008C95','#AA0061','#B58500','#FFC56E','#009B77','#97D700','#0092BC','#F4DA40','#CA9A8E','#653279','#6BA539','#D986BA','#D86018','#A192B2','#D22630','#D0006F','#A45A2A'];
  assert.ok(C.CITY_PALETTES.beijing);assert.deepEqual(Array.from(C.citySwatches('beijing').slice(0,19),c=>c.bg),expected);
  for(const [name,color] of [['1','#A4343A'],['八通线','#A4343A'],['大兴线','#008C95'],['燕房线','#D86018'],['昌平线','#D986BA'],['S1线','#A45A2A']])assert.equal(C.lineColorFor(name,'beijing').bg,color);
- assert.equal(S.parseTransfers('昌平线~Changping Line','beijing')[0].color,'#D986BA');
+ assert.equal(S.parseTransfers('昌平','beijing')[0].color,'#D986BA');
+ assert.equal(S.parseTransfers('S1','beijing')[0].color,'#A45A2A');
 });
 test('自定义色板不可变增删、严格校验，导入生成独立ID，项目保留选择',()=>{
  const P=context.SignPalettes;assert.ok(P);

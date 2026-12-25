@@ -152,10 +152,10 @@ test('站点列表匹配不修改原数据，删除的站点不再保留微调',
   const original = PlatformState.create();
   const project = PlatformState.nudgeElement(original, 'route:' + original.currentId, 12, 0);
   const before = PlatformState.serialize(project);
-  const next = PlatformState.applyStationTable(project, '98|新站|New|机场线~Airport:#445566');
+  const next = PlatformState.applyStationTable(project, '98|新站|New|国博:#445566');
   assert.deepEqual(next.adjustments, {});
   assert.equal(PlatformState.serialize(project), before);
-  assert.equal(next.stations[0].transfers[0].nameEn, 'Airport');
+  assert.equal(next.stations[0].transfers[0].nameZh, '国博');
   assert.throws(() => PlatformState.applyStationTable(project, '01|甲||1:#XXX'), /第 1 行/);
 });
 

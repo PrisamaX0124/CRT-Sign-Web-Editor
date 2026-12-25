@@ -185,7 +185,7 @@
     });
     await test('快速编辑与连续切换分别保存，复制完整底纹、站点、换乘并保持独立', async () => {
       const State = editor.PlatformState;
-      app.update(state => State.settings(State.replaceStations(state, State.parseStations('01|甲站|Alpha|1,碧桐线~Bitong Line:#0057B8\n02|乙站|Beta|2', state.city)), { verticalVariant: 'double', verticalSwapped: true, linePattern: { enabled: true, source: 'line-5', size: 125, opacity: 70, image: null } }));
+      app.update(state => State.settings(State.replaceStations(state, State.parseStations('01|甲站|Alpha|1,国博:#F67599\n02|乙站|Beta|2', state.city)), { verticalVariant: 'double', verticalSwapped: true, linePattern: { enabled: true, source: 'line-5', size: 125, opacity: 70, image: null } }));
       const first = app.projects.current.id;
       edit('原项目线路'); await app.projects.flush(); const original = app.projects.current.data;
       app.selectAll(); assert(app.selectedKeys().length > 0);

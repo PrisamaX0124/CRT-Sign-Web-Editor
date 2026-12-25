@@ -400,6 +400,11 @@ test('设置提供默认关闭的毛玻璃效果开关，并在开启态覆盖�
   for (const [name, css] of [['style.css', styleCss], ['editor-interface.css', interfaceCss], ['mobile-lite.css', mobileCss]]) {
     assert.doesNotMatch(css, /inset\s+0\s+1px\s+0\s+rgb\(255 255 255/, name + ' 控件与弹窗不应添加顶部白色泛光内边线');
   }
+  assert.match(glassBlock, /:root\[data-editor-glass="on"\]\s+\.context-menu\s*\{/, '毛玻璃开启态应针对右键菜单提升底色不透明度与次要文本对比度');
+  assert.match(glassBlock, /:root\[data-editor-glass="on"\]\s+\.context-menu-icon/, '毛玻璃开启态应增强右键菜单图标对比度');
+  assert.match(glassBlock, /:root\[data-editor-glass="on"\]\s+\.context-menu-item:disabled/, '毛玻璃开启态应提升右键菜单禁用项可读性');
+  assert.match(glassBlock, /:root\[data-editor-glass="on"\]\s+\.floating-toolbar\s*\{/, '毛玻璃开启态应提升三套编辑器浮动工具栏底色遮盖力与次要文字对比度');
+  assert.match(glassBlock, /#toolbar-element-label[\s\S]*?#transfer-toolbar-title/, '毛玻璃开启态应覆盖站台与换乘浮动工具栏标签文字对比度');
 });
 
 test('纵向线路图版式切换器图标限宽且与下方控件保持合理间距，批量编辑具备支线切换入口', () => {

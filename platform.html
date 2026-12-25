@@ -8,11 +8,11 @@
   <script src="js/editor-preferences.js?v=e00c6ecbce8a"></script>
   <link rel="preload" href="fonts-subsets/MiSans-Regular/00.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="fonts.css?v=fdf72247cc96">
-  <link rel="stylesheet" href="style.css?v=5030b4f87af6">
-  <link rel="stylesheet" href="platform.css?v=b30a7458e483">
+  <link rel="stylesheet" href="style.css?v=60f2dcefd4dc">
+  <link rel="stylesheet" href="platform.css?v=72e6061e2de7">
   <link rel="stylesheet" href="project-dialog.css?v=95473e3c30f5">
   <link rel="stylesheet" href="image-upload.css?v=bafe4eba611a">
-  <link rel="stylesheet" href="editor-interface.css?v=f165aef67a78">
+  <link rel="stylesheet" href="editor-interface.css?v=216060cb2558">
   <link rel="stylesheet" href="mobile-lite.css?v=b8b7641c32a2">
 </head>
 <body class="editor-page platform-page" data-editor="platform">
@@ -317,8 +317,8 @@
           <section class="panel-section platform-section" id="transfer-properties" data-property-tab="edit" hidden>
             <div class="section-heading"><h2 class="section-title">换乘线路</h2><span id="transfer-count"></span></div>
             <form id="add-number-transfer-form" class="transfer-add-number" novalidate>
-              <input id="new-transfer-number" type="text" inputmode="numeric" maxlength="8" placeholder="线路号" aria-label="新换乘线路号" autocomplete="off">
-              <button type="submit" class="btn" id="add-number-transfer">＋ 数字线路</button>
+              <input id="new-transfer-number" type="text" maxlength="6" placeholder="如 1 或 S1" aria-label="新换乘线路编号" autocomplete="off">
+              <button type="submit" class="btn" id="add-number-transfer">＋ 编号线路</button>
             </form>
             <button type="button" class="btn" id="add-text-transfer">＋ 文字线路</button>
             <p id="transfer-empty" class="field-help">还没有换乘线路</p>
@@ -327,8 +327,8 @@
               <summary>高级：批量文本填写</summary>
               <div class="panel-advanced-body">
                 <div class="field"><label class="sr-only" for="station-transfers">批量填写换乘线路</label>
-                  <input id="station-transfers" type="text" placeholder="如 1,5" aria-describedby="transfer-help">
-                  <small id="transfer-help">推荐优先使用上方按钮可视化添加。批量格式用逗号分隔，文字线路写为 碧桐线~Bitong Line:#0057B8。</small>
+                  <input id="station-transfers" type="text" placeholder="如 1,S1,国博:#F67599" aria-describedby="transfer-help">
+                  <small id="transfer-help">推荐优先使用上方按钮可视化添加。每站最多 4 条：编号线路最多 4 位数字/字母（如 1,S1），文字线路最多 2 个汉字（如 国博:#F67599）。</small>
                 </div>
               </div>
             </details>
@@ -464,7 +464,7 @@
   <dialog id="preset-dialog"><form method="dialog"><div class="batch-heading"><h2>保存标识牌预设</h2><button type="button" class="dialog-close" data-control-icon="close" aria-label="关闭预设保存"></button></div><div class="field"><label for="preset-name">预设名称</label><input id="preset-name" type="text" maxlength="80" required autofocus></div><p class="field-help">保存当前版式、线路站点、本站、行车方向、尺寸、颜色与位置微调。</p><p id="preset-error" role="alert"></p><div class="batch-buttons"><button class="btn btn-primary" id="save-preset-confirm">保存预设</button></div></form></dialog>
   <dialog id="branch-delete-dialog" aria-labelledby="branch-delete-title"><form method="dialog"><div class="batch-heading"><h2 id="branch-delete-title">删除支线</h2><button type="button" class="dialog-close" data-control-icon="close" aria-label="取消删除支线"></button></div><p id="branch-delete-message" class="branch-delete-message"></p><div class="batch-buttons"><button type="button" class="btn" id="branch-delete-cancel">取消</button><button type="submit" class="btn" id="branch-delete-confirm" data-control-icon="delete">删除支线</button></div></form></dialog>
   <script src="js/editor-navigation.js?v=24aef96e2410"></script>
-  <script src="js/core.js?v=acb5b4968719"></script>
+  <script src="js/core.js?v=515a497c3971"></script>
   <script src="js/pinyin.js"></script>
   <script src="js/templates.js"></script>
   <script src="fonts-subsets/manifest.js?v=3c910ad57ca3"></script>
@@ -477,25 +477,25 @@
   <script src="js/editor-workflow.js?v=833fe81bdb1f"></script>
   <script src="js/editor-panels.js?v=e7642e215b48"></script>
   <script src="js/property-tabs.js?v=3bf1ec5addf4"></script>
-  <script src="js/preview-zoom.js?v=7b5ca567f6e8"></script>
+  <script src="js/preview-zoom.js?v=6f842de19719"></script>
   <script src="js/palettes.js?v=6b78e06411fb"></script>
   <script src="js/palette-manager.js?v=aa6b3a4276e4"></script>
   <script src="js/color-picker.js?v=b2af3974ae6e"></script>
   <script src="js/exporters.js?v=9448d85e2b12"></script>
   <script src="js/image-upload.js?v=8d411cabd618"></script>
   <script src="js/image-upload-dialog.js?v=c2c10b20959b"></script>
-  <script src="js/platform/state.js?v=2837626b6ca9"></script>
+  <script src="js/platform/state.js?v=afd646558577"></script>
   <script src="js/platform/reference.js?v=f85baf435985"></script>
   <script src="js/platform/vertical-reference.js?v=d33f02a8670a"></script>
-  <script src="js/platform/route.js?v=9e204d90d548"></script>
+  <script src="js/platform/route.js?v=f4199346dde3"></script>
   <script src="js/platform/hanging.js?v=cef27d909c9a"></script>
-  <script src="js/platform/vertical.js?v=395cc2d8cf86"></script>
+  <script src="js/platform/vertical.js?v=c47845e40597"></script>
   <script src="js/platform/information.js?v=e5c4bf29513b"></script>
-  <script src="js/platform/render.js?v=eeb6a1d0ac55"></script>
+  <script src="js/platform/render.js?v=8b2cd7acdc6b"></script>
   <script src="js/platform/presets.js?v=2c17628965aa"></script>
   <script src="js/platform/clipboard.js?v=f6a359c0423e"></script>
   <script src="assets/platform-patterns.js?v=0939027aeb7c"></script>
-  <script src="js/platform/patterns.js?v=e3e2f04eef4e"></script>
+  <script src="js/platform/patterns.js?v=1ef5005f06c9"></script>
   <script src="js/storage.js?v=3e63266dfdd4"></script>
   <script src="vendor/zip.min.js?v=2.25.0"></script>
   <script src="js/platform/batch.js?v=233c9467ba74"></script>
@@ -505,7 +505,7 @@
   <script src="js/projects/thumbnails.js?v=13161802f345"></script>
   <script src="js/projects/dialog.js?v=2a8e720a5be3"></script>
   <script src="js/platform/projects.js?v=d5f2e25b8922"></script>
-  <script src="js/platform/main.js?v=f0d25d55192c"></script>
+  <script src="js/platform/main.js?v=d8d3269ad341"></script>
   <script src="js/editor-settings.js?v=ae4a3bcfc8ee"></script>
   <script src="js/mobile-lite.js?v=d87ef8519a98"></script>
   <script src="js/editor-tutorial.js?v=9ab5436f5730"></script>

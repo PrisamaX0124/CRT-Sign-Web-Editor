@@ -43,7 +43,17 @@
     canvasScroll = document.getElementById('canvas-scroll');
     elementToolbar = document.getElementById('element-toolbar');
     buildElementToolbar();
-    canvasScroll.addEventListener('scroll', positionElementToolbar);
+    var toolbarScrollFrame = 0;
+    function scheduleElementToolbar() {
+      if (canvasScroll.dataset.zoomTransition === 'true' || canvasScroll.dataset.dragging === 'true') return;
+      if (!toolbarScrollFrame) {
+        toolbarScrollFrame = window.requestAnimationFrame(function () {
+          toolbarScrollFrame = 0;
+          positionElementToolbar();
+        });
+      }
+    }
+    canvasScroll.addEventListener('scroll', scheduleElementToolbar, { passive: true });
     window.addEventListener('resize', positionElementToolbar);
     if (window.ResizeObserver) new ResizeObserver(positionElementToolbar).observe(canvasScroll);
 

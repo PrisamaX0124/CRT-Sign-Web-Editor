@@ -139,9 +139,20 @@
       };
     }
 
+    let lastMarginLeft = null;
+    let lastMarginTop = null;
+
     function placePaper() {
-      paper.style.marginLeft = Math.round(left) + 'px';
-      paper.style.marginTop = Math.round(top) + 'px';
+      const ml = Math.round(left) + 'px';
+      const mt = Math.round(top) + 'px';
+      if (ml !== lastMarginLeft) { paper.style.marginLeft = ml; lastMarginLeft = ml; }
+      if (mt !== lastMarginTop) { paper.style.marginTop = mt; lastMarginTop = mt; }
+    }
+
+    function clearGpuTransform() {
+      paper.style.transform = '';
+      paper.style.transformOrigin = '';
+      paper.style.willChange = '';
     }
 
     function fitGraphicBox() {
@@ -165,6 +176,7 @@
       paper.style.height = graphic.style.height = displayHeight + 'px';
       fitGraphicBox();
       paper.style.marginLeft = paper.style.marginTop = '0px';
+      lastMarginLeft = lastMarginTop = '0px';
 
       const availableWidth = viewport.clientWidth - spacing.horizontalSpace;
       const availableHeight = viewport.clientHeight - spacing.verticalSpace;
@@ -218,17 +230,31 @@
       return { x, y, horizontalFraction: (x - bounds.left) / bounds.width, verticalFraction: (y - bounds.top) / bounds.height };
     }
 
-    function stopZoom() {
+    function stopZoom(options) {
       if (!zoom) return;
-      global.cancelAnimationFrame(zoom.frame);
-      zoom.clock.cancel();
+      const previous = zoom;
+      global.cancelAnimationFrame(previous.frame);
+      previous.clock.cancel();
       zoom = null;
+      if (options?.preserveTransform) return;
+      if (previous.gpu) clearGpuTransform();
       delete viewport.dataset.zoomTransition;
-      updateControls();
+      if (options?.commitCurrent && previous.gpu && previous.gpu.currentScale > 0) {
+        const g = previous.gpu;
+        apply(g.currentScale, {
+          x: g.originX + g.currentVisX,
+          y: g.originY + g.currentVisY,
+          horizontalFraction: 0,
+          verticalFraction: 0,
+          viewportBounds: g.viewportBounds,
+        }, false, g.spacing);
+        return;
+      }
+      if (!options?.silent) updateControls();
     }
 
-    function animateView(update, destination) {
-      stopZoom();
+    function animateView(update, destination, preserveTransform) {
+      stopZoom(preserveTransform ? { preserveTransform: true } : undefined);
       const timing = global.EditorMotion.timing(controls);
       if (!timing.duration || !global.KeyframeEffect || !global.Animation) { update(1); return; }
       const clock = new global.Animation(new global.KeyframeEffect(null, [], { ...timing, fill: 'both' }), document.timeline);
@@ -238,7 +264,7 @@
       updateControls();
       function move() {
         const progress = clock.effect.getComputedTiming().progress ?? 0;
-        if (progress >= 1) stopZoom();
+        if (progress >= 1) stopZoom({ silent: true });
         update(progress);
         if (zoom?.clock === clock) zoom.frame = global.requestAnimationFrame(move);
       }
@@ -247,36 +273,125 @@
 
     function chooseZoom(value, pointer) {
       stopDrag();
+      const prevGpu = zoom?.gpu || null;
+      const spacing = prevGpu ? prevGpu.spacing : viewportSpacing();
       const fit = value === 'fit';
-      const nextScale = fit ? fittedScale(viewportSpacing()) : Number(value) / 100;
+      const nextScale = fit ? fittedScale(spacing) : Number(value) / 100;
       if (!fit && !fitting && nextScale === scale && !zoom) return;
-      const anchor = anchorAt(pointer);
-      const spacing = viewportSpacing();
-      const bounds = viewport.getBoundingClientRect();
-      const originX = bounds.left + viewport.clientLeft + spacing.paddingLeft;
-      const originY = bounds.top + viewport.clientTop + spacing.paddingTop;
-      const fromX = left - viewport.scrollLeft;
-      const fromY = top - viewport.scrollTop;
-      const toX = Math.max(0, viewport.offsetWidth - spacing.horizontalSpace - spacing.borderWidth - width * nextScale) / 2;
-      const toY = centeredTop(viewport.offsetHeight - spacing.verticalSpace - spacing.borderHeight,
-        height * nextScale, spacing.rowButtonHeight);
-      const start = scale;
-      fitting = false;
-      animateView(progress => {
-        if (progress >= 1 && fit) {
+      const timing = global.EditorMotion.timing(controls);
+      if (!timing.duration || !global.KeyframeEffect || !global.Animation) {
+        stopZoom({ commitCurrent: !!prevGpu });
+        const anchor = anchorAt(pointer);
+        if (fit) {
           fitting = true;
           apply(nextScale, null, true, spacing);
+        } else {
+          fitting = false;
+          apply(nextScale, anchor, false, spacing);
+        }
+        return;
+      }
+
+      let baseScale, baseW, baseH, baseVisX, baseVisY;
+      let startScale, startVisX, startVisY;
+      let bounds, originX, originY, availableWidth, availableHeight, fitAvailableWidth, fitAvailableHeight;
+      let anchor;
+      if (prevGpu) {
+        // 连续滚轮触发时复用已冻结的 GPU 图层基准，避免动画中途反复触发 SVG 布局重排。
+        baseScale = prevGpu.baseScale;
+        baseW = prevGpu.baseW;
+        baseH = prevGpu.baseH;
+        baseVisX = prevGpu.baseVisX;
+        baseVisY = prevGpu.baseVisY;
+        startScale = prevGpu.currentScale;
+        startVisX = prevGpu.currentVisX;
+        startVisY = prevGpu.currentVisY;
+        bounds = prevGpu.viewportBounds;
+        originX = prevGpu.originX;
+        originY = prevGpu.originY;
+        availableWidth = prevGpu.availableWidth;
+        availableHeight = prevGpu.availableHeight;
+        fitAvailableWidth = prevGpu.fitAvailableWidth;
+        fitAvailableHeight = prevGpu.fitAvailableHeight;
+        const px = pointer?.clientX ?? bounds.left + viewport.clientLeft + viewport.clientWidth / 2;
+        const py = pointer?.clientY ?? bounds.top + viewport.clientTop + viewport.clientHeight / 2;
+        const curW = width * startScale;
+        const curH = height * startScale;
+        anchor = {
+          x: px, y: py,
+          horizontalFraction: curW > 0 ? (px - (originX + startVisX)) / curW : 0.5,
+          verticalFraction: curH > 0 ? (py - (originY + startVisY)) / curH : 0.5,
+          viewportBounds: bounds,
+        };
+      } else {
+        stopZoom();
+        bounds = viewport.getBoundingClientRect();
+        originX = bounds.left + viewport.clientLeft + spacing.paddingLeft;
+        originY = bounds.top + viewport.clientTop + spacing.paddingTop;
+        baseScale = scale;
+        baseW = Math.max(1, pixelSize(width * baseScale));
+        baseH = Math.max(1, pixelSize(height * baseScale));
+        baseVisX = left - viewport.scrollLeft;
+        baseVisY = top - viewport.scrollTop;
+        startScale = baseScale;
+        startVisX = baseVisX;
+        startVisY = baseVisY;
+        availableWidth = viewport.clientWidth - spacing.horizontalSpace;
+        availableHeight = viewport.clientHeight - spacing.verticalSpace;
+        fitAvailableWidth = viewport.offsetWidth - spacing.horizontalSpace - spacing.borderWidth;
+        fitAvailableHeight = viewport.offsetHeight - spacing.verticalSpace - spacing.borderHeight;
+        anchor = { ...anchorAt(pointer), viewportBounds: bounds };
+        paper.style.transformOrigin = '0 0';
+        paper.style.willChange = 'transform';
+      }
+
+      const toX = Math.max(0, fitAvailableWidth - width * nextScale) / 2;
+      const toY = centeredTop(fitAvailableHeight, height * nextScale, spacing.rowButtonHeight);
+      const gpu = {
+        baseScale, baseW, baseH, baseVisX, baseVisY,
+        currentScale: startScale, currentVisX: startVisX, currentVisY: startVisY,
+        originX, originY, availableWidth, availableHeight, fitAvailableWidth, fitAvailableHeight,
+        viewportBounds: bounds, spacing,
+      };
+      fitting = false;
+      animateView(progress => {
+        if (progress >= 1) {
+          clearGpuTransform();
+          if (fit) {
+            fitting = true;
+            apply(nextScale, null, true, spacing);
+          } else {
+            apply(nextScale, anchor, false, spacing);
+          }
           return;
         }
-        const position = fit ? {
-          x: originX + interpolate(fromX, toX, progress), y: originY + interpolate(fromY, toY, progress),
-          horizontalFraction: 0, verticalFraction: 0, viewportBounds: bounds,
-        } : { ...anchor, viewportBounds: bounds };
-        apply(interpolate(start, nextScale, progress), position, false, spacing);
-      }, { value, targetScale: nextScale });
+        const curScale = interpolate(startScale, nextScale, progress);
+        let visX, visY;
+        if (fit) {
+          visX = interpolate(startVisX, toX, progress);
+          visY = interpolate(startVisY, toY, progress);
+        } else {
+          const curW = width * curScale;
+          const curH = height * curScale;
+          const hPos = positionForAnchor(anchor.x - originX, anchor.horizontalFraction, curW, availableWidth);
+          const vPos = positionForAnchor(anchor.y - originY, anchor.verticalFraction, curH, availableHeight);
+          visX = hPos.margin - hPos.scroll;
+          visY = vPos.margin - vPos.scroll;
+        }
+        gpu.currentScale = curScale;
+        gpu.currentVisX = visX;
+        gpu.currentVisY = visY;
+        const dx = visX - baseVisX;
+        const dy = visY - baseVisY;
+        const sx = (width * curScale) / baseW;
+        const sy = (height * curScale) / baseH;
+        // 缩放动画中间帧完全交给 GPU 合成层变换，结束后再一次性提交清晰矢量尺寸。
+        paper.style.transform = `translate3d(${dx.toFixed(2)}px, ${dy.toFixed(2)}px, 0) scale(${sx.toFixed(5)}, ${sy.toFixed(5)})`;
+      }, { value, targetScale: nextScale, gpu }, !!prevGpu);
     }
 
     function scrollHorizontally(distance) {
+      if (zoom?.gpu) stopZoom({ commitCurrent: true });
       const availableWidth = viewport.clientWidth - viewportSpacing().horizontalSpace;
       const displayWidth = pixelSize(width * scale);
       const start = left - viewport.scrollLeft;
@@ -290,8 +405,8 @@
         const position = positionForAnchor(interpolate(start, finish, progress), 0, displayWidth, availableWidth);
         left = position.margin;
         placePaper();
-        viewport.scrollLeft = position.scroll;
-        onChange();
+        if (viewport.scrollLeft !== position.scroll) viewport.scrollLeft = position.scroll;
+        if (progress >= 1) onChange();
       }, { horizontalTarget: finish });
     }
 
@@ -307,7 +422,7 @@
       // 左键仍优先用于编辑元素和操作按钮，按住滚轮可以在元素上平移。
       if (event.button === 0 && (event.shiftKey || event.ctrlKey || event.metaKey ||
           event.target.closest?.('button, input, select, textarea, .row-handle, .element, [data-element-key], [data-station-id], [data-transfer-element]'))) return;
-      stopZoom();
+      stopZoom({ commitCurrent: true });
       event.preventDefault();
       event.stopPropagation();
       viewport.setPointerCapture(event.pointerId);
@@ -336,9 +451,8 @@
       left = horizontal.margin;
       top = vertical.margin;
       placePaper();
-      viewport.scrollLeft = horizontal.scroll;
-      viewport.scrollTop = vertical.scroll;
-      onChange();
+      if (viewport.scrollLeft !== horizontal.scroll) viewport.scrollLeft = horizontal.scroll;
+      if (viewport.scrollTop !== vertical.scroll) viewport.scrollTop = vertical.scroll;
     }
 
     function stopDrag(event) {
@@ -348,6 +462,7 @@
       if (viewport.hasPointerCapture(pointer)) viewport.releasePointerCapture(pointer);
       delete viewport.dataset.dragging;
       if (!moved) return;
+      onChange();
       // 指针释放后浏览器还会发出单击，避免把一次拖动当作空白处取消选择。
       suppressClick = true;
       clearTimeout(clickTimer);
@@ -355,7 +470,7 @@
     }
 
     function toggleLock() {
-      stopZoom();
+      stopZoom({ commitCurrent: true });
       stopDrag();
       if (!locked) {
         const spacing = viewportSpacing();
@@ -461,7 +576,7 @@
       if (locked || !width || !height || event.touches.length !== 2) return;
       const metrics = touchMetrics(event.touches);
       if (!(metrics.distance > 0)) return;
-      stopZoom();
+      stopZoom({ commitCurrent: true });
       stopDrag();
       const bounds = paper.getBoundingClientRect();
       const horizontalFraction = bounds.width > 0 ? (metrics.x - bounds.left) / bounds.width : 0.5;

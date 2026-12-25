@@ -128,11 +128,11 @@ test('route, station and all vertical variants retain finite preview and export 
   }
 });
 test('text transfers round trip and render MiSans Regular in hanging and vertical maps',()=>{
-  let state=S.create();state=S.patchStation(state,state.currentId,{transfers:S.parseTransfers('机场线~Airport Line:#0057B8')});
+  let state=S.create();state=S.patchStation(state,state.currentId,{transfers:S.parseTransfers('国博:#F67599')});
   assert.equal(S.serialize(S.deserialize(S.serialize(state))),S.serialize(state));
   for(const mode of ['route','vertical'])for(const verticalVariant of ['left','right','double']) {
     const scene=R.metrics(S.settings(state,{mode,verticalVariant}),measure);
-    assert(scene.nodes.some(n=>n.text==='Airport Line'&&n.attrs['font-family']===context.SignCore.FONT_ZH&&n.attrs['font-weight']===400));
+    assert(scene.nodes.some(n=>n.text==='国博'&&n.attrs['font-family']===context.SignCore.FONT_ZH&&n.attrs['font-weight']===400));
     assert(scene.nodes.some(n=>n.tag==='circle'&&n.attrs['data-role'].endsWith('transfer-text-badge')));
   }
 });
@@ -162,19 +162,20 @@ test('non-transfer current-stop upper bar ends inside the circle without a color
   }
 });
 test('text transfer badge uses circular ball-and-stick style with ink inside circle',()=>{
-  let state=S.create();state=S.patchStation(state,state.currentId,{transfers:S.parseTransfers('机场线~Airport Line:#0057B8')});
-  const scene=R.metrics(state,measure),card=scene.nodes.find(n=>n.attrs['data-role']==='transfer-text-badge'),names=scene.nodes.filter(n=>/transfer-text-(zh|en)$/.test(n.attrs['data-role']));
-  assert.equal(card.tag,'circle');assert.equal(names.length,2);
+  let state=S.create();state=S.patchStation(state,state.currentId,{transfers:S.parseTransfers('国博:#F67599')});
+  const scene=R.metrics(state,measure),card=scene.nodes.find(n=>n.attrs['data-role']==='transfer-text-badge'),names=scene.nodes.filter(n=>n.attrs['data-role']==='transfer-text-zh');
+  assert.equal(card.tag,'circle');assert.equal(names.length,1);
   names.forEach(n=>{
-    const b=n.bounds;
+    const b=n.bounds,m=n.matrix||[1,0,0,1,0,0];
     for(const [x,y] of [[b.x,b.y],[b.x+b.width,b.y],[b.x+b.width,b.y+b.height],[b.x,b.y+b.height]]){
-      assert(Math.hypot(x-card.attrs.cx,y-card.attrs.cy)<=card.attrs.r+1e-4);
+      const px=m[0]*x+m[2]*y+m[4],py=m[1]*x+m[3]*y+m[5];
+      assert(Math.hypot(px-card.attrs.cx,py-card.attrs.cy)<=card.attrs.r+1e-4);
     }
   });
 });
 test('single named transfers use the numeric Transfer caption outlines, size and angle',()=>{
   const original=S.create(),id=original.currentId;
-  const scenes=['4','机场线~Airport Line:#0057B8'].map(value=>R.metrics(S.patchStation(original,id,{transfers:S.parseTransfers(value)}),measure));
+  const scenes=['4','国博:#F67599'].map(value=>R.metrics(S.patchStation(original,id,{transfers:S.parseTransfers(value)}),measure));
   const captions=scenes.map(scene=>scene.nodes.filter(n=>n.attrs['data-role']==='transfer-caption'));
   assert.equal(captions[1].length,2);
   captions[1].forEach((n,i)=>{

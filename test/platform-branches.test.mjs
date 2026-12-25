@@ -44,10 +44,10 @@ function buildLine6Sample() {
     '02|邱家湾|Qiujiawan',
     '03|长生桥|Changshengqiao',
     '04|刘家坪|Liujiaping',
-    '05|上新街|Shangxinjie|环~Loop:#F2A900',
+    '05|上新街|Shangxinjie|环:#F2A900',
     '06|小什字|Xiaoshizi|1:#E4002B',
     '07|大剧院|Grand Theater|9:#862041',
-    '08|江北城|Jiangbeicheng|9:#862041,环~Loop:#F2A900',
+    '08|江北城|Jiangbeicheng|9:#862041,环:#F2A900',
     '09|五里店|Wulidian|10:#5F249F',
     '10|红土地|Hongtudi',
   ].join('\n'), 'chongqing');
@@ -228,7 +228,7 @@ test('站台批量编辑适配支线：支持单独或联合编辑主线与支�
     '02|邱家湾|Qiujiawan',
     '03|长生桥|Changshengqiao',
     '04|刘家坪|Liujiaping',
-    '05|上新街|Shangxinjie|环~Loop:#F2A900',
+    '05|上新街|Shangxinjie|环:#F2A900',
   ].join('\n'));
   assert.equal(mainEdited.currentId, 'b1-42', '主线批量编辑不应覆盖位于支线的本站');
   assert.equal(mainEdited.branches[0].junctionId, main[3].id, '主线批量编辑应保留引出站绑定');
@@ -293,13 +293,13 @@ test('双支线（左右两侧）与本站位于支线时均正常排版、染�
   }
 });
 
-test('文字线路换乘统一为球棍圆形标识，文字塞入圆内不溢出，全线吊板与纵向线路图一致', () => {
+test('文字线路换乘统一为球棍圆形标识，文字塞入圆内不溢出，全线吊板斜向45°与纵向线路图水平一致', () => {
   const base = createStationProject(S);
   const id = base.stations[2].id;
   for (const transferItem of [
-    { type: 'text', nameZh: '环', nameEn: '', color: '#F2A900' },
-    { type: 'text', nameZh: '机场线', nameEn: '', color: '#0057B8' },
-    { type: 'text', nameZh: '碧桐线', nameEn: 'Bitong Line', color: '#0057B8' },
+    { type: 'text', nameZh: '环', color: '#F2A900' },
+    { type: 'text', nameZh: '国博', color: '#F67599' },
+    { type: 'text', nameZh: '环线', color: '#F2A900' },
   ]) {
     const state = S.patchStation(base, id, { transfers: [transferItem] });
     for (const mode of ['route', 'vertical']) {
@@ -317,7 +317,7 @@ test('文字线路换乘统一为球棍圆形标识，文字塞入圆内不溢�
 
       // 圆内文字四个角严格位于圆内
       const textNodes = scene.nodes.filter(n => n.attrs['data-station-id'] === id && /transfer-text-(zh|en)$/.test(n.attrs['data-role']));
-      assert.equal(textNodes.length, transferItem.nameEn ? 2 : 1);
+      assert.equal(textNodes.length, 1);
       for (const t of textNodes) {
         assert.equal(t.attrs['font-family'], SignCore.FONT_ZH);
         const m = t.matrix || [1, 0, 0, 1, 0, 0];

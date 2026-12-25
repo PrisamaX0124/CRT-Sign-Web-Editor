@@ -38,21 +38,20 @@ test('非换乘本站的活动色条分界与圆标外缘相切，左右行斜�
   assert.ok(direction*(a[0]-c.cx)<0,'切线在当前行车方向一侧');
  }
 });
-test('文字换乘采用球棍圆形样式，双语墨区全部位于圆内',()=>{
- for(const direction of [-1,1])for(const count of [1,2,3,6]) {
+test('文字换乘采用球棍圆形样式，斜向45°中文墨区全部位于圆内',()=>{
+ for(const direction of [-1,1])for(const count of [1,2,3,4]) {
   let state=S.settings(createStationProject(S),{direction});const id=state.stations[3].id;
-  state=S.patchStation(state,id,{transfers:Array.from({length:count},(_,i)=>i%2?{number:'2',color:'#009B77'}:{type:'text',nameZh:'机场线',nameEn:'Airport Line',color:'#0057B8'})});
+  state=S.patchStation(state,id,{transfers:Array.from({length:count},(_,i)=>i%2?{number:'2',color:'#009B77'}:{type:'text',nameZh:'国博',color:'#F67599'})});
   const scene=R.metrics(state,measure),cards=scene.nodes.filter(n=>n.attrs['data-station-id']===id&&n.attrs['data-role']==='transfer-text-badge');
-  const texts=scene.nodes.filter(n=>n.attrs['data-station-id']===id&&/transfer-text-(zh|en)$/.test(n.attrs['data-role']));
-  assert.equal(texts.length,cards.length*2);
+  const texts=scene.nodes.filter(n=>n.attrs['data-station-id']===id&&n.attrs['data-role']==='transfer-text-zh');
+  assert.equal(texts.length,cards.length);
   cards.forEach((card,idx)=>{
    assert.equal(card.tag,'circle');
-   const pair=texts.slice(idx*2,idx*2+2);
-   for(const n of pair){
-    const b=n.bounds;
-    for(const [x,y] of [[b.x,b.y],[b.x+b.width,b.y],[b.x+b.width,b.y+b.height],[b.x,b.y+b.height]]){
-     assert.ok(Math.hypot(x-card.attrs.cx,y-card.attrs.cy)<=card.attrs.r+1e-4,'文字墨区须位于圆标内');
-    }
+   const n=texts[idx],b=n.bounds,m=n.matrix;
+   assert.ok(m,'全线吊板文字换乘应旋转45°');
+   for(const [x,y] of [[b.x,b.y],[b.x+b.width,b.y],[b.x+b.width,b.y+b.height],[b.x,b.y+b.height]]){
+    const px=m[0]*x+m[2]*y+m[4],py=m[1]*x+m[3]*y+m[5];
+    assert.ok(Math.hypot(px-card.attrs.cx,py-card.attrs.cy)<=card.attrs.r+1e-4,'文字墨区须位于圆标内');
    }
   });
  }
@@ -64,11 +63,11 @@ test('非换乘本站微调后，分界切线跟随可见圆标位置',()=>{
   near(Math.abs(dy*(c.cx+12)-dx*(c.cy-8)+b[0]*a[1]-b[1]*a[0])/Math.hypot(dx,dy),c.r+c['stroke-width']/2);
  }
 });
-test('首末站、密集线路及混合六换乘的圆形文字标不越界且彼此不重叠',()=>{
- for(const direction of [-1,1])for(const height of [192,256])for(const count of [2,10,40])for(const index of [0,count-1])for(const transfers of [1,2,3,6]) {
+test('首末站、密集线路及四换乘的圆形文字标不越界且彼此不重叠',()=>{
+ for(const direction of [-1,1])for(const height of [192,256])for(const count of [2,10,40])for(const index of [0,count-1])for(const transfers of [1,2,3,4]) {
   const stations=Array.from({length:count},(_,i)=>({id:'stop-'+i,code:String(i+1).padStart(2,'0'),zh:'站点',en:'Station',transfers:[]}));
   let state=S.settings(S.replaceStations(createStationProject(S),stations),{direction});state=S.setHangingHeight(state,height);
-  state=S.patchStation(state,stations[index].id,{transfers:Array.from({length:transfers},()=>({type:'text',nameZh:'机场线',nameEn:'Airport Line',color:'#0057B8'}))});
+  state=S.patchStation(state,stations[index].id,{transfers:Array.from({length:transfers},()=>({type:'text',nameZh:'国博',color:'#F67599'}))});
   const scene=R.metrics(state,measure),cards=scene.nodes.filter(n=>n.attrs['data-role']==='transfer-text-badge');
   for(const n of cards){
    const {cx,cy,r}=n.attrs;

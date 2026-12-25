@@ -72,20 +72,31 @@ test('放大后用滚动位置抵消鼠标下方图形的移动', () => {
   assert.equal(position.margin - position.scroll + 0.4 * 800, 250);
 });
 
-test('普通滚轮逐帧缩放，连滚两次仍能累积比例，按住 Shift 逐帧横移', () => {
+test('普通滚轮逐帧以 GPU transform 缩放且不触发布局重排，连滚两次仍能累积比例，结束后一次性提交像素尺寸；按住 Shift 逐帧横移', () => {
   const preview = createPreview({ withMotion: true });
   preview.zoom.refresh(1000, 800);
   preview.choose(100);
   preview.advanceMotion(1);
   preview.viewport.scrollLeft = 120;
   preview.viewport.scrollTop = 110;
+  const changesBefore = preview.changeCount();
   assert.equal(preview.wheel({}), true);
   assert.equal(preview.wheel({}), true);
   assert.equal(preview.paper.style.width, '1000px');
+  assert.equal(preview.paper.style.willChange, 'transform');
   preview.advanceMotion(0.5);
-  assert.equal(preview.paper.style.width, '1220px');
+  // 缩放动画中间帧只更新 GPU transform，不修改布局宽高也不重复触发 onChange 布局抖动
+  assert.equal(preview.paper.style.width, '1000px');
+  assert.equal(preview.graphic.style.width, '1000px');
+  assert.match(preview.paper.style.transform, /^translate3d\([^)]+\) scale\(/);
+  assert.ok(Math.abs(preview.paper.getBoundingClientRect().width - 1220) < 1.5, '中间帧视觉宽度应为 1220px');
+  assert.equal(preview.changeCount(), changesBefore);
   preview.advanceMotion(1);
   assert.equal(preview.paper.style.width, '1440px');
+  assert.equal(preview.graphic.style.width, '1440px');
+  assert.equal(preview.paper.style.transform, '');
+  assert.equal(preview.paper.style.willChange, '');
+  assert.equal(preview.changeCount(), changesBefore + 1);
   const before = preview.viewport.scrollLeft;
   const vertical = preview.viewport.scrollTop;
   assert.equal(preview.wheel({ shiftKey: true, deltaY: 60 }), true);
@@ -134,10 +145,17 @@ function createPreview({ withRowButton = false, observeResize = true, withMotion
   const paper = {
     style: {},
     getBoundingClientRect() {
-      const left = parseFloat(paper.style.marginLeft) - viewport.scrollLeft;
-      const top = parseFloat(paper.style.marginTop) - viewport.scrollTop;
-      const width = parseFloat(paper.style.width);
-      const height = parseFloat(paper.style.height);
+      let left = (parseFloat(paper.style.marginLeft) || 0) - viewport.scrollLeft;
+      let top = (parseFloat(paper.style.marginTop) || 0) - viewport.scrollTop;
+      let width = parseFloat(paper.style.width) || 0;
+      let height = parseFloat(paper.style.height) || 0;
+      const m = /translate3d\(([-\d.]+)px,\s*([-\d.]+)px,\s*0(?:px)?\)\s*scale\(([-\d.]+)(?:,\s*([-\d.]+))?\)/.exec(paper.style.transform || '');
+      if (m) {
+        left += Number(m[1]);
+        top += Number(m[2]);
+        width *= Number(m[3]);
+        height *= Number(m[4] || m[3]);
+      }
       return { left, top, width, height, right: left + width, bottom: top + height };
     },
   };
@@ -233,17 +251,19 @@ test('手动缩小后重新适应，动画把牌面带回中央', () => {
   preview.choose(200);
   assert.equal(preview.viewport.dataset.zoomTransition, 'true');
   preview.advanceMotion(0.5);
-  assert.equal(preview.paper.style.width, '500px');
+  assert.ok(Math.abs(preview.paper.getBoundingClientRect().width - 500) < 1.5);
   preview.advanceMotion(1);
   assert.equal(preview.paper.style.width, '400px');
   preview.choose('fit');
   preview.advanceMotion(0.5);
-  assert.equal(preview.paper.style.width, '500px');
-  assert.equal(preview.paper.style.marginTop, '100px');
+  const midRect = preview.paper.getBoundingClientRect();
+  assert.ok(Math.abs(midRect.width - 500) < 1.5);
+  assert.ok(Math.abs(midRect.top - 100) < 1.5);
   preview.advanceMotion(1);
   assert.equal(preview.viewport.dataset.zoomTransition, undefined);
   assert.equal(preview.fitting(), true);
   assert.equal(preview.paper.style.marginTop, '75px');
+  assert.equal(preview.paper.style.transform, '');
 });
 
 test('适应动画中牌面尺寸改变，继续适应新尺寸', () => {
@@ -421,4 +441,50 @@ test('适应画布算出小数尺寸与边距时对齐整像素并铺满图形�
   assert.equal(Number.isInteger(parseFloat(preview.paper.style.marginLeft)), true);
   assert.equal(Number.isInteger(parseFloat(preview.paper.style.marginTop)), true);
   assert.equal(attrs.preserveAspectRatio, 'none');
+});
+
+test('缩放动画进行中被拖动打断时，提交当前视觉比例并清理 GPU transform', () => {
+  const preview = createPreview({ withMotion: true });
+  preview.zoom.refresh(1000, 800);
+  preview.choose(100);
+  preview.advanceMotion(1);
+  preview.choose(200);
+  preview.advanceMotion(0.5);
+  assert.equal(preview.paper.style.width, '1000px');
+  assert.match(preview.paper.style.transform, /^translate3d\(/);
+  assert.equal(preview.pointer('pointerdown', 300, 225), true);
+  assert.equal(preview.paper.style.transform, '');
+  assert.equal(preview.paper.style.willChange, '');
+  assert.equal(preview.paper.style.width, '1500px');
+  preview.pointer('pointerup', 300, 225);
+});
+
+test('Canvas 文本测量器复用相同字体与文本的度量缓存，减少多站排版重复 measureText 开销', () => {
+  const corePath = fileURLToPath(new URL('../js/core.js', import.meta.url));
+  const ctx = {
+    fontWrites: 0,
+    measureCalls: 0,
+    _font: '',
+    get font() { return this._font; },
+    set font(v) { this._font = v; this.fontWrites++; },
+    measureText(text) {
+      this.measureCalls++;
+      return { width: text.length * 10, actualBoundingBoxAscent: 16, actualBoundingBoxDescent: 4, actualBoundingBoxLeft: 0, actualBoundingBoxRight: text.length * 10 };
+    },
+  };
+  const coreEnv = {
+    document: { createElement: () => ({ getContext: () => ctx }) },
+  };
+  runInNewContext(readFileSync(corePath, 'utf8'), coreEnv, { filename: corePath });
+  const m = coreEnv.SignCore.createCanvasMeasurer();
+  assert.equal(m('红旗河沟', 'MiSans', 400, 24), 40);
+  assert.equal(m.ascent('红旗河沟', 'MiSans', 400, 24), 16);
+  assert.equal(m.descent('红旗河沟', 'MiSans', 400, 24), 4);
+  const ink = m.ink('红旗河沟', 'MiSans', 400, 24);
+  assert.deepEqual({ abl: ink.abl, abr: ink.abr, adv: ink.adv }, { abl: 0, abr: 40, adv: 40 });
+  assert.equal(ctx.measureCalls, 1, '相同字体和文本在 width/ascent/descent/ink 间应只调用一次 measureText');
+  assert.equal(ctx.fontWrites, 1, '相同字体字符串不应重复写入 ctx.font');
+  assert.equal(m('两路口', 'MiSans', 400, 24), 30);
+  assert.equal(ctx.measureCalls, 2);
+  assert.equal(ctx.fontWrites, 1, '同字体换文本不应重写 ctx.font');
 });
