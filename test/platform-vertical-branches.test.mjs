@@ -94,6 +94,65 @@ test('全线吊板行车方向检测：非末站引出支线（如3号线39碧�
   assert.equal(passedScene.nodes.filter(n => n.attrs['data-role'] === 'branch-active-line').length, 0, '已驶过 39 碧津时空港线不应染色');
 });
 
+test('折返支线端头斜切始终跟随行车方向，且非末站引出支线斜臂与引出站白槽按45°严格共线对齐', () => {
+  const { state, main } = buildLine3AirportSample();
+
+  // 1. 右行(dir=+1) + 向左折返支线（39 碧津 → 空港线）：端头斜切应为 \（底缘比顶缘靠右 barH），且斜臂中轴与 39 碧津白槽 45° 共线
+  const sceneR = R.metrics(state, measure);
+  const bar = sceneR.nodes.find(n => n.attrs['data-role'] === 'passed-line');
+  const barY = bar.attrs.y, barH = bar.attrs.height;
+  const activeBranch = sceneR.nodes.find(n => n.attrs['data-role'] === 'branch-active-line');
+  assert.ok(activeBranch && activeBranch.attrs.d);
+  const segs = [...activeBranch.attrs.d.matchAll(/[ML]\s*([-\d.]+)\s+([-\d.]+)/g)].map(m => [Number(m[1]), Number(m[2])]);
+  // 折返支线(dir=1)：前两点为斜臂上沿 (topInner, topY) -> (topOuter, topY)
+  const armCenterBot = (segs[0][0] + segs[1][0]) / 2;
+  // 查找 39 碧津的白槽 polygon（data-station-id === main[7].id, data-role === 'station-notch'）
+  const notch = sceneR.nodes.find(n => n.attrs['data-station-id'] === main[7].id && n.attrs['data-role'] === 'station-notch');
+  assert.ok(notch, '应绘制引出站白槽');
+  const nPts = notch.attrs.points.split(' ').map(p => p.split(',').map(Number));
+  const notchCenterTop = (nPts[0][0] + nPts[1][0]) / 2;
+  const expectedArmCenter = notchCenterTop + barH; // 45° 右下斜切 (dir=+1)
+  assert.ok(Math.abs(armCenterBot - expectedArmCenter) < 0.05,
+    `非末站支线斜臂中轴(${armCenterBot})应与引出站白槽45°延伸(${expectedArmCenter})对齐`);
+
+  // 端头斜切：在支线最左侧端点，找到 by (顶) 与 by+barH (底) 的两点，必须满足 xBot - xTop === +barH
+  const bTopY = Math.min(...segs.filter(p => p[1] > barY + barH + 1).map(p => p[1]));
+  const bBotY = bTopY + barH;
+  const tipTop = segs.filter(p => Math.abs(p[1] - bTopY) < 0.05).sort((a, b) => a[0] - b[0])[0];
+  const tipBot = segs.filter(p => Math.abs(p[1] - bBotY) < 0.05).sort((a, b) => a[0] - b[0])[0];
+  assert.ok(Math.abs((tipBot[0] - tipTop[0]) - barH) < 0.05,
+    `右行折返支线左端斜切应跟随右行方向(\\)：tipTop=${tipTop[0]}, tipBot=${tipBot[0]}, barH=${barH}`);
+
+  // 2. 左行(dir=-1) + 向右折返支线（18 两路口 → 南延线）：端头斜切应为 /（xBot - xTop === -barH），斜臂与 18 两路口白槽 45° 共线
+  let leftFold = S.settings(S.removeBranch(state, state.branches[0].id), { direction: -1, currentId: main[5].id });
+  leftFold = S.addBranch(leftFold, {
+    name: '南延线', nameEn: 'South Line', showBadge: true, color: '#007A33',
+    junctionId: main[1].id, side: 1,
+    stations: [
+      { id: 'se-1', code: '01', zh: '南一站', en: 'South 1', transfers: [] },
+      { id: 'se-2', code: '02', zh: '南二站', en: 'South 2', transfers: [] },
+    ],
+  });
+  const sceneL = R.metrics(leftFold, measure);
+  const barL = sceneL.nodes.find(n => n.attrs['data-role'] === 'passed-line');
+  const barHL = barL.attrs.height;
+  const activeL = sceneL.nodes.find(n => n.attrs['data-role'] === 'branch-active-line');
+  assert.ok(activeL && activeL.attrs.d);
+  const segsL = [...activeL.attrs.d.matchAll(/[ML]\s*([-\d.]+)\s+([-\d.]+)/g)].map(m => [Number(m[1]), Number(m[2])]);
+  const armCenterL = (segsL[0][0] + segsL[1][0]) / 2;
+  const notchL = sceneL.nodes.find(n => n.attrs['data-station-id'] === main[1].id && n.attrs['data-role'] === 'station-notch');
+  const nPtsL = notchL.attrs.points.split(' ').map(p => p.split(',').map(Number));
+  const expectedArmCenterL = (nPtsL[0][0] + nPtsL[1][0]) / 2 - barHL; // 45° 左下斜切 (dir=-1)
+  assert.ok(Math.abs(armCenterL - expectedArmCenterL) < 0.05,
+    `左行非末站支线斜臂中轴(${armCenterL})应与引出站白槽45°延伸(${expectedArmCenterL})对齐`);
+  const bTopYL = Math.min(...segsL.filter(p => p[1] > barL.attrs.y + barHL + 1).map(p => p[1]));
+  const bBotYL = bTopYL + barHL;
+  const tipTopL = segsL.filter(p => Math.abs(p[1] - bTopYL) < 0.05).sort((a, b) => b[0] - a[0])[0];
+  const tipBotL = segsL.filter(p => Math.abs(p[1] - bBotYL) < 0.05).sort((a, b) => b[0] - a[0])[0];
+  assert.ok(Math.abs((tipBotL[0] - tipTopL[0]) + barHL) < 0.05,
+    `左行折返支线右端斜切应跟随左行方向(/)：tipTop=${tipTopL[0]}, tipBot=${tipBotL[0]}, barH=${barHL}`);
+});
+
 test('纵向线路图完整支持支线：单列左/单列右/双列均绘制圆弧拐臂与全部支线站、按方向染色、所有文字不越界不重叠', () => {
   const { state, main } = buildLine3AirportSample();
   for (const verticalVariant of ['left', 'right', 'double']) {

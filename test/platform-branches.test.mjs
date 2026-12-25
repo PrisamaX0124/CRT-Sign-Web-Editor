@@ -751,12 +751,16 @@ test('支线斜臂始终与列车行驶方向一致：右行左支线与左行�
   assert.ok(lbGeo.outerTipX > lbGeo.elbowX, '左行右支线水平段应从折返点向右延伸');
   const lBadge = lScene.nodes.find(n => n.attrs['data-role'] === 'branch-badge');
   near(lBadge.matrix[1], -Q, '左行折返斜臂标牌应为 -45°');
-  for (const idx of [6, 7, 8]) {
+  for (const idx of [6, 7]) {
     const sid = main[idx].id;
     assert.equal(lScene.nodes.filter(n => n.attrs['data-station-id'] === sid && n.attrs['data-role'] === 'transfer-branch').length, 0, `${main[idx].zh} 位于左行右折支线上方，换乘不应再画球棍穿插支线站名`);
     const c = lScene.nodes.find(n => n.attrs['data-station-id'] === sid && n.attrs['data-role'] === 'transfer-circle');
     assert.ok(c && c.attrs['data-transfer-placement'] === 'inline' && c.attrs.cx > lGeo.positions[idx], `${main[idx].zh} 换乘圆标应外置到站名右上角`);
   }
+  const fbr42Box = lScene.elements.find(e => e.stationId === 'fbr-42').box;
+  const main8Box = lScene.elements.find(e => e.stationId === main[8].id).box;
+  assert.ok(main8Box.x >= fbr42Box.x + fbr42Box.width - 0.5 || lScene.nodes.filter(n => n.attrs['data-station-id'] === main[8].id && n.attrs['data-role'] === 'transfer-branch').length === 0,
+    `${main[8].zh} 换乘不得与支线二站重叠`);
   assert.equal(lScene.nodes.filter(n => n.attrs['data-station-id'] === main[5].id && n.attrs['data-role'] === 'transfer-branch').length, 1, '折返斜臂外侧不受影响的主线站点应保留球棍换乘');
 });
 

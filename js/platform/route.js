@@ -162,19 +162,25 @@
           var dyIter = meta.y - mainY;
           var bLen = meta.branch.stations.length;
           var outerStop = meta.branch.stations[bLen - 1];
+          var armRayOffIter = 11.956045 * unit + barH;
           if (meta.isFoldBack) {
             var foldGapIter = (meta.isFirstCurrent ? 92 : (meta.branch.showBadge ? 94 : 82)) * textUnit;
-            var outerOff = foldGapIter - (dyIter - barH - diagWIter / 2);
+            var topOuterOffIter = meta.isTerminusFoldBack
+              ? (Math.max(barH * .76, 26 * unit) + barH)
+              : (armRayOffIter + diagWIter / 2);
+            var topInnerOffIter = topOuterOffIter - diagWIter;
+            var elbowOffIter = topInnerOffIter + (dyIter - barH);
+            var outerOff = foldGapIter - elbowOffIter;
             if (meta.side === -1) {
               leftCands.push({ coeff: meta.junctionIndex - (bLen - 1), offset: -outerOff, margin: endMarginFor(outerStop, true, -1, barH, unit, textUnit) });
-              rightCands.push({ coeff: meta.junctionIndex, offset: diagWIter / 2 + dyIter, margin: 14 * u });
+              rightCands.push({ coeff: meta.junctionIndex, offset: topOuterOffIter + dyIter, margin: 14 * u });
             } else {
               rightCands.push({ coeff: meta.junctionIndex + (bLen - 1), offset: outerOff, margin: endMarginFor(outerStop, true, 1, barH, unit, textUnit) });
-              leftCands.push({ coeff: meta.junctionIndex, offset: -(diagWIter / 2 + dyIter), margin: 14 * u });
+              leftCands.push({ coeff: meta.junctionIndex, offset: -(topOuterOffIter + dyIter), margin: 14 * u });
             }
           } else {
             var startGapIter = (meta.isFirstCurrent ? 34 : 24) * textUnit;
-            var topCornerOff = meta.isTerminus ? Math.max(barH * .76, 26 * unit) : (diagWIter / 2 - barH / 2);
+            var topCornerOff = meta.isTerminus ? Math.max(barH * .76, 26 * unit) : (armRayOffIter + diagWIter / 2 - barH);
             var shift = (dyIter + topCornerOff) + startGapIter;
             if (meta.side === -1) {
               leftCands.push({ coeff: meta.junctionIndex - (bLen - 1), offset: -shift, margin: endMarginFor(outerStop, true, -1, barH, unit, textUnit) });
@@ -212,28 +218,37 @@
       pitch = solvedPitch > 0 ? solvedPitch : W;
 
       // 当双支线从同一站或过近站引出时，在单层横线上水平错开两条平行斜臂，避免重叠相交。
+      var armRayOff = 11.956045 * unit + barH;
       var diagShift = branchMeta.map(function () { return 0; });
       if (branchMeta.length === 2) {
         var diagWCheck = barH * Math.SQRT2;
         var leftM = branchMeta.find(function (m) { return m.side === -1; });
         var rightM = branchMeta.find(function (m) { return m.side === 1; });
         if (leftM && rightM) {
-          var diagRightOf = function (m) {
+          var diagSpanOf = function (m) {
             var jx0 = positions[m.junctionIndex];
-            if (m.isFoldBack) return jx0 + (dir === 1 ? diagWCheck / 2 : diagWCheck / 2);
-            var tc = m.isTerminus ? (jx0 + m.side * Math.max(barH * .76, 26 * unit)) : (jx0 + m.side * (diagWCheck / 2 - barH / 2));
-            var to = tc + m.side * barH;
-            return Math.max(to, to - m.side * diagWCheck);
-          };
-          var diagLeftOf = function (m) {
-            var jx0 = positions[m.junctionIndex];
-            if (m.isFoldBack) return jx0 - diagWCheck / 2;
-            var tc = m.isTerminus ? (jx0 + m.side * Math.max(barH * .76, 26 * unit)) : (jx0 + m.side * (diagWCheck / 2 - barH / 2));
-            var to = tc + m.side * barH;
-            return Math.min(to, to - m.side * diagWCheck);
+            var to, ti;
+            if (m.isFoldBack) {
+              if (m.isTerminusFoldBack) {
+                to = jx0 + dir * (Math.max(barH * .76, 26 * unit) + barH);
+                ti = to - dir * diagWCheck;
+              } else {
+                var acF = jx0 + dir * armRayOff;
+                to = acF + dir * diagWCheck / 2;
+                ti = acF - dir * diagWCheck / 2;
+              }
+            } else if (m.isTerminus) {
+              to = jx0 + m.side * (Math.max(barH * .76, 26 * unit) + barH);
+              ti = to - m.side * diagWCheck;
+            } else {
+              var acN = jx0 + m.side * armRayOff;
+              to = acN + m.side * diagWCheck / 2;
+              ti = acN - m.side * diagWCheck / 2;
+            }
+            return { left: Math.min(to, ti), right: Math.max(to, ti) };
           };
           var minDiagGap = barH * 0.75;
-          var deficit = minDiagGap - (diagLeftOf(rightM) - diagRightOf(leftM));
+          var deficit = minDiagGap - (diagSpanOf(rightM).left - diagSpanOf(leftM).right);
           if (deficit > 0) {
             diagShift[leftM.index] = -deficit / 2;
             diagShift[rightM.index] = deficit / 2;
@@ -255,21 +270,28 @@
             topOuterX = topCornerX + dir * barH;
             topInnerX = topOuterX - dir * diagW;
           } else {
-            topCornerX = jx + dir * (diagW / 2 - barH);
-            topOuterX = jx + dir * (diagW / 2);
-            topInnerX = topOuterX - dir * diagW;
+            // 非末站引出时，斜臂中轴与引出站白槽按 45° 斜切角共线对齐。
+            var armCenterF = jx + dir * armRayOff;
+            topOuterX = armCenterF + dir * (diagW / 2);
+            topInnerX = armCenterF - dir * (diagW / 2);
+            topCornerX = topOuterX - dir * barH;
           }
           elbowX = topInnerX + dir * (dy - barH);
           elbowBotX = topOuterX + dir * dy;
           var foldGap = (meta.isFirstCurrent ? 92 : (b.showBadge ? 94 : 82)) * textUnit;
           startX = elbowX + side * foldGap;
         } else {
-          // 终点引出时主线外角直折进入 45° 斜臂；中间站引出时斜臂从主线底缘引出。
-          topCornerX = meta.isTerminus
-            ? (jx + side * Math.max(barH * .76, 26 * unit))
-            : (jx + side * (diagW / 2 - barH / 2));
-          topOuterX = topCornerX + side * barH;
-          topInnerX = topOuterX - side * diagW;
+          // 终点引出时主线外角直折进入 45° 斜臂；中间站引出时斜臂中轴与引出站白槽按 45° 斜切角共线对齐。
+          if (meta.isTerminus) {
+            topCornerX = jx + side * Math.max(barH * .76, 26 * unit);
+            topOuterX = topCornerX + side * barH;
+            topInnerX = topOuterX - side * diagW;
+          } else {
+            var armCenterN = jx + side * armRayOff;
+            topOuterX = armCenterN + side * (diagW / 2);
+            topInnerX = armCenterN - side * (diagW / 2);
+            topCornerX = topOuterX - side * barH;
+          }
           elbowX = topOuterX + side * (dy - barH);
           elbowBotX = topInnerX + side * dy;
           var startGap = (meta.isFirstCurrent ? 34 : 24) * textUnit;
@@ -831,21 +853,23 @@
         var fp1x = elbowBot - dir * tFold * Q, fp1y = by + h - tFold * Q;
         var fp2x = elbowBot - dir * tFold, fp2y = by + h;
         if (dir === 1) {
-          var tipTopF = slantedEnd ? outerTip + h : outerTip;
+          // 端头斜切角度始终跟随行车方向（dir=+1 为 \，即底缘比顶缘靠右 barH）。
+          var tipBotF = slantedEnd ? outerTip + h : outerTip;
           d = 'M ' + topInner + ' ' + topY
             + ' L ' + topOuter + ' ' + topY
             + ' L ' + fp1x + ' ' + fp1y
             + ' A ' + rFold + ' ' + rFold + ' 0 0 1 ' + fp2x + ' ' + fp2y
-            + ' L ' + outerTip + ' ' + (by + h)
-            + ' L ' + tipTopF + ' ' + by
+            + ' L ' + tipBotF + ' ' + (by + h)
+            + ' L ' + outerTip + ' ' + by
             + ' L ' + elbowTop + ' ' + by + ' Z';
         } else {
-          var tipTopFR = slantedEnd ? outerTip - h : outerTip;
+          // 端头斜切角度始终跟随行车方向（dir=-1 为 /，即底缘比顶缘靠左 barH）。
+          var tipBotFR = slantedEnd ? outerTip - h : outerTip;
           d = 'M ' + topOuter + ' ' + topY
             + ' L ' + topInner + ' ' + topY
             + ' L ' + elbowTop + ' ' + by
-            + ' L ' + tipTopFR + ' ' + by
-            + ' L ' + outerTip + ' ' + (by + h)
+            + ' L ' + outerTip + ' ' + by
+            + ' L ' + tipBotFR + ' ' + (by + h)
             + ' L ' + fp2x + ' ' + fp2y
             + ' A ' + rFold + ' ' + rFold + ' 0 0 1 ' + fp1x + ' ' + fp1y + ' Z';
         }
@@ -1268,11 +1292,15 @@
         var outerTip = bLayout.outerTipX;
         if (side === -1) {
           var boundaryPts = useTangent ? bLayout.activeBoundary : [[bJunction, by], [bJunction, by + h]];
-          var ptsL = [[outerTip + h, by]].concat(boundaryPts, [[outerTip, by + h]]);
+          var tipTopL = dir === 1 ? outerTip : outerTip + h;
+          var tipBotL = dir === 1 ? outerTip + h : outerTip;
+          var ptsL = [[tipTopL, by]].concat(boundaryPts, [[tipBotL, by + h]]);
           pathShape('M ' + ptsL.map(function (p) { return p.join(' '); }).join(' L ') + ' Z', branchColor, 'branch-active-line');
         } else {
           var boundaryPtsR = useTangent ? bLayout.activeBoundary : [[bJunction, by], [bJunction, by + h]];
-          var ptsR = [boundaryPtsR[0], [outerTip - h, by], [outerTip, by + h]].concat(boundaryPtsR.slice(1).reverse());
+          var tipTopR = dir === 1 ? outerTip - h : outerTip;
+          var tipBotR = dir === 1 ? outerTip : outerTip - h;
+          var ptsR = [boundaryPtsR[0], [tipTopR, by], [tipBotR, by + h]].concat(boundaryPtsR.slice(1).reverse());
           pathShape('M ' + ptsR.map(function (p) { return p.join(' '); }).join(' L ') + ' Z', branchColor, 'branch-active-line');
         }
       } else if (mode === 'partial-inward') {
